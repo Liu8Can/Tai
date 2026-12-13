@@ -46,7 +46,19 @@ namespace Core.Servicers.Instances
         private static IntPtr hookMouseID = IntPtr.Zero;
         private IntPtr mouseHook;
 
+        private IntPtr keyboardHook = IntPtr.Zero;
+
         private int emptyPointNum = 0;
+
+        /// <summary>
+        /// 是否已启用睡眠监测（调用过 Start）
+        /// </summary>
+        private bool isStarted = false;
+
+        /// <summary>
+        /// 当前会话是否处于锁屏状态
+        /// </summary>
+        private bool isLocked = false;
         public Sleepdiscover()
         {
             SystemEvents.PowerModeChanged += new PowerModeChangedEventHandler(OnPowerModeChanged);
@@ -58,18 +70,23 @@ namespace Core.Servicers.Instances
 
         public void Start()
         {
+            isStarted = true;
             StartTimer();
 
             lastPoint = Win32API.GetCursorPosition();
             playSoundStartTime = DateTime.MinValue;
             pressKeyboardLastTime = DateTime.Now;
 
-            //  设置键盘钩子
-            Win32API.SetKeyboardHook(keyboardProc);
+            //  设置键盘钩子（每次唤醒都会重新调用 Start，只设置一次避免重复挂钩）
+            if (keyboardHook == IntPtr.Zero)
+            {
+                keyboardHook = Win32API.SetKeyboardHook(keyboardProc);
+            }
         }
 
         public void Stop()
         {
+            isStarted = false;
             StopTimer();
         }
 
@@ -94,14 +111,35 @@ namespace Core.Servicers.Instances
 
         private void SystemEvents_SessionSwitch(object sender, SessionSwitchEventArgs e)
         {
-            if (e.Reason == SessionSwitchReason.RemoteDisconnect || e.Reason == SessionSwitchReason.ConsoleDisconnect)
+            switch (e.Reason)
             {
-                //  与这台设备远程桌面连接断开
-                if (status == SleepStatus.Wake)
-                {
-                    Logger.Warn("与这台设备远程桌面连接断开");
-                    Sleep();
-                }
+                case SessionSwitchReason.RemoteDisconnect:
+                case SessionSwitchReason.ConsoleDisconnect:
+                    //  与这台设备远程桌面连接断开
+                    if (status == SleepStatus.Wake)
+                    {
+                        Logger.Warn("与这台设备远程桌面连接断开");
+                        Sleep();
+                    }
+                    break;
+                case SessionSwitchReason.SessionLock:
+                    //  锁屏（Win+L 等）：停止计时
+                    isLocked = true;
+                    if (status == SleepStatus.Wake)
+                    {
+                        Logger.Info("会话已锁定");
+                        Sleep();
+                    }
+                    break;
+                case SessionSwitchReason.SessionUnlock:
+                    //  解锁：恢复计时
+                    isLocked = false;
+                    if (status == SleepStatus.Sleep)
+                    {
+                        Logger.Info("会话已解锁");
+                        Wake();
+                    }
+                    break;
             }
         }
 
@@ -249,8 +287,7 @@ namespace Core.Servicers.Instances
                 return;
             }
 
-            //  卸载事件
-            SystemEvents.SessionSwitch -= SystemEvents_SessionSwitch;
+            //  注意：这里不能卸载 SessionSwitch 事件，否则锁屏后收不到解锁通知
 
             //  停止离开检测计时器
             StopTimer();
@@ -270,18 +307,23 @@ namespace Core.Servicers.Instances
             {
                 return;
             }
+            if (isLocked)
+            {
+                //  锁屏期间（包括休眠恢复后停在锁屏界面）不恢复计时，等待解锁事件
+                return;
+            }
             try
             {
-                //  注册事件
-                SystemEvents.SessionSwitch += SystemEvents_SessionSwitch;
-
                 status = SleepStatus.Wake;
 
                 //  卸载鼠标钩子
                 Win32API.UnhookWindowsHookEx(mouseHook);
 
-                //  启动离开检测
-                StartTimer();
+                //  启动离开检测（仅在开启睡眠监测时）
+                if (isStarted)
+                {
+                    StartTimer();
+                }
 
 
 
