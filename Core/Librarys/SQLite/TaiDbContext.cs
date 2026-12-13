@@ -45,14 +45,38 @@ namespace Core.Librarys.SQLite
         public DbSet<WebUrlModel> WebUrls { get; set; }
 
         private static string _dbFilePath = Path.Combine(FileHelper.GetRootDirectory(), "Data", "data.db");
+
+        /// <summary>
+        /// 释放时回调（用于归还写锁）
+        /// </summary>
+        internal Action OnDisposed { get; set; }
+
         public TaiDbContext()
        : base(new SQLiteConnection()
        {
            ConnectionString = $"Data Source={_dbFilePath}",
-           BusyTimeout = 60
+           //  单位为毫秒：数据库被占用时最多等待 10 秒再报 database is locked（原来的 60 只等 60 毫秒）
+           BusyTimeout = 10000
        }, true)
         {
             DbConfiguration.SetConfiguration(new SQLiteConfiguration());
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            try
+            {
+                base.Dispose(disposing);
+            }
+            finally
+            {
+                if (disposing)
+                {
+                    var onDisposed = OnDisposed;
+                    OnDisposed = null;
+                    onDisposed?.Invoke();
+                }
+            }
         }
 
         protected override void OnModelCreating(DbModelBuilder modelBuilder)
