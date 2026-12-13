@@ -66,6 +66,9 @@ namespace Core.Servicers.Instances
 
         public void Stop()
         {
+            //  未启动时 _timer 尚未创建（例如启动完成前就进入休眠），直接返回避免空引用
+            if (!_isStart) { return; }
+
             _isStart = false;
             StopTimer();
             _appObserver.OnAppActiveChanged -= AppObserver_OnAppActiveChanged;
