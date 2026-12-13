@@ -1,0 +1,360 @@
+/* Tai design system — tokens, base styles, utilities. Spec: design/01-system.md */
+
+:root {
+  /* surfaces */
+  --background: #f6f6f7;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --muted: #f1f1f3;
+  --muted-foreground: #71717a;
+  --subtle-foreground: #8b8b94;          /* 3rd-level text: axis ticks, placeholders, hints (~3.5:1 on card) */
+  --border: #e6e6e9;
+  --border-soft: #efeff1;                /* row separators inside tables/lists */
+  --input: #e0e0e4;                      /* input border */
+  --input-strong: #d4d4d8;               /* checkbox/switch-off border/track */
+  --input-bg: #ffffff;
+  --hover: rgba(24, 24, 27, 0.045);
+  --hover-strong: rgba(24, 24, 27, 0.08);
+  --pill-bg: #ffffff;                    /* active pill in capsule nav / segmented */
+
+  /* brand */
+  --primary-base: #0d9488;               /* teal-600 */
+  --primary: var(--primary-base);
+  --primary-foreground: #ffffff;
+  --primary-text: #0f766e;               /* brand-colored text on neutral bg (links, active labels) */
+  --primary-hover: color-mix(in oklab, var(--primary) 88%, black);
+  --primary-soft: color-mix(in oklab, var(--primary) 12%, transparent);
+  --primary-softer: color-mix(in oklab, var(--primary) 6%, transparent);
+  --ring: color-mix(in oklab, var(--primary) 60%, transparent);
+  --ring-soft: color-mix(in oklab, var(--primary) 20%, transparent);
+  --accent: var(--primary);              /* legacy alias = brand */
+
+  /* neutrals for secondary buttons */
+  --secondary: #f1f1f3;
+  --secondary-foreground: #18181b;
+
+  /* semantic */
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: color-mix(in oklab, var(--destructive) 12%, transparent);
+  --success: #16a34a;
+  --success-soft: color-mix(in oklab, var(--success) 13%, transparent);
+  --warning: #d97706;
+  --warning-soft: color-mix(in oklab, var(--warning) 14%, transparent);
+  --coral: #ff6b57;                      /* highlight: alerts, late-night, fallers. Sparingly. */
+  --coral-text: #e5482f;                 /* coral used as text on light bg (contrast) */
+  --coral-soft: color-mix(in oklab, var(--coral) 14%, transparent);
+
+  /* charts: categorical (order fixed: teal, violet, amber, sky, rose, lime, orange, slate) */
+  --chart-1: #0d9488;
+  --chart-2: #8b5cf6;
+  --chart-3: #f59e0b;
+  --chart-4: #0ea5e9;
+  --chart-5: #f43f5e;
+  --chart-6: #84cc16;
+  --chart-7: #f97316;
+  --chart-8: #64748b;
+  --chart-other: #d4d4d8;                /* "其他" bucket */
+  --chart-uncategorized: #a1a1aa;        /* same as store.categoryOf fallback */
+  --chart-axis: #8b8b94;
+  --chart-grid: #ececef;
+
+  /* heat ramp (YearCalendar, Punchcard). 0 = no data */
+  --heat-0: #f1f1f3;
+  --heat-1: #ccfbf1;
+  --heat-2: #5eead4;
+  --heat-3: #14b8a6;
+  --heat-4: #0f766e;
+
+  /* radius */
+  --radius-sm: 4px;                      /* menu items, badges, checkbox, kbd, skeleton */
+  --radius-md: 6px;                      /* controls: button, input, select, segmented track */
+  --radius-lg: 8px;                      /* cards, popover, context menu, toast */
+  --radius-xl: 10px;                     /* dialog */
+  --radius-full: 999px;
+
+  /* shadows */
+  --shadow-xs: 0 1px 2px rgba(24, 24, 27, 0.05);
+  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04), 0 2px 8px -2px rgba(24, 24, 27, 0.07);
+  --shadow-pop: 0 10px 32px -8px rgba(24, 24, 27, 0.22), 0 2px 6px -2px rgba(24, 24, 27, 0.08);
+  --shadow-card: var(--shadow-xs);
+
+  /* typography */
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  --fs-xs: 11px;      /* axis, badge, kbd, footnotes */
+  --fs-sm: 11.5px;    /* labels, table header, descriptions */
+  --fs-base: 12.5px;  /* body, controls, table cells */
+  --fs-md: 13px;      /* emphasized body, brand text, lg buttons */
+  --fs-lg: 15px;      /* page title, dialog title */
+  --fs-xl: 20px;      /* secondary KPI numerals */
+  --fs-2xl: 22px;     /* primary KPI numerals */
+  --lh-tight: 1.15;   /* numerals */
+  --lh-snug: 1.3;     /* titles, single-line controls */
+  --lh-base: 1.5;     /* body / paragraphs */
+  --fw-medium: 500;
+  --fw-semibold: 600;
+
+  /* spacing scale */
+  --s-2: 2px; --s-4: 4px; --s-6: 6px; --s-8: 8px; --s-10: 10px; --s-12: 12px;
+  --s-14: 14px; --s-16: 16px; --s-20: 20px; --s-24: 24px;
+
+  /* controls */
+  --h-sm: 22px;
+  --h-md: 26px;
+  --h-lg: 30px;
+  --topbar-h: 44px;
+  --subheader-h: 36px;
+  --page-max: 1440px;
+  --page-px: 20px;
+  --grid-gap: 12px;
+  --card-p: 12px 14px;
+
+  /* z-index layers */
+  --z-sticky: 10;     /* sticky table headers, sticky sub-header */
+  --z-topbar: 20;
+  --z-popover: 40;    /* Popover, Select panel */
+  --z-menu: 50;       /* context menu */
+  --z-dialog: 60;
+  --z-toast: 70;
+  --z-tooltip: 80;
+
+  /* motion */
+  --dur-1: 80ms;      /* hover color/bg */
+  --dur-2: 140ms;     /* popover/menu/dialog enter, route fade */
+  --dur-3: 220ms;     /* sliding indicators, switch thumb */
+  --dur-4: 320ms;     /* meter widths, skeleton fade-out */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.3, 1.2, 0.5, 1);   /* tiny overshoot, indicators only */
+
+  /* legacy aliases (old pages/components until they are rewritten; do not use in new code) */
+  --bg: var(--background);
+  --panel: var(--card);
+  --panel-2: var(--muted);
+  --text: var(--foreground);
+  --text-2: var(--muted-foreground);
+  --text-3: var(--subtle-foreground);
+  --accent-text: var(--primary-text);
+  --accent-soft: var(--primary-soft);
+  --accent-softer: var(--primary-softer);
+  --danger: var(--destructive);
+  --ok: var(--success);
+  --shadow: var(--shadow-xs);
+  --radius: var(--radius-lg);
+
+  color-scheme: light;
+}
+html.dark {
+  --background: #0b0b0d;
+  --foreground: #f4f4f5;
+  --card: #131316;
+  --card-foreground: #f4f4f5;
+  --popover: #18181b;
+  --popover-foreground: #f4f4f5;
+  --muted: #1f1f23;
+  --muted-foreground: #a1a1aa;
+  --subtle-foreground: #7f7f89;
+  --border: #26262b;
+  --border-soft: #1e1e22;
+  --input: #2e2e34;
+  --input-strong: #3f3f46;
+  --input-bg: rgba(255, 255, 255, 0.03);
+  --hover: rgba(255, 255, 255, 0.055);
+  --hover-strong: rgba(255, 255, 255, 0.09);
+  --pill-bg: #2a2a30;
+
+  --primary-base: #2dd4bf;               /* teal-400 */
+  --primary-foreground: #042f2e;
+  --primary-text: #2dd4bf;
+  --primary-hover: color-mix(in oklab, var(--primary) 85%, white);
+  --primary-soft: color-mix(in oklab, var(--primary) 16%, transparent);
+  --primary-softer: color-mix(in oklab, var(--primary) 8%, transparent);
+  --ring: color-mix(in oklab, var(--primary) 65%, transparent);
+  --ring-soft: color-mix(in oklab, var(--primary) 25%, transparent);
+
+  --secondary: #222226;
+  --secondary-foreground: #f4f4f5;
+
+  --destructive: #f87171;
+  --destructive-foreground: #1c0a0a;
+  --destructive-soft: color-mix(in oklab, var(--destructive) 16%, transparent);
+  --success: #4ade80;
+  --success-soft: color-mix(in oklab, var(--success) 15%, transparent);
+  --warning: #fbbf24;
+  --warning-soft: color-mix(in oklab, var(--warning) 15%, transparent);
+  --coral: #ff7a66;
+  --coral-text: #ff8a78;
+  --coral-soft: color-mix(in oklab, var(--coral) 16%, transparent);
+
+  --chart-1: #2dd4bf;
+  --chart-2: #a78bfa;
+  --chart-3: #fbbf24;
+  --chart-4: #38bdf8;
+  --chart-5: #fb7185;
+  --chart-6: #a3e635;
+  --chart-7: #fb923c;
+  --chart-8: #94a3b8;
+  --chart-other: #3f3f46;
+  --chart-uncategorized: #71717a;
+  --chart-axis: #7f7f89;
+  --chart-grid: #222227;
+
+  --heat-0: #1c1c20;
+  --heat-1: #113f3b;
+  --heat-2: #115e59;
+  --heat-3: #0d9488;
+  --heat-4: #2dd4bf;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 8px -2px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 16px 40px -8px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --shadow-card: 0 0 #0000;              /* dark cards = border only; not `none`, so `var(--shadow-card), inset …` stays valid */
+
+  color-scheme: dark;
+}
+/* Guard: a scoped `:global(html.dark) .x {}` rule compiles to plain `html.dark {}` (the `.x` part is dropped),
+   so a component filter meant for one element dims/brightens the whole app. Never filter the root. */
+html.dark, html { filter: none !important; }
+html.custom-accent {
+  --primary: var(--user-accent);
+  --primary-foreground: #ffffff;
+  --primary-text: color-mix(in oklab, var(--user-accent) 85%, black);
+  --chart-1: var(--primary);
+  --heat-1: color-mix(in oklab, var(--primary) 22%, var(--heat-0));
+  --heat-2: color-mix(in oklab, var(--primary) 45%, var(--heat-0));
+  --heat-3: color-mix(in oklab, var(--primary) 72%, var(--heat-0));
+  --heat-4: var(--primary-text);
+}
+html.dark.custom-accent {
+  --primary: color-mix(in oklab, var(--user-accent) 72%, white);   /* lift for dark bg */
+  --primary-foreground: #0b0b0d;
+  --primary-text: var(--primary);
+  --heat-4: var(--primary);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { margin: 0; height: 100%; overflow: hidden; }
+body {
+  font-family: var(--font); font-size: var(--fs-base); line-height: var(--lh-base);
+  color: var(--foreground); background: var(--background);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  user-select: none; cursor: default;
+}
+h1, h2, h3, h4, p { margin: 0; font-weight: inherit; font-size: inherit; }
+input, textarea, select, button { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+button:disabled { cursor: default; }
+img { -webkit-user-drag: none; }
+a { color: var(--primary-text); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* text selection only where it makes sense */
+input, textarea, .selectable { user-select: text; cursor: text; }
+::selection { background: color-mix(in oklab, var(--primary) 28%, transparent); color: inherit; }
+
+/* focus: keyboard only */
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; border-radius: var(--radius-sm); }
+/* inputs draw their own ring (see Input) */
+input:focus-visible, textarea:focus-visible { outline: none; }
+
+/* thin scrollbars */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
+  border-radius: var(--radius-full); border: 2px solid transparent; background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--muted-foreground) 55%, transparent); }
+.scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+
+/* ================================================================ utilities */
+
+/* numbers */
+.tnum { font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; font-family: var(--font-display); }
+.kpi-num {
+  font-family: var(--font-display); font-size: var(--fs-2xl); font-weight: 600; line-height: var(--lh-tight);
+  letter-spacing: -0.01em; font-variant-numeric: tabular-nums;
+}
+.mono { font-family: var(--font-mono); font-size: 0.94em; }
+
+/* text */
+.fs-xs { font-size: var(--fs-xs); }
+.fs-sm { font-size: var(--fs-sm); }
+.fs-base { font-size: var(--fs-base); }
+.fs-md { font-size: var(--fs-md); }
+.fs-lg { font-size: var(--fs-lg); }
+.fs-xl { font-size: var(--fs-xl); }
+.fs-2xl { font-size: var(--fs-2xl); }
+.fw-medium { font-weight: var(--fw-medium); }
+.fw-semibold { font-weight: var(--fw-semibold); }
+.text-fg { color: var(--foreground); }
+.text-muted { color: var(--muted-foreground); }
+.text-subtle { color: var(--subtle-foreground); }
+.text-primary { color: var(--primary-text); }
+.text-coral { color: var(--coral-text); }
+.text-success { color: var(--success); }
+.text-warning { color: var(--warning); }
+.text-destructive { color: var(--destructive); }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.nowrap { white-space: nowrap; }
+.lh-tight { line-height: var(--lh-tight); }
+.lh-snug { line-height: var(--lh-snug); }
+.label { font-size: var(--fs-sm); color: var(--muted-foreground); line-height: var(--lh-snug); }
+/* legacy text helpers (retuned) */
+.muted { color: var(--muted-foreground); }
+.faint { color: var(--subtle-foreground); }
+.small { font-size: var(--fs-sm); }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* layout */
+.page { max-width: var(--page-max); margin: 0 auto; padding: 4px var(--page-px) 24px; }
+.page-header {
+  position: sticky; top: 0; z-index: var(--z-sticky); height: var(--subheader-h);
+  display: flex; align-items: center; gap: 8px; background: var(--background); margin-bottom: 4px;
+}
+.page-title { font-size: var(--fs-lg); font-weight: 600; line-height: var(--lh-snug); white-space: nowrap; }
+.page-subtitle { font-size: var(--fs-sm); color: var(--muted-foreground); }
+.grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--grid-gap); align-items: stretch; }
+.grid-12.tight { gap: 10px; }
+.span-1 { grid-column: span 1; }
+.span-2 { grid-column: span 2; }
+.span-3 { grid-column: span 3; }
+.span-4 { grid-column: span 4; }
+.span-5 { grid-column: span 5; }
+.span-6 { grid-column: span 6; }
+.span-7 { grid-column: span 7; }
+.span-8 { grid-column: span 8; }
+.span-9 { grid-column: span 9; }
+.span-10 { grid-column: span 10; }
+.span-11 { grid-column: span 11; }
+.span-12 { grid-column: span 12; }
+.span-full { grid-column: 1 / -1; }
+.row-span-2 { grid-row: span 2; }
+@media (max-width: 1100px) {
+  .sm-span-4 { grid-column: span 4; }
+  .sm-span-6 { grid-column: span 6; }
+  .sm-span-12 { grid-column: span 12; }
+}
+.v-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.v-stack-8 { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.row-6 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.row-4 { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.cluster { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.spacer { flex: 1; }
+.ml-auto { margin-left: auto; }
+.hairline { border-top: 1px solid var(--border-soft); }
+
+/* route transition */
+.fade-enter-active, .fade-leave-active { transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out); }
+.fade-enter-from, .fade-leave-to { opacity: 0; transform: translateY(3px); }
