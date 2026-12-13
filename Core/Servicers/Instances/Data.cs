@@ -141,10 +141,10 @@ namespace Core.Servicers.Instances
                     }
                     //  更新时段数据
                     var startDataTime = new DateTime(startTime_.Year, startTime_.Month, startTime_.Day, startTime_.Hour, 0, 0);
-                    var hoursLogs = db.HoursLog.Where(m => m.DataTime >= startDataTime && startDataTime <= endTime && m.AppModelID == app.ID).ToList();
+                    var hoursLogs = db.HoursLog.Where(m => m.DataTime >= startDataTime && m.DataTime <= endTime && m.AppModelID == app.ID).ToList();
                     foreach (var item in durationHoursData)
                     {
-                        var log = hoursLogs.Where(m => startDataTime == item.Key).FirstOrDefault();
+                        var log = hoursLogs.Where(m => m.DataTime == item.Key).FirstOrDefault();
                         if (log == null)
                         {
                             //  没有记录时创建
