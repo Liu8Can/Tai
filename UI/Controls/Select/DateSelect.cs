@@ -266,6 +266,11 @@ namespace UI.Controls.Select
             {
                 newDate = newDate.AddYears(int.Parse(obj.ToString()));
             }
+            //  与年份选择保持一致：不早于 2020 年，不晚于今天
+            if (newDate.Year < 2020 || newDate.Date > DateTime.Now.Date)
+            {
+                return;
+            }
             Year = newDate.Year;
             Month = newDate.Month;
             Date = newDate;
