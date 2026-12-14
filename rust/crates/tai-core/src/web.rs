@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime};
+use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{params, OptionalExtension, Row, Transaction};
 
 use crate::db::{fmt_dt, parse_dt, Db};
@@ -176,7 +176,7 @@ impl Db {
             "SELECT {SITE_COLS}, t.secs FROM (
                SELECT SiteId, SUM(Duration) secs FROM WebBrowseLogModels
                WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY SiteId) t
-             JOIN WebSiteModels s ON s.ID=t.SiteId ORDER BY t.secs DESC LIMIT ?3 OFFSET ?4"
+             JOIN WebSiteModels s ON s.ID=t.SiteId ORDER BY t.secs DESC, s.ID LIMIT ?3 OFFSET ?4"
         ))?;
         let v = s
             .query_map(params![ds(start), de(end), take.map(|t| t as i64).unwrap_or(-1), skip as i64], |r| {
@@ -192,7 +192,7 @@ impl Db {
         let mut s = c.prepare(&format!(
             "SELECT {SITE_COLS}, t.secs FROM (
                SELECT SiteId, SUM(Duration) secs FROM WebBrowseLogModels WHERE LogTime=?1 GROUP BY SiteId) t
-             JOIN WebSiteModels s ON s.ID=t.SiteId ORDER BY t.secs DESC"
+             JOIN WebSiteModels s ON s.ID=t.SiteId ORDER BY t.secs DESC, s.ID"
         ))?;
         let v = s
             .query_map([fmt_dt(hour_floor(hour))], |r| Ok(SiteUsage { site: row_site(r)?, seconds: r.get(7)? }))?
@@ -250,24 +250,35 @@ impl Db {
     pub fn web_category_series(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<CategoryBucket>> {
         let hourly = start == end;
         let c = self.conn();
-        let mut map: HashMap<String, HashMap<i64, i64>> = HashMap::new();
+        let keys = fill_series(start, end, hourly, |_| 0);
+        // Bucket by position (hour of day / day offset) instead of a formatted-string map:
+        // a year of real data yields ~14k (hour, category) rows.
+        let mut slots: Vec<HashMap<i64, i64>> = vec![HashMap::new(); keys.len()];
         let mut s = c.prepare(
             "SELECT l.LogTime, COALESCE(s.CategoryID,0), SUM(l.Duration) FROM WebBrowseLogModels l
              JOIN WebSiteModels s ON s.ID=l.SiteId WHERE l.LogTime>=?1 AND l.LogTime<=?2
              GROUP BY l.LogTime, s.CategoryID",
         )?;
         let mut rows = s.query(params![ds(start), de(end)])?;
+        // Rows arrive grouped by LogTime (one per category), so parse each distinct time once.
+        let mut last: Option<(String, Option<usize>)> = None;
         while let Some(r) = rows.next()? {
             let t: String = r.get(0)?;
-            if let Some(dt) = parse_dt(&t) {
-                let key = if hourly { fmt_dt(hour_floor(dt)) } else { fmt_dt(day_floor(dt)) };
-                *map.entry(key).or_default().entry(r.get(1)?).or_insert(0) += r.get::<_, i64>(2)?;
+            if last.as_ref().is_none_or(|(lt, _)| *lt != t) {
+                let slot = parse_dt(&t).and_then(|dt| {
+                    let i = if hourly { dt.hour() as i64 } else { (dt.date() - start).num_days() };
+                    usize::try_from(i).ok().filter(|&i| i < slots.len())
+                });
+                last = Some((t, slot));
+            }
+            if let Some((_, Some(i))) = last {
+                *slots[i].entry(r.get(1)?).or_insert(0) += r.get::<_, i64>(2)?;
             }
         }
-        let keys = fill_series(start, end, hourly, |_| 0);
         Ok(keys
             .into_iter()
-            .map(|b| CategoryBucket { values: map.remove(&b.time).unwrap_or_default().into_iter().collect(), time: b.time })
+            .zip(slots)
+            .map(|(b, m)| CategoryBucket { values: m.into_iter().collect(), time: b.time })
             .collect())
     }
 
@@ -276,7 +287,7 @@ impl Db {
         let mut s = c.prepare(
             "SELECT COALESCE(s.CategoryID,0), SUM(l.Duration) FROM WebBrowseLogModels l
              JOIN WebSiteModels s ON s.ID=l.SiteId WHERE l.LogTime>=?1 AND l.LogTime<=?2
-             GROUP BY s.CategoryID ORDER BY 2 DESC",
+             GROUP BY s.CategoryID ORDER BY 2 DESC, 1",
         )?;
         let v = s
             .query_map(params![ds(start), de(end)], |r| Ok(CategoryTotal { category_id: r.get(0)?, seconds: r.get(1)? }))?
@@ -412,6 +423,21 @@ mod tests {
         assert_eq!(series[11].seconds, 3600);
         let visits = db.page_visits(d(2026, 1, 5), d(2026, 1, 5), top[0].site.id).unwrap();
         assert_eq!(visits.len(), 3);
+    }
+
+    /// Sites tied on seconds keep a stable order (by id) so top-N lists, trends and
+    /// take/skip pages agree with each other (seen on real data: two sites with 3347 s).
+    #[test]
+    fn site_ranking_ties_break_by_id() {
+        let db = Db::open_in_memory().unwrap();
+        for u in ["https://c.com/", "https://a.com/", "https://b.com/"] {
+            db.record_web_duration(u, "", 100, dt("2026-01-05 10:00:00")).unwrap();
+        }
+        let ids: Vec<i64> = db.site_usage(d(2026, 1, 5), d(2026, 1, 5), None, 0).unwrap().iter().map(|s| s.site.id).collect();
+        assert_eq!(ids, [1, 2, 3]);
+        assert_eq!(db.site_usage(d(2026, 1, 5), d(2026, 1, 5), Some(1), 2).unwrap()[0].site.id, 3);
+        let hour: Vec<i64> = db.site_usage_in_hour(dt("2026-01-05 10:00:00")).unwrap().iter().map(|s| s.site.id).collect();
+        assert_eq!(hour, [1, 2, 3]);
     }
 
     #[test]

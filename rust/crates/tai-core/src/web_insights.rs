@@ -170,7 +170,15 @@ impl Db {
     /// `(LogTime, seconds, visits)` per hour bucket in range (see [`VISITS`]).
     fn web_hour_buckets(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<(chrono::NaiveDateTime, i64, i64)>> {
         let c = self.conn();
-        let mut s = c.prepare(&format!("SELECT LogTime, SUM(secs), COUNT(*) FROM ({VISITS}) GROUP BY LogTime"))?;
+        // Same result as `SELECT LogTime, SUM(secs), COUNT(*) FROM ({VISITS}) GROUP BY LogTime` but in one
+        // pass over the covering time index (2-3x faster on years of data): durations are never negative
+        // (the writer drops `seconds <= 0` and C# never wrote negatives), so a (page, hour) group has
+        // > 0 seconds exactly when one of its rows does.
+        let mut s = c.prepare(
+            "SELECT LogTime, SUM(COALESCE(Duration,0)), COUNT(DISTINCT CASE WHEN Duration > 0 THEN UrlId END)
+             FROM WebBrowseLogModels WHERE LogTime>=?1 AND LogTime<=?2
+             GROUP BY LogTime HAVING SUM(COALESCE(Duration,0)) > 0",
+        )?;
         let mut rows = s.query(params![ds(start), de(end)])?;
         let mut out = Vec::new();
         while let Some(r) = rows.next()? {
@@ -221,14 +229,27 @@ impl Db {
     /// Pages (URLs) with the most seconds in range.
     pub fn top_pages(&self, start: NaiveDate, end: NaiveDate, limit: usize) -> Result<Vec<TopPage>> {
         let c = self.conn();
-        let mut s = c.prepare(&format!(
-            "SELECT u.Url, u.Title, t.site, s.Domain, s.IconFile, u.IconFile, t.secs, t.visits, t.last FROM (
-               SELECT UrlId, MAX(SiteId) site, SUM(secs) secs, COUNT(*) visits, MAX(LogTime) last
-               FROM ({VISITS}) GROUP BY UrlId) t
+        // Two phases instead of aggregating every (page, hour) visit of the range (see [`VISITS`]):
+        // 1. seconds per page from the covering time index; keep pages whose seconds reach the
+        //    `limit`-th largest (ties kept so the `last` tie-break below still sees them);
+        // 2. site / visits / last visit only for those candidates via `idx_weblog_url_time`.
+        // Equivalent to the VISITS-based query because durations are never negative and a URL
+        // always maps to one site (same domain).
+        let mut s = c.prepare(
+            "WITH sums AS (
+               SELECT UrlId, SUM(COALESCE(Duration,0)) secs FROM WebBrowseLogModels
+               WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY UrlId HAVING SUM(COALESCE(Duration,0)) > 0),
+             t AS (
+               SELECT l.UrlId, MAX(l.SiteId) site, s.secs, COUNT(DISTINCT l.LogTime) visits, MAX(l.LogTime) last
+               FROM sums s JOIN WebBrowseLogModels l
+                 ON l.UrlId=s.UrlId AND l.LogTime>=?1 AND l.LogTime<=?2 AND l.Duration > 0
+               WHERE s.secs >= COALESCE((SELECT secs FROM sums ORDER BY secs DESC LIMIT 1 OFFSET ?3 - 1), 0)
+               GROUP BY l.UrlId)
+             SELECT u.Url, u.Title, t.site, s.Domain, s.IconFile, u.IconFile, t.secs, t.visits, t.last FROM t
              JOIN WebUrlModels u ON u.ID=t.UrlId
              LEFT JOIN WebSiteModels s ON s.ID=t.site
-             ORDER BY t.secs DESC, t.last DESC, t.UrlId LIMIT ?3"
-        ))?;
+             ORDER BY t.secs DESC, t.last DESC, t.UrlId LIMIT ?3",
+        )?;
         let v = s
             .query_map(params![ds(start), de(end), limit as i64], |r| {
                 let site_icon = r.get::<_, Option<String>>(4)?.unwrap_or_default();
@@ -250,15 +271,23 @@ impl Db {
 
     /// Foreground time of known browser processes vs time recorded by the extension.
     pub fn web_coverage(&self, start: NaiveDate, end: NaiveDate) -> Result<WebCoverage> {
-        let (web_seconds, _, _) = self.web_totals(start, end)?;
         let c = self.conn();
-        let mut s = c.prepare(
-            "SELECT a.ID, a.Name, a.Alias, a.Description, a.File, a.CategoryID, a.IconFile, a.TotalTime, t.secs FROM (
-               SELECT AppModelID, SUM(Time) secs FROM HoursLogModels
-               WHERE DataTime>=?1 AND DataTime<=?2 GROUP BY AppModelID) t
+        // Only the seconds are needed; `web_totals` also counts distinct sites/pages (2 temp b-trees).
+        let web_seconds: i64 = c.query_row(
+            "SELECT COALESCE(SUM(Duration),0) FROM WebBrowseLogModels WHERE LogTime>=?1 AND LogTime<=?2",
+            params![ds(start), de(end)],
+            |r| r.get(0),
+        )?;
+        // Hour rows (merged per app-hour like every other hour-level query) so a browser's
+        // foreground time is measured on the same clock-hour grid as the extension's rows.
+        let mut s = c.prepare(&format!(
+            "SELECT {cols}, t.secs FROM (
+               SELECT AppModelID, SUM(Time) secs FROM ({hours}) GROUP BY AppModelID) t
              JOIN AppModels a ON a.ID=t.AppModelID
              WHERE t.secs > 0 ORDER BY t.secs DESC, a.ID",
-        )?;
+            cols = crate::store::app_cols("a"),
+            hours = crate::store::merged_hours("AND AppModelID <> 0")
+        ))?;
         let apps = s
             .query_map(params![ds(start), de(end)], |r| Ok((row_app(r, 0)?, r.get::<_, i64>(8)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -289,15 +318,22 @@ impl Db {
                  WHERE LogTime>=?1 AND LogTime<=?2 AND SiteId IN ({ids}) GROUP BY SiteId, LogTime"
             ))?;
             let mut rows = s.query(params![ds(start), de(end)])?;
+            // Rows come ordered by (SiteId, LogTime): up to 24 consecutive rows share a day, so
+            // reuse the day index while the stored date prefix repeats (a year of top-26 sites is
+            // ~13k rows; parsing each one dominated this query).
+            let mut cached: Option<(String, Option<usize>)> = None;
             while let Some(r) = rows.next()? {
                 let site: i64 = r.get(0)?;
-                let t: Option<String> = r.get(1)?;
+                let t: String = r.get::<_, Option<String>>(1)?.unwrap_or_default();
                 let secs: i64 = r.get::<_, Option<i64>>(2)?.unwrap_or_default();
-                if let (Some(v), Some(dt)) = (series.get_mut(&site), t.as_deref().and_then(parse_dt)) {
-                    let i = (dt.date() - start).num_days();
-                    if (0..days as i64).contains(&i) {
-                        v[i as usize] += secs;
-                    }
+                let prefix = t.get(..10).unwrap_or(&t);
+                if cached.as_ref().is_none_or(|(p, _)| p != prefix) {
+                    let i = parse_dt(&t).map(|dt| (dt.date() - start).num_days());
+                    let i = i.and_then(|i| usize::try_from(i).ok()).filter(|&i| i < days);
+                    cached = Some((prefix.to_string(), i));
+                }
+                if let (Some(v), Some((_, Some(i)))) = (series.get_mut(&site), &cached) {
+                    v[*i] += secs;
                 }
             }
         }
@@ -435,6 +471,23 @@ mod tests {
 
         let empty = Db::open_in_memory().unwrap().web_coverage(d(2026, 1, 5), d(2026, 1, 5)).unwrap();
         assert_eq!(empty, WebCoverage { browser_seconds: 0, web_seconds: 0, browsers: vec![] });
+    }
+
+    /// Browser foreground time is read from hour rows; duplicate legacy rows of one
+    /// browser-hour are merged and capped like everywhere else.
+    #[test]
+    fn coverage_caps_duplicate_browser_hour_rows() {
+        let db = Db::open_in_memory().unwrap();
+        db.ensure_app("chrome", "", "", "").unwrap();
+        {
+            let c = db.conn();
+            for t in [3600, 325] {
+                c.execute("INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES ('2026-01-05 20:00:00', ?1, 1)", [t]).unwrap();
+            }
+        }
+        let cov = db.web_coverage(d(2026, 1, 5), d(2026, 1, 5)).unwrap();
+        assert_eq!(cov.browser_seconds, 3600);
+        assert_eq!(cov.browsers[0].seconds, 3600);
     }
 
     #[test]

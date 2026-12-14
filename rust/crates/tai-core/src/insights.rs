@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::models::{App, Bucket};
+use crate::store::{app_cols, merged_hours};
 use crate::timeutil::{hour_floor, year_range};
 
 /// An hour counts towards a focus block when it has at least this much usage.
@@ -145,7 +146,6 @@ fn day_index(start: NaiveDate, d: NaiveDate, len: usize) -> Option<usize> {
     (i >= 0 && (i as usize) < len).then_some(i as usize)
 }
 
-const A_COLS: &str = "a.ID, a.Name, a.Alias, a.Description, a.File, a.CategoryID, a.IconFile, a.TotalTime";
 
 fn row_app(r: &Row, at: usize) -> rusqlite::Result<App> {
     Ok(App {
@@ -169,21 +169,19 @@ fn apps_by_ids(c: &Connection, ids: &[i64]) -> rusqlite::Result<HashMap<i64, App
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let mut s = c.prepare(&format!("SELECT {A_COLS} FROM AppModels a WHERE a.ID IN ({})", id_list(ids)))?;
+    let mut s = c.prepare(&format!("SELECT {} FROM AppModels a WHERE a.ID IN ({})", app_cols("a"), id_list(ids)))?;
     let v = s.query_map([], |r| row_app(r, 0))?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(v.into_iter().map(|a| (a.id, a)).collect())
 }
 
-/// Per-hour seconds in range: all apps (`app_id` None) or one app.
+/// Per-hour seconds in range: all apps (`app_id` None) or one app. Duplicate legacy rows of
+/// one app-hour are merged and capped (see [`merged_hours`]).
 fn hour_sums(c: &Connection, start: NaiveDate, end: NaiveDate, app_id: Option<i64>) -> Result<Vec<(NaiveDateTime, i64)>> {
     if app_id == Some(PLACEHOLDER_APP_ID) {
         return Ok(Vec::new());
     }
-    let filter = if app_id.is_some() { "AppModelID = ?3" } else { "AppModelID <> ?3" };
-    let mut s = c.prepare(&format!(
-        "SELECT DataTime, SUM(Time) FROM HoursLogModels
-         WHERE DataTime >= ?1 AND DataTime <= ?2 AND {filter} GROUP BY DataTime"
-    ))?;
+    let filter = if app_id.is_some() { "AND AppModelID = ?3" } else { "AND AppModelID <> ?3" };
+    let mut s = c.prepare(&format!("SELECT DataTime, SUM(Time) FROM ({}) GROUP BY DataTime", merged_hours(filter)))?;
     let mut rows = s.query(params![ds(start), de(end), app_id.unwrap_or(0)])?;
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {
@@ -320,12 +318,13 @@ impl Db {
         }
         let c = self.conn();
         let mut s = c.prepare(&format!(
-            "SELECT {A_COLS}, t.secs FROM (
+            "SELECT {cols}, t.secs FROM (
                 SELECT AppModelID, SUM(Time) AS secs FROM DailyLogModels
                 WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0
                 GROUP BY AppModelID HAVING secs > 0) t
              JOIN AppModels a ON a.ID = t.AppModelID
-             ORDER BY t.secs DESC, a.ID LIMIT ?3"
+             ORDER BY t.secs DESC, a.ID LIMIT ?3",
+            cols = app_cols("a")
         ))?;
         let mut out = s
             .query_map(params![ds(start), de(end), top as i64], |r| {
@@ -443,7 +442,7 @@ impl Db {
     pub fn new_apps(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<NewApp>> {
         let c = self.conn();
         let mut s = c.prepare(&format!(
-            "SELECT {A_COLS}, t.first, t.secs FROM (
+            "SELECT {cols}, t.first, t.secs FROM (
                 SELECT AppModelID, MIN(Date) AS first, SUM(Time) AS secs FROM DailyLogModels
                 WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0
                 GROUP BY AppModelID) t
@@ -451,7 +450,8 @@ impl Db {
              WHERE NOT EXISTS (
                 SELECT 1 FROM DailyLogModels p
                 WHERE p.AppModelID = t.AppModelID AND p.Date < ?1 AND p.Time > 0)
-             ORDER BY t.first DESC, t.secs DESC, a.ID"
+             ORDER BY t.first DESC, t.secs DESC, a.ID",
+            cols = app_cols("a")
         ))?;
         let rows = s
             .query_map(params![ds(start), de(end)], |r| {
@@ -503,10 +503,7 @@ impl Db {
         let mut grid = vec![[0i64; 24]; days.len()];
         // (day index, hour) -> [(app, seconds)]
         let mut per_app: HashMap<(usize, usize), Vec<(i64, i64)>> = HashMap::new();
-        let mut s = c.prepare(
-            "SELECT DataTime, AppModelID, SUM(Time) FROM HoursLogModels
-             WHERE DataTime >= ?1 AND DataTime <= ?2 AND AppModelID <> 0 GROUP BY DataTime, AppModelID",
-        )?;
+        let mut s = c.prepare(&merged_hours("AND AppModelID <> 0"))?;
         let mut rows = s.query(params![ds(start), de(end)])?;
         while let Some(r) = rows.next()? {
             let t: Option<String> = r.get(0)?;
@@ -566,13 +563,14 @@ impl Db {
     pub fn category_apps(&self, start: NaiveDate, end: NaiveDate, per_category: usize) -> Result<Vec<CategoryAppLink>> {
         let c = self.conn();
         let mut s = c.prepare(&format!(
-            "SELECT CASE WHEN c.ID IS NULL THEN 0 ELSE a.CategoryID END, {A_COLS}, t.secs FROM (
+            "SELECT CASE WHEN c.ID IS NULL THEN 0 ELSE a.CategoryID END, {cols}, t.secs FROM (
                 SELECT AppModelID, SUM(Time) AS secs FROM DailyLogModels
                 WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0
                 GROUP BY AppModelID HAVING secs > 0) t
              JOIN AppModels a ON a.ID = t.AppModelID
              LEFT JOIN CategoryModels c ON c.ID = a.CategoryID
-             ORDER BY t.secs DESC, a.ID"
+             ORDER BY t.secs DESC, a.ID",
+            cols = app_cols("a")
         ))?;
         let rows = s
             .query_map(params![ds(start), de(end)], |r| {
@@ -889,6 +887,30 @@ mod tests {
         let db = db3();
         assert!(db.year_calendar(i32::MAX, None).is_err());
         assert!(db.year_calendar(i32::MIN, Some(1)).is_err());
+    }
+
+    /// Duplicate legacy hour rows (old C# race) must not push an app-hour past 60 min in any
+    /// hour-level insight. Real case: 2025-06-15 20:00 chrome stored as 3600 + 325.
+    #[test]
+    fn hour_insights_merge_and_cap_duplicate_legacy_rows() {
+        let db = db3();
+        {
+            let c = db.conn();
+            for (t, app) in [(3600, 1), (325, 1), (300, 2)] {
+                c.execute("INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES ('2026-01-05 20:00:00', ?1, ?2)", [t, app]).unwrap();
+            }
+            c.execute("INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES ('2026-01-05 00:00:00', 3925, 1)", []).unwrap();
+            c.execute("INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES ('2026-01-05 00:00:00', 300, 2)", []).unwrap();
+        }
+        let (s, e) = (d(2026, 1, 5), d(2026, 1, 5));
+        assert_eq!(db.punchcard(s, e).unwrap()[20].seconds, 3900);
+        let r = db.daily_rhythm(s, e).unwrap();
+        assert_eq!(r[0].seconds, 3900);
+        assert_eq!(db.hour_profile(s, e, None).unwrap()[20], 3900.0);
+        assert_eq!(db.hour_profile(s, e, Some(1)).unwrap()[20], 3600.0);
+        let f = db.focus_blocks(s, e).unwrap();
+        assert_eq!((f[0].start_hour, f[0].end_hour, f[0].seconds), (20, 21, 3900));
+        assert_eq!(f[0].top_app.as_ref().unwrap().name, "a");
     }
 
     #[test]

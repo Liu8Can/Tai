@@ -41,7 +41,32 @@ fn row_app(r: &Row) -> rusqlite::Result<App> {
     })
 }
 
-const APP_COLS: &str = "ID, Name, Alias, Description, File, CategoryID, IconFile, TotalTime";
+/// The 8 columns [`row_app`] reads, for `AppModels` aliased as `alias`.
+///
+/// `TotalTime` is derived from the daily rows instead of the stored column: the C# app
+/// overwrote that column from a cache loaded at startup whenever it refreshed an app's
+/// icon/description, so on long-lived databases it lags far behind (on a 2.5-year real
+/// database Chrome showed 1747 h instead of 3272 h). The daily rows are the source of truth.
+pub(crate) fn app_cols(alias: &str) -> String {
+    format!(
+        "{a}.ID, {a}.Name, {a}.Alias, {a}.Description, {a}.File, {a}.CategoryID, {a}.IconFile, \
+         (SELECT COALESCE(SUM(dl.Time),0) FROM DailyLogModels dl WHERE dl.AppModelID = {a}.ID)",
+        a = alias
+    )
+}
+
+/// Hour rows merged per `(DataTime, AppModelID)`, binding `?1`/`?2` = range bounds.
+///
+/// The C# writer could insert several rows for one app-hour (its find-or-insert raced on the
+/// thread pool); they are summed and capped at one hour, which is exactly what
+/// `upsert_capped` turns them into the next time the bucket is written. `extra` is an
+/// additional `AND` condition (e.g. an app filter) applied before grouping.
+pub(crate) fn merged_hours(extra: &str) -> String {
+    format!(
+        "SELECT DataTime, AppModelID, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) AS Time FROM HoursLogModels \
+         WHERE DataTime >= ?1 AND DataTime <= ?2 {extra} GROUP BY DataTime, AppModelID"
+    )
+}
 
 fn row_category(r: &Row) -> rusqlite::Result<Category> {
     let dirs: String = r.get::<_, Option<String>>(5)?.unwrap_or_default();
@@ -60,7 +85,7 @@ impl Db {
 
     pub fn all_apps(&self) -> Result<Vec<App>> {
         let c = self.conn();
-        let mut s = c.prepare(&format!("SELECT {APP_COLS} FROM AppModels ORDER BY ID"))?;
+        let mut s = c.prepare(&format!("SELECT {} FROM AppModels a ORDER BY a.ID", app_cols("a")))?;
         let v = s.query_map([], row_app)?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
     }
@@ -73,7 +98,7 @@ impl Db {
     pub fn app_by_id(&self, id: i64) -> Result<Option<App>> {
         let c = self.conn();
         let v = c
-            .query_row(&format!("SELECT {APP_COLS} FROM AppModels WHERE ID=?1"), [id], row_app)
+            .query_row(&format!("SELECT {} FROM AppModels a WHERE a.ID=?1", app_cols("a")), [id], row_app)
             .optional()?;
         Ok(v)
     }
@@ -81,7 +106,7 @@ impl Db {
     pub fn apps_by_category(&self, category_id: i64) -> Result<Vec<App>> {
         let c = self.conn();
         let mut s =
-            c.prepare(&format!("SELECT {APP_COLS} FROM AppModels WHERE CategoryID=?1 ORDER BY ID"))?;
+            c.prepare(&format!("SELECT {} FROM AppModels a WHERE a.CategoryID=?1 ORDER BY a.ID", app_cols("a")))?;
         let v = s.query_map([category_id], row_app)?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
     }
@@ -210,10 +235,10 @@ impl Db {
             "SELECT {cols}, t.secs FROM (
                 SELECT AppModelID, SUM(Time) AS secs FROM DailyLogModels
                 WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0
-                GROUP BY AppModelID) t
+                GROUP BY AppModelID HAVING secs > 0) t
              JOIN AppModels a ON a.ID = t.AppModelID
-             ORDER BY t.secs DESC LIMIT ?3 OFFSET ?4",
-            cols = APP_COLS.split(", ").map(|c| format!("a.{c}")).collect::<Vec<_>>().join(", ")
+             ORDER BY t.secs DESC, a.ID LIMIT ?3 OFFSET ?4",
+            cols = app_cols("a")
         ))?;
         let v = s
             .query_map(params![date_start(start), date_end(end), limit, skip as i64], |r| {
@@ -227,12 +252,14 @@ impl Db {
     pub fn app_usage_in_hour(&self, hour: NaiveDateTime) -> Result<Vec<AppUsage>> {
         let c = self.conn();
         let mut s = c.prepare(&format!(
-            "SELECT {cols}, h.Time FROM HoursLogModels h JOIN AppModels a ON a.ID = h.AppModelID
-             WHERE h.DataTime = ?1 AND h.Time > 0 ORDER BY h.Time DESC",
-            cols = APP_COLS.split(", ").map(|c| format!("a.{c}")).collect::<Vec<_>>().join(", ")
+            "SELECT {cols}, h.Time FROM ({hours}) h JOIN AppModels a ON a.ID = h.AppModelID
+             WHERE h.Time > 0 ORDER BY h.Time DESC, a.ID",
+            cols = app_cols("a"),
+            hours = merged_hours("AND AppModelID <> 0")
         ))?;
+        let key = fmt_dt(crate::timeutil::hour_floor(hour));
         let v = s
-            .query_map([fmt_dt(crate::timeutil::hour_floor(hour))], |r| {
+            .query_map([&key, &key], |r| {
                 Ok(AppUsage { app: row_app(r)?, seconds: r.get(8)? })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -262,10 +289,10 @@ impl Db {
         let c = self.conn();
         let mut map = HashMap::new();
         let (sql, has_app) = match app_id {
-            Some(_) => ("SELECT DataTime, SUM(Time) FROM HoursLogModels WHERE DataTime >= ?1 AND DataTime <= ?2 AND AppModelID = ?3 GROUP BY DataTime", true),
-            None => ("SELECT DataTime, SUM(Time) FROM HoursLogModels WHERE DataTime >= ?1 AND DataTime <= ?2 AND AppModelID <> 0 GROUP BY DataTime", false),
+            Some(_) => (format!("SELECT DataTime, SUM(Time) FROM ({}) GROUP BY DataTime", merged_hours("AND AppModelID = ?3")), true),
+            None => (format!("SELECT DataTime, SUM(Time) FROM ({}) GROUP BY DataTime", merged_hours("AND AppModelID <> 0")), false),
         };
-        let mut s = c.prepare(sql)?;
+        let mut s = c.prepare(&sql)?;
         let mut rows = if has_app {
             s.query(params![date_start(date), date_end(date), app_id.unwrap()])?
         } else {
@@ -346,11 +373,12 @@ impl Db {
     /// Per-category seconds for each hour of `date` (stacked day chart).
     pub fn category_hourly(&self, date: NaiveDate) -> Result<Vec<CategoryBucket>> {
         let c = self.conn();
-        let mut s = c.prepare(
-            "SELECT h.DataTime, COALESCE(a.CategoryID,0), SUM(h.Time) FROM HoursLogModels h
+        let mut s = c.prepare(&format!(
+            "SELECT h.DataTime, COALESCE(a.CategoryID,0), SUM(h.Time) FROM ({}) h
              JOIN AppModels a ON a.ID = h.AppModelID
-             WHERE h.DataTime >= ?1 AND h.DataTime <= ?2 GROUP BY h.DataTime, a.CategoryID",
-        )?;
+             GROUP BY h.DataTime, a.CategoryID",
+            merged_hours("AND AppModelID <> 0")
+        ))?;
         let mut map: HashMap<String, Vec<(i64, i64)>> = HashMap::new();
         let mut rows = s.query(params![date_start(date), date_end(date)])?;
         while let Some(r) = rows.next()? {
@@ -421,7 +449,7 @@ impl Db {
         let mut s = c.prepare(
             "SELECT COALESCE(a.CategoryID,0), SUM(d.Time) FROM DailyLogModels d
              JOIN AppModels a ON a.ID = d.AppModelID
-             WHERE d.Date >= ?1 AND d.Date <= ?2 GROUP BY a.CategoryID ORDER BY 2 DESC",
+             WHERE d.Date >= ?1 AND d.Date <= ?2 GROUP BY a.CategoryID ORDER BY 2 DESC, 1",
         )?;
         let v = s
             .query_map(params![date_start(start), date_end(end)], |r| {
@@ -475,7 +503,7 @@ impl Db {
     /// Raw daily and hourly rows for export.
     pub fn export_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<(Vec<ExportRow>, Vec<ExportRow>)> {
         let c = self.conn();
-        let cols = APP_COLS.split(", ").map(|c| format!("a.{c}")).collect::<Vec<_>>().join(", ");
+        let cols = app_cols("a");
         let q = |table: &str, col: &str| -> Result<Vec<ExportRow>> {
             let mut s = c.prepare(&format!(
                 "SELECT {cols}, l.{col}, l.Time FROM {table} l JOIN AppModels a ON a.ID=l.AppModelID
@@ -491,7 +519,7 @@ impl Db {
 }
 
 fn app_by_name(c: &Connection, name: &str) -> rusqlite::Result<Option<App>> {
-    c.query_row(&format!("SELECT {APP_COLS} FROM AppModels WHERE Name=?1 ORDER BY ID LIMIT 1"), [name], row_app)
+    c.query_row(&format!("SELECT {} FROM AppModels a WHERE a.Name=?1 ORDER BY a.ID LIMIT 1", app_cols("a")), [name], row_app)
         .optional()
 }
 
@@ -583,6 +611,69 @@ mod tests {
         let n: i64 = db.conn().query_row("SELECT COUNT(*) FROM HoursLogModels WHERE DataTime='2026-01-07 09:00:00'", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 1);
         assert_eq!(db.hourly(d(2026, 1, 7), None).unwrap()[9].seconds, 1600);
+    }
+
+    /// Legacy C# databases hold several rows for one (DataTime, app) (247 such groups in a
+    /// real 2.5-year database, e.g. chrome 3600+3600 at 2024-08-23 18:00). Reads must merge
+    /// them into one capped app-hour, without needing a write to that bucket first.
+    fn insert_dup_hour_rows(db: &Db) {
+        let c = db.conn();
+        for t in [3600, 3600] {
+            c.execute("INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES ('2024-08-23 18:00:00', ?1, 1)", [t]).unwrap();
+        }
+        c.execute("INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES ('2024-08-23 19:00:00', 2189, 1)", []).unwrap();
+        c.execute("INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES ('2024-08-23 19:00:00', 1000, 1)", []).unwrap();
+        c.execute("INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES ('2024-08-23 19:00:00', 300, 2)", []).unwrap();
+    }
+
+    #[test]
+    fn duplicate_legacy_hour_rows_read_as_one_capped_app_hour() {
+        let db = db_with_app();
+        db.ensure_app("other", "", "", "").unwrap();
+        insert_dup_hour_rows(&db);
+        let in_hour = db.app_usage_in_hour(dt("2024-08-23 18:30:00")).unwrap();
+        assert_eq!(in_hour.len(), 1, "one app must be listed once per hour");
+        assert_eq!(in_hour[0].seconds, 3600);
+        let in_hour = db.app_usage_in_hour(dt("2024-08-23 19:00:00")).unwrap();
+        assert_eq!(in_hour.iter().map(|u| (u.app.id, u.seconds)).collect::<Vec<_>>(), [(1, 3189), (2, 300)]);
+        let h = db.hourly(d(2024, 8, 23), None).unwrap();
+        assert_eq!(h[18].seconds, 3600, "7200 of duplicates is not 2 hours of use in one hour");
+        assert_eq!(h[19].seconds, 3489);
+        assert_eq!(db.hourly(d(2024, 8, 23), Some(1)).unwrap()[18].seconds, 3600);
+        let cat = db.category_hourly(d(2024, 8, 23)).unwrap();
+        assert_eq!(cat[18].values, vec![(0, 3600)]);
+    }
+
+    /// The C# app overwrote `TotalTime` from a stale startup cache, so the stored column lags
+    /// (Chrome: 1747 h stored vs 3272 h of daily rows on the real database). The all-time
+    /// total shown as "累计" is derived from the daily rows.
+    #[test]
+    fn total_time_is_derived_from_daily_rows_not_stale_column() {
+        let db = db_with_app();
+        db.record_app_duration("testproc", 500, dt("2026-01-05 08:00:00")).unwrap();
+        db.record_app_duration("testproc", 700, dt("2026-02-05 08:00:00")).unwrap();
+        db.conn().execute("UPDATE AppModels SET TotalTime = 42 WHERE ID = 1", []).unwrap();
+        assert_eq!(db.app_by_id(1).unwrap().unwrap().total_time, 1200);
+        assert_eq!(db.all_apps().unwrap()[0].total_time, 1200);
+        assert_eq!(db.app_by_name("testproc").unwrap().unwrap().total_time, 1200);
+        let u = db.app_usage(d(2026, 1, 1), d(2026, 1, 31), None, 0).unwrap();
+        assert_eq!((u[0].seconds, u[0].app.total_time), (500, 1200));
+        assert_eq!(db.app_usage_in_hour(dt("2026-02-05 08:00:00")).unwrap()[0].app.total_time, 1200);
+    }
+
+    /// Ties in seconds must not reorder between calls (take/skip pages and top-N lists).
+    #[test]
+    fn usage_ranking_ties_break_by_id() {
+        let db = db_with_app();
+        db.ensure_app("b", "", "", "").unwrap();
+        db.ensure_app("c", "", "", "").unwrap();
+        let t = dt("2026-01-05 08:00:00");
+        for n in ["c", "testproc", "b"] {
+            db.record_app_duration(n, 100, t).unwrap();
+        }
+        let ids: Vec<i64> = db.app_usage(d(2026, 1, 5), d(2026, 1, 5), None, 0).unwrap().iter().map(|u| u.app.id).collect();
+        assert_eq!(ids, [1, 2, 3]);
+        assert_eq!(db.app_usage(d(2026, 1, 5), d(2026, 1, 5), Some(1), 1).unwrap()[0].app.id, 2);
     }
 
     #[test]

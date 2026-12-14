@@ -66,7 +66,17 @@ pub fn show_main_window(app: &AppHandle) {
     }
 }
 
+/// `TAI_ROOT` marks a dev/test instance: it must never touch the OS autostart entry
+/// (it would register the test exe at login) and never takes the extension port from a real install.
+pub fn is_sandbox() -> bool {
+    std::env::var_os("TAI_ROOT").is_some()
+}
+
 pub fn set_autostart(app: &AppHandle, on: bool) {
+    if is_sandbox() {
+        log::info!("sandbox: skip autostart {on}");
+        return;
+    }
     let al = app.autolaunch();
     let r = if on { al.enable() } else { al.disable() };
     if let Err(e) = r {
@@ -175,7 +185,7 @@ pub fn run() {
 
             let cfg = shared.config.read().clone();
             *app.state::<AppState>().tracker.lock() = Some(Tracker::start(shared.clone()));
-            apply_web_server(&handle, cfg.general.is_web_enabled);
+            apply_web_server(&handle, cfg.general.is_web_enabled && !is_sandbox());
 
             // Keep the OS autostart entry in sync with the setting.
             if app.autolaunch().is_enabled().unwrap_or(false) != cfg.general.is_startatboot {
