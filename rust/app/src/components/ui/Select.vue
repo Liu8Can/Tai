@@ -192,14 +192,18 @@ function onKey(e: KeyboardEvent) {
   border-radius: var(--radius-md);
   border: 1px solid var(--input);
   background: var(--input-bg);
+  box-shadow: var(--shadow-xs);
   font-size: var(--fs-base);
   text-align: left;
-  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1), background-color var(--dur-1);
+}
+html.dark .ui-sel {
+  background: color-mix(in oklab, var(--input) 30%, transparent);
 }
 .s-sm {
   height: var(--h-sm);
-  padding: 0 6px;
-  font-size: var(--fs-sm);
+  padding: 0 7px;
+  font-size: var(--fs-base);
 }
 .s-lg {
   height: var(--h-lg);
@@ -267,7 +271,7 @@ function onKey(e: KeyboardEvent) {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 26px;
+  min-height: 24px;
   padding: 0 8px;
   border-radius: var(--radius-sm);
   font-size: var(--fs-base);
@@ -277,7 +281,7 @@ function onKey(e: KeyboardEvent) {
   min-height: 36px;
 }
 .opt.active {
-  background: var(--hover);
+  background: var(--muted);
 }
 .opt.disabled {
   opacity: 0.45;

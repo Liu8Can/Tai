@@ -66,6 +66,16 @@ pub struct WebCategory {
 pub struct AppUsage {
     pub app: App,
     pub seconds: i64,
+    /// 后台程序 (`filter::is_background_app`), so the UI does not re-implement the rule.
+    #[serde(default)]
+    pub background: bool,
+}
+
+impl AppUsage {
+    pub fn new(app: App, seconds: i64) -> Self {
+        let background = crate::filter::is_background_app(&app.name, &app.description, app.total_time);
+        AppUsage { app, seconds, background }
+    }
 }
 
 /// A website with its total seconds in some range.
@@ -74,6 +84,16 @@ pub struct AppUsage {
 pub struct SiteUsage {
     pub site: WebSite,
     pub seconds: i64,
+    /// 本机地址 (`filter::is_local_site`), so the UI does not re-implement the rule.
+    #[serde(default)]
+    pub local: bool,
+}
+
+impl SiteUsage {
+    pub fn new(site: WebSite, seconds: i64) -> Self {
+        let local = crate::filter::is_local_site(&site.domain);
+        SiteUsage { site, seconds, local }
+    }
 }
 
 /// One bucket of a time series (hour / day / month), keyed by its start.

@@ -2,12 +2,15 @@
 // Editable list of strings: add / remove / double-click to edit, optional JSON import/export
 // (C#-compatible `string[]`). File IO goes through backend commands (read_text_file / write_text_file)
 // so no fs plugin or broad permissions are needed.
+// shadcn styling (12-dense-varied §3 density): input + outline buttons row (24px), 20px outline-badge mono chips, a filter box once the list is long
+// (>= 16 entries), regex badges, and a thin composition bar (普通 / 正则 / 无效) coloured from the live palette vars.
 import { computed, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { fail, toast } from "../lib/store";
-import { Badge, Button, IconButton, Input, Tooltip } from "./ui";
+import { Button, IconButton, Input } from "./ui";
 import Icon from "./Icon.vue";
+import { RULE_COLORS, ruleKind } from "./settings/rules";
 
 const props = withDefaults(
   defineProps<{
@@ -22,25 +25,47 @@ const props = withDefaults(
     emptyText?: string;
     maxHeight?: number;
   }>(),
-  { io: false, fileName: "list.json", regex: true, emptyText: "空", maxHeight: 160 },
+  { io: false, fileName: "list.json", regex: true, emptyText: "空", maxHeight: 132 },
 );
 const list = defineModel<string[]>({ required: true });
 const emit = defineEmits<{ changed: [] }>();
 
 const draft = ref("");
+const filter = ref("");
 const inputRef = ref<InstanceType<typeof Input>>();
 
-const META = /[\^$.*+?()[\]{}|\\]/;
-function kind(v: string): "plain" | "regex" | "bad" {
-  if (!props.regex || !META.test(v)) return "plain";
-  try {
-    new RegExp(v);
-    return "regex";
-  } catch {
-    return "bad";
-  }
+function kind(v: string) {
+  return ruleKind(v, props.regex);
 }
-const items = computed(() => list.value.map((v) => ({ v, k: kind(v) })));
+const items = computed(() => list.value.map((v, i) => ({ v, i, k: kind(v) })));
+const showFilter = computed(() => list.value.length >= 16);
+const shown = computed(() => {
+  const k = showFilter.value ? filter.value.trim().toLowerCase() : "";
+  return k ? items.value.filter((it) => it.v.toLowerCase().includes(k)) : items.value;
+});
+const counts = computed(() => {
+  let rx = 0;
+  let bad = 0;
+  for (const it of items.value) {
+    if (it.k === "regex") rx++;
+    else if (it.k === "bad") bad++;
+  }
+  return { rx, bad, plain: items.value.length - rx - bad };
+});
+/** Composition bar segments (only when the list mixes kinds). */
+const comp = computed(() => {
+  const n = list.value.length;
+  if (!n || !props.regex || (!counts.value.rx && !counts.value.bad)) return [];
+  return (
+    [
+      { k: "plain", v: counts.value.plain, c: RULE_COLORS.plain, l: "普通" },
+      { k: "regex", v: counts.value.rx, c: RULE_COLORS.regex, l: "正则" },
+      { k: "bad", v: counts.value.bad, c: RULE_COLORS.bad, l: "无效" },
+    ] as const
+  )
+    .filter((x) => x.v > 0)
+    .map((x) => ({ ...x, w: (x.v / n) * 100 }));
+});
 
 function add() {
   const parts = draft.value
@@ -102,35 +127,41 @@ async function exportJson() {
 <template>
   <div class="sl">
     <div class="add">
-      <Input ref="inputRef" v-model="draft" class="inp" size="sm" :placeholder="placeholder" @enter="add" @escape="draft = ''" />
-      <Button icon="plus" size="sm" :disabled="!draft.trim()" @click="add">添加</Button>
+      <Input ref="inputRef" v-model="draft" class="inp" size="sm" icon="plus" :placeholder="placeholder" @enter="add" @escape="draft = ''" />
+      <Button size="sm" variant="outline" :disabled="!draft.trim()" @click="add">添加</Button>
       <template v-if="io">
-        <span class="sep" />
-        <IconButton icon="upload" size="sm" title="从 JSON 导入" variant="outline" @click="importJson" />
-        <IconButton icon="download" size="sm" title="导出为 JSON" variant="outline" :disabled="!list.length" @click="exportJson" />
+        <IconButton icon="upload" size="sm" variant="outline" title="从 JSON 导入" @click="importJson" />
+        <IconButton icon="download" size="sm" variant="outline" title="导出为 JSON" :disabled="!list.length" @click="exportJson" />
       </template>
+      <span class="meta tnum">
+        <b>{{ list.length }}</b> 项<template v-if="counts.rx"> · <span class="m-rx"><i class="kd" :style="{ background: RULE_COLORS.regex }" />{{ counts.rx }} 正则</span></template
+        ><template v-if="counts.bad"> · <span class="m-bad">{{ counts.bad }} 无效</span></template>
+      </span>
+    </div>
+    <div v-if="comp.length" class="comp" :title="comp.map((c) => `${c.l} ${c.v}`).join(' · ')">
+      <span v-for="c in comp" :key="c.k" class="seg" :style="{ width: c.w + '%', background: c.c }" />
     </div>
     <div v-if="hint" class="hint">{{ hint }}</div>
+    <div v-if="showFilter" class="flt">
+      <Input v-model="filter" size="sm" icon="search" placeholder="筛选条目" class="flt-in" @escape="filter = ''" />
+      <span v-if="filter.trim()" class="flt-n tnum">{{ shown.length }} / {{ list.length }}</span>
+    </div>
     <div class="box" :style="{ maxHeight: maxHeight + 'px' }">
       <span
-        v-for="(it, i) in items"
+        v-for="it in shown"
         :key="it.v"
         class="chip"
         :class="{ bad: it.k === 'bad' }"
-        :title="it.k === 'bad' ? '正则表达式可能无效 · 双击编辑' : '双击编辑'"
-        @dblclick="edit(i)"
+        :title="it.k === 'bad' ? `${it.v}\n正则表达式可能无效 · 双击编辑` : `${it.v}\n双击编辑`"
+        @dblclick="edit(it.i)"
       >
         <span class="tx">{{ it.v }}</span>
-        <span v-if="it.k === 'regex'" class="rx">正则</span>
+        <span v-if="it.k === 'regex'" class="rx"><i class="kd" :style="{ background: RULE_COLORS.regex }" />正则</span>
         <span v-else-if="it.k === 'bad'" class="rx bad">无效</span>
-        <button type="button" class="x" title="移除" @click.stop="remove(i)"><Icon name="close" :size="10" /></button>
+        <button type="button" class="x" title="移除" @click.stop="remove(it.i)"><Icon name="close" :size="9" :stroke="2.4" /></button>
       </span>
       <span v-if="!list.length" class="empty">{{ emptyText }}</span>
-    </div>
-    <div v-if="list.length" class="foot">
-      <Tooltip content="条目包含 ^ $ . * + ? ( ) [ ] { } | \ 等字符时按正则表达式匹配">
-        <Badge size="sm" variant="outline">{{ list.length }} 项</Badge>
-      </Tooltip>
+      <span v-else-if="!shown.length" class="empty">没有匹配的条目</span>
     </div>
   </div>
 </template>
@@ -143,23 +174,73 @@ async function exportJson() {
 .add {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  min-width: 0;
 }
 .inp {
   flex: 1;
   min-width: 0;
-  max-width: 420px;
+  max-width: 360px;
 }
-.sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 2px;
-  background: var(--border);
+.meta {
+  margin-left: auto;
+  padding-left: 8px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.meta b {
+  font-weight: var(--fw-semibold);
+  color: var(--foreground);
+}
+.m-rx {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted-foreground);
+}
+.kd {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  transition: background-color 200ms;
+}
+.comp {
+  display: flex;
+  gap: 1px;
+  height: 6px;
+  max-width: 360px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--muted);
+}
+.seg {
+  min-width: 2px;
+  height: 100%;
+  transition: width 300ms ease-out, background-color 200ms;
+}
+.m-bad {
+  color: var(--destructive);
 }
 .hint {
-  margin-top: 4px;
+  margin-top: 3px;
   font-size: var(--fs-xs);
   color: var(--subtle-foreground);
+}
+.flt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.flt-in {
+  width: 180px;
+}
+.flt-n {
+  font-size: var(--fs-xs);
+  color: var(--muted-foreground);
 }
 .box {
   display: flex;
@@ -172,42 +253,55 @@ async function exportJson() {
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   max-width: 100%;
-  height: 22px;
-  padding: 0 2px 0 7px;
-  border-radius: var(--radius-sm);
-  background: var(--muted);
+  height: 20px;
+  padding: 0 3px 0 7px;
   border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--card);
   font-family: var(--font-mono);
-  font-size: var(--fs-xs);
+  font-size: 11px;
   color: var(--foreground);
   cursor: default;
   user-select: text;
 }
+.chip:hover {
+  background: var(--muted);
+}
 .chip.bad {
-  border-color: color-mix(in oklab, var(--coral) 55%, transparent);
+  border-color: color-mix(in oklab, var(--destructive) 55%, transparent);
+  background: var(--destructive-soft);
 }
 .tx {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+  max-width: 320px;
 }
 .rx {
   flex: none;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 4px;
   font-family: var(--font);
-  font-size: 10px;
-  line-height: 14px;
-  color: var(--primary-text);
-  background: var(--primary-soft);
+  font-size: 10.5px;
+  line-height: 13px;
+  color: var(--muted-foreground);
+  background: var(--muted);
+}
+.rx .kd {
+  width: 5px;
+  height: 5px;
 }
 .rx.bad {
-  color: var(--coral-text);
-  background: var(--coral-soft);
+  border-color: transparent;
+  color: var(--destructive);
+  background: var(--destructive-soft);
 }
 .x {
   flex: none;
@@ -215,8 +309,9 @@ async function exportJson() {
   place-items: center;
   width: 16px;
   height: 16px;
+  padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   background: transparent;
   color: var(--subtle-foreground);
   transition: background var(--dur-1), color var(--dur-1);
@@ -226,13 +321,8 @@ async function exportJson() {
   color: var(--destructive);
 }
 .empty {
-  font-size: var(--fs-xs);
-  color: var(--subtle-foreground);
+  font-size: 11px;
+  color: var(--muted-foreground);
   line-height: 20px;
-}
-.foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 4px;
 }
 </style>

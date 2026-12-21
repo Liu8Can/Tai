@@ -1,13 +1,15 @@
 <script setup lang="ts">
-// Hour drill-down: Popover anchored at the click point listing api.siteUsageInHour (top 8).
+// Hour drill-down: Popover anchored at the click point listing api.siteUsageInHour (top 8). Meters in each site's
+// favicon colour (13 §3).
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api, type SiteUsage } from "../../lib/api";
 import { fail } from "../../lib/store";
 import { dur } from "../../lib/time";
-import { siteMenu, siteName } from "../../lib/actions";
+import { siteMenu } from "../../lib/actions";
 import { Avatar, Meter, Popover, Skeleton } from "../ui";
-import { avatarName, hourSpan } from "./webUtil";
+import { avatarName, hourSpan, siteLabel } from "./webUtil";
+import { useItemColors } from "./itemColors";
 
 const props = defineProps<{ hour: string; x: number; y: number }>();
 const open = defineModel<boolean>("open", { default: false });
@@ -40,6 +42,7 @@ const title = computed(() => (props.hour ? hourSpan(Number(props.hour.slice(11, 
 const top = computed(() => rows.value.slice(0, 8));
 const total = computed(() => rows.value.reduce((a, r) => a + r.seconds, 0));
 const max = computed(() => Math.max(1, ...top.value.map((r) => r.seconds)));
+const colorOf = useItemColors();
 
 function go(r: SiteUsage) {
   open.value = false;
@@ -62,10 +65,10 @@ function menu(e: MouseEvent, r: SiteUsage) {
         <div v-if="loading" class="bd"><Skeleton :height="14" :count="4" /></div>
         <div v-else-if="!top.length" class="none">这个小时没有网页记录</div>
         <ul v-else class="bd">
-          <li v-for="r in top" :key="r.site.id" @click="go(r)" @contextmenu.prevent="menu($event, r)">
+          <li v-for="(r, i) in top" :key="r.site.id" @click="go(r)" @contextmenu.prevent="menu($event, r)">
             <Avatar kind="site" :file="r.site.iconFile" :name="avatarName(r.site.domain)" :size="16" />
-            <span class="nm truncate" :title="r.site.domain">{{ siteName(r.site) }}</span>
-            <Meter class="mt" :value="r.seconds" :max="max" :height="3" />
+            <span class="nm truncate" :title="r.site.domain">{{ siteLabel(r.site) }}</span>
+            <Meter class="mt" :value="r.seconds" :max="max" :height="3" :color="colorOf(r.site.iconFile, null, i)" />
             <span class="tm tnum">{{ dur(r.seconds, true) }}</span>
           </li>
         </ul>
@@ -147,6 +150,6 @@ li:hover {
 .more {
   padding: 4px 10px 8px;
   font-size: var(--fs-xs);
-  color: var(--subtle-foreground);
+  color: var(--muted-foreground);
 }
 </style>

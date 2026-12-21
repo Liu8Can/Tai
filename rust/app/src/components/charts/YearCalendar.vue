@@ -1,9 +1,11 @@
 <script setup lang="ts">
-// GitHub-style year heat calendar: tiny tiles, outlined today, blank future, streak summary.
+// Year heat calendar (09 §3 shadcn heatmap): rounded cells, 5-level quantile heat ramp (default `--heat-*` from the
+// palette primary; "stand" = web ramp; any CSS colour → derived ramp), today outlined in the foreground, blank future,
+// streak summary + scale.
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import Chart from "../Chart.vue";
 import type { Bucket } from "../../lib/api";
-import { dateTitle, heatPieces, pieceColor, tip, tipRow, tipSub, tipTitle, todayYmd, tokens, type ChartEvent } from "../../lib/charts";
+import { dateTitle, heatPieces, heatRamp, pieceColor, rampFrom, tip, tipRow, tipSub, tipTitle, todayYmd, tokens, type ChartEvent, type HeatRampName } from "../../lib/charts";
 import { dur } from "../../lib/time";
 
 const props = withDefaults(
@@ -12,8 +14,10 @@ const props = withDefaults(
     year: number;
     height?: number;
     emptyText?: string;
+    /** "move" (sage, default) / "stand" (mist, web) / any CSS colour → derived 5-level ramp. */
+    ramp?: HeatRampName | string;
   }>(),
-  { height: 128, emptyText: "这一年没有记录" },
+  { height: 128, emptyText: "这一年没有记录", ramp: "move" },
 );
 const emit = defineEmits<{ pick: [p: { date: string; seconds: number }] }>();
 
@@ -57,10 +61,15 @@ const summary = computed(() => {
   return `${n} 天有记录 · 最长连续 ${best} 天`;
 });
 
+const rampColors = computed(() => {
+  void tokens();
+  const r = props.ramp;
+  return r === "move" || r === "stand" || r === "exercise" ? heatRamp(r) : rampFrom(r);
+});
 const option = computed(() => {
   const t = tokens();
   const c = cell.value;
-  const pieces = heatPieces(days.value.map((d) => d.seconds));
+  const pieces = heatPieces(days.value.map((d) => d.seconds), rampColors.value);
   const isThisYear = props.year === new Date().getFullYear();
   return {
     calendar: {
@@ -70,13 +79,13 @@ const option = computed(() => {
       left: 26,
       top: 16,
       splitLine: { show: false },
-      dayLabel: { firstDay: 1, nameMap: ["", "一", "", "三", "", "五", ""], margin: 4, color: t.subtle, fontSize: 10 },
+      dayLabel: { firstDay: 1, nameMap: ["", "一", "", "三", "", "五", ""], margin: 4, color: t.muted, fontSize: 11 },
       monthLabel: {
         nameMap: Array.from({ length: 12 }, (_, i) => `${i + 1}月`),
         margin: 4,
         position: "start",
-        color: t.subtle,
-        fontSize: 10,
+        color: t.muted,
+        fontSize: 11,
       },
       yearLabel: { show: false },
       itemStyle: { color: "transparent", borderColor: t.card, borderWidth: 2 },
@@ -96,8 +105,9 @@ const option = computed(() => {
         type: "heatmap",
         coordinateSystem: "calendar",
         data: days.value.map((d) => [d.date, d.seconds]),
-        itemStyle: { borderRadius: 2, borderColor: t.card, borderWidth: 2 },
+        itemStyle: { borderRadius: Math.min(3, Math.round(c / 4)), borderColor: t.card, borderWidth: c >= 12 ? 2 : 1.5 },
         emphasis: { itemStyle: { borderColor: t.fg, borderWidth: 1 } },
+        animationDuration: 300,
       },
       ...(isThisYear
         ? [
@@ -108,7 +118,7 @@ const option = computed(() => {
               data: [[tdy.value, 1]],
               symbol: "rect",
               symbolSize: c - 2,
-              itemStyle: { color: "transparent", borderColor: t.fg, borderWidth: 1 },
+              itemStyle: { color: "transparent", borderColor: t.fg, borderWidth: 1.25 },
               silent: true,
               z: 3,
               tooltip: { show: false },
@@ -132,7 +142,7 @@ function onClick(e: ChartEvent) {
       <span class="sum">{{ empty ? emptyText : summary }}</span>
       <span class="scale">
         少
-        <i v-for="i in 5" :key="i" :style="{ background: `var(--heat-${i - 1})` }" />
+        <i v-for="(c, i) in rampColors" :key="i" :style="{ background: c }" />
         多
       </span>
     </div>
@@ -158,11 +168,11 @@ function onClick(e: ChartEvent) {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 10px;
-  color: var(--subtle-foreground);
+  font-size: 11px;
+  color: var(--muted-foreground);
 }
 .sum {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--muted-foreground);
   white-space: nowrap;
   overflow: hidden;
@@ -175,9 +185,9 @@ function onClick(e: ChartEvent) {
   white-space: nowrap;
 }
 .scale i {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 2.5px;
   display: inline-block;
 }
 .scale i:first-of-type {

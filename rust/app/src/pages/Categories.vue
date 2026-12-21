@@ -1,358 +1,407 @@
 <script setup lang="ts">
-// 分类: app / website categories — insight line, composition chart (sunburst / flow / trend) + dense category cards.
+// 分类 — design 16 (owner 2026-12-21 "直接做19"; mocks tai_tools/cat_rd2/combo, final shots tai_tools/cat_final/main_*.png).
+//   top bar : "分类 · 本周 · 12/14–12/20" in #tb-title (hidden < 1200), PeriodNav 日/周/月/年/自定义 in #tb-period
+//   layout  : left column WL (420 / < 1200: 330) = 分类列表 (height from the ledger fit, layout.ts) over 未分类 · 先归大头;
+//             right 2 × 2 = 时间花在哪几类 (55 %) | 近 13 个月 ; 分类大事记 | 每天用得最多的是哪类 (equal halves).
+//             Row 1 = 50.7 % of the usable height. No page scroll; every card sizes its drawing from its own box.
+// URL state: kind=app|site, p / d | s / e (period). Moves (drag & drop, 移到…, 一键移到) go through lib/categories
+// moveTo and show the undo toast (lib/store toastUndo) over the 未分类 card; everything reloads after a move.
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { api, type Category } from "../lib/api";
-import { state, fail, loadCategories, toast } from "../lib/store";
-import { confirm, openMenu } from "../lib/ui";
-import { appMenu, siteMenu } from "../lib/actions";
-import CategoryEditor from "../components/CategoryEditor.vue";
-import { Button, EmptyState, Segmented, Skeleton } from "../components/ui";
-import { appCats, webCats, type CatMeta } from "../components/charts";
-import CategoryCard from "../components/categories/CategoryCard.vue";
-import CategoryOverview from "../components/categories/CategoryOverview.vue";
-import CategoryInsights, { type InsightCat } from "../components/categories/CategoryInsights.vue";
+import { api, type UncHint } from "../lib/api";
 import {
-  cacheKey,
-  hierApps,
-  hierSites,
-  kindNoun,
-  loadOverview,
-  overviewCache,
-  rangeInfo,
-  rangeText,
-  RANGE_KEY,
-  RANGES,
-  savedRange,
-  seriesOf,
-  type AnyCategory,
-  type Kind,
-  type LegendRow,
-  type OverviewData,
-  type RangeKey,
-} from "../components/categories/data";
+  catInfos,
+  catOfId,
+  catWords,
+  fallbackRange,
+  groupCatalog,
+  isLowData,
+  itemNoun,
+  knownCats,
+  loadCatCatalog,
+  loadCatPage,
+  loadShareMonths,
+  moveTo,
+  undoMove,
+  type CatPage,
+  type CatalogKind,
+  type ShareMonth,
+} from "../lib/categories";
+import { catalogRange } from "../lib/catalog";
+import { appMenu, siteMenu } from "../lib/actions";
+import { hideTip } from "../lib/charts";
+import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
+import { confirm } from "../lib/ui";
+import { sameSelQuery, selFromQuery, selToQuery, ymd, type Period, type Sel } from "../lib/time";
+import CategoryEditor from "../components/CategoryEditor.vue";
+import PeriodNav from "../components/PeriodNav.vue";
+import { Skeleton } from "../components/ui";
+import CatLedger from "../components/categories/CatLedger.vue";
+import CatUncCard from "../components/categories/CatUncCard.vue";
+import CatMekko, { type MekkoFallback } from "../components/categories/CatMekko.vue";
+import CatShareTrend from "../components/categories/CatShareTrend.vue";
+import CatEvents from "../components/categories/CatEvents.vue";
+import CatDayHeat from "../components/categories/CatDayHeat.vue";
+import type { DragMembers } from "../components/categories/draw";
+import { GAP, ledgerFit, mainGeom } from "../components/categories/layout";
+import { useWindowWidth } from "../components/apps/useWindowWidth";
+import { useSize } from "../components/overview/useSize";
 
 const route = useRoute();
 const router = useRouter();
+const myPath = route.path;
 
-const kind = ref<Kind>(route.query.k === "web" ? "web" : "app");
-// Keep ?k= in the URL for back navigation (App.vue keys the view by path, so this does not remount the page).
-watch(kind, (k) => {
-  if (route.query.k !== k) router.replace({ query: { k } });
-});
+// ------------------------------------------------------------------ URL state (kind, p / d | s / e)
+const PERIODS: Period[] = ["day", "week", "month", "year", "custom"];
+const readSel = () => selFromQuery(route.query, "p", PERIODS, "week");
+const init = readSel();
+const period = ref<Period>(init.period);
+const anchor = ref<Date>(init.anchor);
+const endD = ref<Date | null>(init.end);
+const sel = computed<Sel>(() => ({ period: period.value, anchor: anchor.value, end: period.value === "custom" ? endD.value : null }));
+const kind = ref<CatalogKind>(route.query.kind === "site" ? "site" : "app");
+
+function writeQuery() {
+  if (route.path !== myPath) return;
+  const q = selToQuery(sel.value, "p", "week", route.query);
+  if (kind.value === "site") q.kind = "site";
+  else delete q.kind;
+  if (sameSelQuery(q, route.query, "p") && (q.kind ?? "") === ((route.query.kind as string) ?? "")) return;
+  router.replace({ query: q });
+}
+watch([sel, kind], writeQuery);
 watch(
-  () => route.query.k,
-  (k) => {
-    if (route.path !== "/categories") return;
-    const want: Kind = k === "web" ? "web" : "app";
-    if (want !== kind.value) kind.value = want;
+  () => [route.query.p, route.query.d, route.query.s, route.query.e, route.query.kind],
+  () => {
+    if (route.path !== myPath) return;
+    const q = readSel();
+    if (q.period !== period.value) period.value = q.period;
+    if (ymd(q.anchor) !== ymd(anchor.value)) anchor.value = q.anchor;
+    const e = q.end ? ymd(q.end) : null;
+    if (e !== (endD.value ? ymd(endD.value) : null)) endD.value = q.end;
+    const k: CatalogKind = route.query.kind === "site" ? "site" : "app";
+    if (k !== kind.value) kind.value = k;
   },
 );
-const kinds = [
-  { value: "app", label: "应用", icon: "app" },
-  { value: "web", label: "网站", icon: "globe" },
-];
+const W = computed(() => catWords(sel.value));
 
-// Week-to-date is almost empty on Mondays, so the window is selectable (default 近 7 天).
-const range = ref<RangeKey>(savedRange());
-watch(range, (v) => sessionStorage.setItem(RANGE_KEY, v));
-const rinfo = computed(() => rangeInfo(range.value));
-
-const data = shallowRef<OverviewData | null>(overviewCache[cacheKey(kind.value, range.value)] ?? null);
-const loading = ref(!data.value);
-const dimmed = ref(false);
-const editing = ref<{ value: AnyCategory | null } | null>(null);
-const hoverCat = ref<number | null>(null);
+// ------------------------------------------------------------------ data
+const page = shallowRef<CatPage | null>(null);
+const hints = shallowRef<UncHint[] | null>(null);
+const months = shallowRef<ShareMonth[] | null>(null);
+const fallback = shallowRef<MekkoFallback | null>(null);
+const busy = ref(false);
+const heatTick = ref(0);
 let seq = 0;
-
-async function load(silent = false) {
-  const k = kind.value;
-  const rk = range.value;
-  const key = cacheKey(k, rk);
+let lastLoad = 0;
+async function load(withHints = true) {
   const my = ++seq;
-  const hasData = data.value?.kind === k;
-  if (!hasData) {
-    data.value = overviewCache[key] ?? null;
-    loading.value = !data.value;
-  } else if (data.value?.range !== rk && overviewCache[key]) {
-    data.value = overviewCache[key]!;
-  }
-  const dimTimer = !silent && data.value ? setTimeout(() => my === seq && (dimmed.value = true), 150) : undefined;
+  lastLoad = Date.now();
+  busy.value = true;
+  const k = kind.value;
+  const s = sel.value;
   try {
-    const d = await loadOverview(k, rk);
+    if (!state.categories.length && !state.webCategories.length) await loadCategories();
+    const pP = loadCatPage(k, s);
+    const mP = loadShareMonths(k, s);
+    const hP = withHints || !hints.value ? api.uncategorizedHints(k, ymd(new Date())) : Promise.resolve(hints.value);
+    const p = await pP;
     if (my !== seq) return;
-    overviewCache[key] = d;
-    data.value = d;
+    page.value = p;
+    const [m, h] = await Promise.all([mP, hP]);
+    if (my !== seq) return;
+    months.value = m;
+    hints.value = h;
+    // 数据太少 (§4): the last 30 days for the mekko's right side
+    if (isLowData(s, p.period)) {
+      const r = fallbackRange(p.range);
+      const items = await loadCatCatalog(k, r);
+      if (my !== seq) return;
+      const rows = groupCatalog(k, items, p.timeline);
+      const days = await recordedDays(k, r.start, r.end);
+      if (my !== seq) return;
+      fallback.value = { rows, total: rows.reduce((a, x) => a + x.period, 0), days };
+    } else fallback.value = null;
   } catch (e) {
-    if (my === seq && !silent) fail(e);
+    if (my === seq) fail(e);
   } finally {
-    clearTimeout(dimTimer);
-    if (my === seq) {
-      loading.value = false;
-      dimmed.value = false;
-    }
+    if (my === seq) busy.value = false;
   }
 }
-onMounted(() => load());
-watch([kind, range], () => load());
-watch(() => state.tick, () => load(true));
-watch([() => state.categories, () => state.webCategories], () => load(true));
-
-const list = computed<AnyCategory[]>(() => (kind.value === "app" ? state.categories : state.webCategories));
-/** colours resolved like the charts do (invalid DB colour → palette). */
-const cats = computed<CatMeta[]>(() => (kind.value === "app" ? appCats() : webCats()));
-const colorOf = (id: number) => cats.value.find((c) => c.id === id)?.color ?? "#a1a1aa";
-
-const d = computed(() => (data.value?.kind === kind.value ? data.value : null));
-const weekTotal = computed(() => d.value?.weekTotal ?? 0);
-
-interface CardRow {
-  id: number;
-  name: string;
-  color: string;
-  iconFile: string;
-  count: number;
-  seconds: number;
-  prev: number;
-  spark: number[];
-  directoryMatch: boolean;
-  cat: AnyCategory | null;
+/** recorded days in [s, e] (any category time > 0), from the daily category series */
+async function recordedDays(k: CatalogKind, s: string, e: string): Promise<number> {
+  const days = k === "app" ? await api.categorySeries("day", s, e) : await api.webCategorySeries(s, e);
+  return days.filter((b) => b.values.some(([, v]) => v > 0)).length;
 }
-const cards = computed<CardRow[]>(() => {
-  const dd = d.value;
-  const row = (c: AnyCategory | null, id: number): CardRow => ({
-    id,
-    name: c?.name ?? "未分类",
-    color: colorOf(id),
-    iconFile: c?.iconFile ?? "",
-    count: dd?.counts[id] ?? 0,
-    seconds: dd?.totals[id] ?? 0,
-    prev: dd?.prevTotals[id] ?? 0,
-    spark: dd ? seriesOf(dd.series, id) : [],
-    directoryMatch: kind.value === "app" && !!(c as Category | null)?.isDirectoryMatch,
-    cat: c,
-  });
-  const rows = list.value.map((c) => row(c, c.id));
-  rows.sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name, "zh-CN"));
-  return [...rows, row(null, 0)];
+watch([kind, sel], () => {
+  hideTip();
+  hints.value = null;
+  void load(true);
 });
-
-const legend = computed<LegendRow[]>(() =>
-  cards.value
-    .filter((c) => c.seconds > 0)
-    .map((c) => ({ id: c.id, name: c.name, color: c.color, seconds: c.seconds, prev: c.prev }))
-    .sort((a, b) => b.seconds - a.seconds),
+// tracker minute: reload only a live period, at most once a minute (like AppDetail); the heat follows it
+watch(
+  () => state.tick,
+  () => {
+    if (!catalogRange(sel.value).live || Date.now() - lastLoad < 60_000) return;
+    heatTick.value++;
+    void load(false);
+  },
 );
-const groups = computed(() => {
-  const dd = d.value;
-  if (!dd) return [];
-  return dd.kind === "app" ? hierApps(dd.links, dd.totals, cats.value) : hierSites(dd.sites, dd.totals, cats.value);
+onMounted(() => void load(true));
+
+// ------------------------------------------------------------------ layout
+const root = ref<HTMLElement>();
+const { w: pw, h: ph } = useSize(root);
+const ww = useWindowWidth();
+const narrow = computed(() => ww.value < 1200);
+const geom = computed(() => mainGeom(pw.value, ph.value, narrow.value));
+const usedCats = computed(() => (page.value?.rows ?? []).filter((r) => r.id !== 0 && r.period > 0).length);
+const idleCats = computed(() => (page.value?.rows ?? []).filter((r) => r.id !== 0 && r.period <= 0).length);
+const fit = computed(() => ledgerFit(geom.value, usedCats.value, idleCats.value));
+/** right 2 × 2: columns a | b | c with mek = a + b, trd = c, events = a, heat = b + c (16 §1) */
+const gridStyle = computed(() => {
+  const g = geom.value;
+  const b = Math.max(0, g.C1 - g.S1 - GAP);
+  return {
+    gridTemplateColumns: `${g.S1}px ${b}px minmax(0, 1fr)`,
+    gridTemplateRows: `${g.R1}px minmax(0, 1fr)`,
+  };
 });
-const links = computed(() => d.value?.links ?? []);
-const series = computed(() => d.value?.series ?? []);
-const prevTotal = computed(() => d.value?.prevTotal ?? 0);
-const insightCats = computed<InsightCat[]>(() =>
-  cards.value.map((c) => ({ id: c.id, name: c.name, color: c.color, count: c.count, seconds: c.seconds, prev: c.prev })),
-);
+const counts = computed(() => ({ app: state.categories.length, site: state.webCategories.length }));
 
-const rangeMeta = computed(() => rangeText(rinfo.value));
-
+// ------------------------------------------------------------------ navigation
+const periodQuery = () => selToQuery(sel.value, "p", "week");
 function openCat(id: number) {
-  router.push(`/categories/${kind.value}/${id}`);
-}
-function openDay(time: string) {
-  const d = time.slice(0, 10);
-  router.push(kind.value === "app" ? `/apps?p=day&d=${d}` : `/web?p=day&d=${d}`);
+  hideTip();
+  router.push({ path: `/categories/${kind.value}/${id}`, query: periodQuery() });
 }
 function openItem(id: number) {
-  router.push(kind.value === "app" ? `/app/${id}` : `/site/${id}`);
+  hideTip();
+  router.push({ path: `/${kind.value === "app" ? "app" : "site"}/${id}`, query: periodQuery() });
 }
-async function itemMenu(id: number, e: MouseEvent) {
-  const dd = d.value;
-  if (!dd || id < 0) return;
-  try {
-    if (dd.kind === "app") {
-      const app = dd.links.find((l) => l.app.id === id)?.app ?? (await api.app(id));
-      if (app) await appMenu(e, app, router, () => load(true));
-    } else {
-      const site = dd.sites.find((s) => s.site.id === id)?.site ?? (await api.site(id));
-      if (site) await siteMenu(e, site, router, () => load(true));
-    }
-  } catch (err) {
-    fail(err);
+function openItemMonth(p: { id: number; month: string }) {
+  hideTip();
+  router.push({ path: `/${kind.value === "app" ? "app" : "site"}/${p.id}`, query: { p: "month", d: `${p.month}-01` } });
+}
+function openDay(day: string) {
+  hideTip();
+  router.push({ path: "/apps", query: { p: "day", d: day, tab: kind.value === "app" ? "apps" : "sites" } });
+}
+async function itemMenu(p: { ev: MouseEvent; id: number }) {
+  const it = page.value?.items.find((i) => i.id === p.id);
+  const h = hints.value?.find((x) => x.id === p.id);
+  if (kind.value === "app") {
+    const a = it?.app ?? h?.app;
+    if (a) await appMenu(p.ev, a, router, () => void load(true));
+  } else {
+    const s = it?.site ?? h?.site;
+    if (s) await siteMenu(p.ev, s, router, () => void load(true));
   }
 }
 
-async function remove(c: AnyCategory) {
-  const what = kindNoun(kind.value);
-  const ok = await confirm("删除分类", `确定删除「${c.name}」吗？其中的${what}将变为未分类。`, { ok: "删除", danger: true });
+// ------------------------------------------------------------------ moves (+ undo)
+const uncBox = ref<HTMLElement>();
+function rawCat(id: number): number {
+  return page.value?.items.find((i) => i.id === id)?.categoryId ?? 0;
+}
+async function move(ids: number[], to: number, label: string) {
+  if (!ids.length) return;
+  const k = kind.value;
+  const known = knownCats(k);
+  const target = catOfId(to, known);
+  const name = target ? (catInfos(k).find((c) => c.id === target)?.name ?? "") : "未分类";
+  try {
+    const rec = await moveTo(k, ids, target, rawCat);
+    const b = uncBox.value?.getBoundingClientRect();
+    toastUndo(
+      `已把 ${label} 移到 ${name}`,
+      async () => {
+        await undoMove(k, rec);
+        toast("已撤销");
+        heatTick.value++;
+        await load(true);
+      },
+      b ? { left: b.left, bottom: b.bottom, width: b.width } : undefined,
+    );
+    heatTick.value++;
+    await load(true);
+  } catch (e) {
+    fail(e);
+  }
+}
+function onDrop(p: { to: number; drag: DragMembers }) {
+  void move(p.drag.ids, p.to, p.drag.name);
+}
+
+// ------------------------------------------------------------------ edit / delete / create
+const editing = ref<{ id: number | null } | null>(null);
+const editValue = computed(() => {
+  const e = editing.value;
+  if (!e || e.id === null) return null;
+  return (kind.value === "app" ? state.categories : state.webCategories).find((c) => c.id === e.id) ?? null;
+});
+async function onEditorClose(saved: boolean) {
+  editing.value = null;
+  if (saved) {
+    await loadCategories();
+    await load(false);
+  }
+}
+async function removeCat(id: number) {
+  const row = page.value?.rows.find((r) => r.id === id);
+  if (!row) return;
+  const ok = await confirm(`删除「${row.info.name}」？`, `它的 ${row.members} 个${itemNoun(kind.value)}会回到未分类。`, { ok: "删除", danger: true });
   if (!ok) return;
   try {
-    if (kind.value === "app") await api.deleteCategory(c.id);
-    else await api.deleteWebCategory(c.id);
+    if (kind.value === "app") await api.deleteCategory(id);
+    else await api.deleteWebCategory(id);
     await loadCategories();
-    toast("已删除");
+    toast(`已删除「${row.info.name}」`);
+    await load(true);
   } catch (e) {
     fail(e);
   }
 }
 
-function cardMenu(e: MouseEvent, c: AnyCategory) {
-  openMenu(e, [
-    { label: "查看成员", icon: "list", run: () => openCat(c.id) },
-    { label: "编辑", icon: "edit", run: () => (editing.value = { value: c }) },
-    "-",
-    { label: "删除", icon: "trash", danger: true, run: () => remove(c) },
-  ]);
-}
-
-function onEditorClose(saved: boolean) {
-  editing.value = null;
-  if (saved) load(true);
-}
+// ------------------------------------------------------------------ top bar
+const tbTitle = computed(() => `分类 · ${W.value.tag}`);
 </script>
 
 <template>
-  <div class="page">
-    <div class="page-header">
-      <h1 class="page-title">分类</h1>
-      <Segmented v-model="kind" :options="kinds" size="sm" />
-      <div class="spacer" />
-      <span class="page-subtitle tnum">{{ rangeMeta }}</span>
-      <Segmented v-model="range" :options="RANGES" size="sm" />
-      <Button variant="primary" size="sm" icon="plus" @click="editing = { value: null }">新建分类</Button>
-    </div>
+  <div ref="root" class="cat-root">
+    <Teleport to="#tb-title" defer>
+      <span class="tb-t" :title="tbTitle">{{ tbTitle }}</span>
+    </Teleport>
+    <Teleport to="#tb-period" defer>
+      <PeriodNav v-model:period="period" v-model:anchor="anchor" v-model:end="endD" :periods="PERIODS" hotkeys size="sm" />
+    </Teleport>
 
-    <div class="body" :class="{ dimmed }">
-      <CategoryInsights
-        :cats="insightCats"
-        :total="weekTotal"
-        :prev-total="prevTotal"
-        :label="rinfo.label"
-        :prev-label="rinfo.prevLabel"
-        :noun="kindNoun(kind)"
-        :loading="loading"
-        @open="openCat"
-      />
-      <CategoryOverview
-        :kind="kind"
-        :groups="groups"
-        :links="links"
-        :cats="cats"
-        :legend="legend"
-        :total="weekTotal"
-        :loading="loading"
-        :series="series"
-        :label="rinfo.label"
-        :prev-label="rinfo.prevLabel"
-        @pick-category="openCat"
-        @pick-item="openItem"
-        @menu="itemMenu"
-        @hover-cat="(id) => (hoverCat = id)"
-        @pick-day="openDay"
-      />
-
-      <div class="sec-head">
-        <span class="sec-t">全部分类</span>
-        <span class="sec-d tnum">{{ list.length }} 个{{ kindNoun(kind) }}分类</span>
+    <div v-if="pw > 0" class="cg" :class="{ narrow }">
+      <div class="lcol" :style="{ width: geom.WL + 'px' }">
+      <div class="cell led" :style="{ height: fit.LH + 'px' }">
+        <CatLedger
+          v-if="page"
+          v-model:kind="kind"
+          :sel="sel"
+          :page="page"
+          :fit="fit"
+          :narrow="narrow"
+          :counts="counts"
+          @open="openCat"
+          @create="editing = { id: null }"
+          @edit="editing = { id: $event }"
+          @remove="removeCat"
+          @drop="onDrop"
+        />
+        <Skeleton v-else class="sk" :radius="8" />
       </div>
-
-      <div v-if="loading" class="cards">
-        <Skeleton v-for="i in 8" :key="i" :height="118" :radius="8" />
+      <div ref="uncBox" class="cell unc">
+        <CatUncCard
+          v-if="page"
+          :kind="page.kind"
+          :sel="sel"
+          :page="page"
+          :hints="hints"
+          :narrow="narrow"
+          @move="move($event.ids, $event.to, $event.label)"
+          @open="openItem"
+          @item-menu="itemMenu"
+        />
+        <Skeleton v-else class="sk" :radius="8" />
       </div>
-      <template v-else>
-        <div class="cards">
-          <CategoryCard
-            v-for="c in cards"
-            :key="c.id"
-            :kind="kind"
-            :id="c.id"
-            :name="c.name"
-            :color="c.color"
-            :icon-file="c.iconFile"
-            :count="c.count"
-            :seconds="c.seconds"
-            :prev="c.prev"
-            :total="weekTotal"
-            :label="rinfo.short"
-            :prev-label="rinfo.prevLabel"
-            :spark="c.spark"
-            :directory-match="c.directoryMatch"
-            :highlight="hoverCat === c.id"
-            @open="openCat(c.id)"
-            @menu="(e) => c.cat && cardMenu(e, c.cat)"
-          />
-          <button v-if="list.length" type="button" class="add" @click="editing = { value: null }">
-            <span class="add-i">+</span>
-            <span>新建分类</span>
-          </button>
-        </div>
-        <div v-if="!list.length" class="empty-wrap">
-          <EmptyState icon="layers" title="还没有分类" :description="`创建分类后，可把${kindNoun(kind)}归类并查看各类时间占比`">
-            <template #action>
-              <Button variant="primary" size="sm" icon="plus" @click="editing = { value: null }">新建分类</Button>
-            </template>
-          </EmptyState>
-        </div>
-      </template>
+      </div>
+      <div class="rgrid" :style="gridStyle">
+      <div class="cell mek">
+        <CatMekko
+          v-if="page"
+          :kind="page.kind"
+          :sel="sel"
+          :page="page"
+          :fallback="fallback"
+          :low="isLowData(sel, page.period)"
+          @open-cat="openCat"
+          @open-item="openItem"
+        />
+        <Skeleton v-else class="sk" :radius="8" />
+      </div>
+      <div class="cell trd">
+        <CatShareTrend v-if="page" :kind="page.kind" :sel="sel" :months="months" :page="page" @open-cat="openCat" @open-item="openItem" />
+        <Skeleton v-else class="sk" :radius="8" />
+      </div>
+      <div class="cell evt">
+        <CatEvents v-if="page" :kind="page.kind" :page="page" @open-cat="openCat" @open-item="openItemMonth" />
+        <Skeleton v-else class="sk" :radius="8" />
+      </div>
+      <div class="cell hm">
+        <CatDayHeat :kind="kind" :sel="sel" :tick="heatTick" @open-cat="openCat" @open-day="openDay" />
+      </div>
     </div>
-
-    <CategoryEditor v-if="editing" :kind="kind" :value="editing.value" @close="onEditorClose" />
+    </div>
+    <CategoryEditor v-if="editing" :kind="kind === 'app' ? 'app' : 'web'" :value="editValue" @close="onEditorClose" />
   </div>
 </template>
 
 <style scoped>
-.body {
+.cat-root {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--background);
+  position: relative;
+}
+/* page padding 12, gap 8, no page scroll (16 §1): left column WL (ledger LH over the 未分类 card) | right 2 × 2 */
+.cg {
+  height: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  display: flex;
+  gap: 8px;
+}
+.lcol {
+  flex: none;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  transition: opacity 0.15s;
-}
-.body.dimmed {
-  opacity: 0.55;
-}
-.sec-head {
-  display: flex;
-  align-items: baseline;
   gap: 8px;
-  margin-top: 2px;
 }
-.sec-t {
-  font-size: var(--fs-base);
-  font-weight: 600;
+.cell.led {
+  flex: none;
 }
-.sec-d {
-  font-size: var(--fs-xs);
-  color: var(--muted-foreground);
+.cell.unc {
+  flex: 1;
 }
-.cards {
+.rgrid {
+  flex: 1;
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
-  gap: 10px;
+  gap: 8px;
+  grid-template-areas:
+    "mek mek trd"
+    "evt hm hm";
 }
-.add {
-  height: 118px;
-  border-radius: var(--radius-lg);
-  border: 1px dashed var(--border);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: var(--fs-sm);
-  color: var(--subtle-foreground);
-  transition: color var(--dur-1), border-color var(--dur-1), background var(--dur-1);
+.cell {
+  min-width: 0;
+  min-height: 0;
 }
-.add:hover {
-  color: var(--primary-text);
-  border-color: var(--primary);
-  background: var(--primary-softer);
+.cell.mek { grid-area: mek; }
+.cell.trd { grid-area: trd; }
+.cell.evt { grid-area: evt; }
+.cell.hm { grid-area: hm; }
+.sk {
+  width: 100%;
+  height: 100%;
 }
-.add-i {
-  font-size: 15px;
-  line-height: 1;
+.tb-t {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.empty-wrap {
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-lg);
+@media (max-width: 1199px) {
+  .tb-t {
+    display: none;
+  }
 }
 </style>

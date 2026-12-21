@@ -9,13 +9,17 @@ const props = withDefaults(defineProps<{ options: SegOption<any>[]; size?: "sm" 
   block: false,
 });
 const model = defineModel<string | number>();
-const emit = defineEmits<{ change: [v: any] }>();
+const emit = defineEmits<{ change: [v: any]; reselect: [v: any] }>();
 
 const track = ref<HTMLElement>();
 const { style, ready } = useIndicator(track, () => [model.value, props.options.length]);
 
 function pick(o: SegOption<any>) {
-  if (o.disabled || o.value === model.value) return;
+  if (o.disabled) return;
+  if (o.value === model.value) {
+    emit("reselect", o.value);
+    return;
+  }
   model.value = o.value;
   emit("change", o.value);
 }
@@ -49,28 +53,31 @@ function onKey(e: KeyboardEvent) {
     >
       <Icon v-if="o.icon" :name="o.icon" :size="size === 'sm' ? 12 : 14" />
       <span v-if="o.label">{{ o.label }}</span>
+      <span v-if="o.count != null" class="ct">{{ o.count }}</span>
     </button>
   </div>
 </template>
 
 <style scoped>
+/* shadcn Tabs list look: muted track, white active pill with a tiny shadow */
 .ui-seg {
   position: relative;
   display: inline-flex;
   align-items: center;
   flex: none;
   height: var(--h-md);
-  padding: 2px;
+  padding: 3px;
   border-radius: var(--radius-md);
   background: var(--muted);
+  transition: background-color var(--dur-1);
 }
 .ui-seg:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-  border-radius: var(--radius-md);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
 }
 .s-sm {
   height: var(--h-sm);
+  padding: 2px;
 }
 .block {
   display: flex;
@@ -82,13 +89,20 @@ function onKey(e: KeyboardEvent) {
 .ind {
   position: absolute;
   left: 0;
-  top: 2px;
-  bottom: 2px;
+  top: 3px;
+  bottom: 3px;
   z-index: 0;
   border-radius: 4px;
   background: var(--pill-bg);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-pill);
   pointer-events: none;
+}
+.s-sm .ind {
+  top: 2px;
+  bottom: 2px;
+}
+html.dark .ind {
+  background: var(--background);
 }
 .ind.ready {
   transition: transform var(--dur-3) var(--ease-spring), width var(--dur-3) var(--ease-spring), opacity var(--dur-2);
@@ -99,8 +113,8 @@ function onKey(e: KeyboardEvent) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  height: 22px;
+  gap: 5px;
+  height: calc(var(--h-md) - 6px);
   padding: 0 10px;
   border-radius: 4px;
   font-size: var(--fs-base);
@@ -111,20 +125,25 @@ function onKey(e: KeyboardEvent) {
   transition: color var(--dur-1);
 }
 .s-sm .it {
-  height: 18px;
+  height: calc(var(--h-sm) - 4px);
   padding: 0 8px;
   font-size: var(--fs-sm);
 }
 .it.icononly {
-  width: 22px;
+  width: calc(var(--h-md) - 6px);
   padding: 0;
 }
 .s-sm .it.icononly {
-  width: 18px;
+  width: calc(var(--h-sm) - 4px);
 }
 .it:hover,
 .it[data-active="true"] {
   color: var(--foreground);
+}
+.ct {
+  color: var(--subtle-foreground);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .it:disabled {
   opacity: 0.4;

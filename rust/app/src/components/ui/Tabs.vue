@@ -4,10 +4,11 @@ import Icon from "../Icon.vue";
 import type { TabOption } from "./types";
 import { useIndicator } from "./useIndicator";
 
-const props = withDefaults(defineProps<{ options: TabOption<any>[]; size?: "sm" | "md"; bordered?: boolean }>(), {
-  size: "md",
-  bordered: true,
-});
+// shadcn Tabs (09 §1): variant "pill" (default) = muted track + white active pill; "underline" = legacy underline tabs.
+const props = withDefaults(
+  defineProps<{ options: TabOption<any>[]; size?: "sm" | "md"; bordered?: boolean; variant?: "pill" | "underline" }>(),
+  { size: "md", bordered: false, variant: "pill" },
+);
 const model = defineModel<string | number>();
 const emit = defineEmits<{ change: [v: any] }>();
 const list = ref<HTMLElement>();
@@ -21,7 +22,7 @@ function pick(o: TabOption<any>) {
 </script>
 
 <template>
-  <div class="ui-tabs" :class="[`s-${size}`, { bordered }]">
+  <div class="ui-tabs" :class="[`s-${size}`, `v-${variant}`, { bordered }]">
     <div ref="list" class="list" role="tablist">
       <button
         v-for="o in options"
@@ -50,41 +51,35 @@ function pick(o: TabOption<any>) {
   align-items: center;
   gap: 12px;
   min-width: 0;
-  height: var(--h-lg);
 }
-.s-sm {
-  height: var(--h-md);
-}
-.bordered {
-  border-bottom: 1px solid var(--border);
+.right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .list {
   position: relative;
   display: flex;
   align-items: stretch;
-  gap: 14px;
-  height: 100%;
   min-width: 0;
 }
 .tab {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 2px;
+  justify-content: center;
+  gap: 5px;
   font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
   color: var(--muted-foreground);
   white-space: nowrap;
   transition: color var(--dur-1);
 }
-.s-sm .tab {
-  font-size: 12px;
-}
-.tab:hover {
-  color: var(--foreground);
-}
+.tab:hover,
 .tab[data-active="true"] {
   color: var(--foreground);
-  font-weight: var(--fw-medium);
 }
 .tab:disabled {
   opacity: 0.4;
@@ -93,7 +88,7 @@ function pick(o: TabOption<any>) {
 .cnt {
   font-size: var(--fs-xs);
   color: var(--subtle-foreground);
-  font-weight: 400;
+  font-weight: var(--fw-medium);
 }
 .tab[data-active="true"] .cnt {
   color: var(--muted-foreground);
@@ -101,19 +96,73 @@ function pick(o: TabOption<any>) {
 .ind {
   position: absolute;
   left: 0;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--primary);
   pointer-events: none;
 }
 .ind.ready {
   transition: transform var(--dur-3) var(--ease-spring), width var(--dur-3) var(--ease-spring), opacity var(--dur-2);
 }
-.right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+
+/* ---- pill (shadcn) */
+.v-pill .list {
+  height: var(--h-md);
+  padding: 3px;
+  gap: 0;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+.v-pill.s-sm .list {
+  height: var(--h-sm);
+  padding: 2px;
+}
+.v-pill .tab {
+  padding: 0 10px;
+  border-radius: 4px;
+}
+.v-pill.s-sm .tab {
+  padding: 0 8px;
+  font-size: var(--fs-sm);
+}
+.v-pill .ind {
+  top: 3px;
+  bottom: 3px;
+  z-index: 0;
+  border-radius: 4px;
+  background: var(--pill-bg);
+  box-shadow: var(--shadow-pill);
+}
+.v-pill.s-sm .ind {
+  top: 2px;
+  bottom: 2px;
+}
+html.dark .v-pill .ind {
+  background: var(--background);
+}
+.v-pill.bordered {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ---- underline (legacy) */
+.v-underline {
+  height: var(--h-lg);
+}
+.v-underline.s-sm {
+  height: var(--h-md);
+}
+.v-underline.bordered {
+  border-bottom: 1px solid var(--border);
+}
+.v-underline .list {
+  gap: 16px;
+  height: 100%;
+}
+.v-underline .tab {
+  padding: 0 2px;
+}
+.v-underline .ind {
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--foreground);
 }
 </style>

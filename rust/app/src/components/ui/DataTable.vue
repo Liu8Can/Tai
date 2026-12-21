@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Icon from "../Icon.vue";
 import EmptyState from "./EmptyState.vue";
 import Skeleton from "./Skeleton.vue";
@@ -19,9 +19,29 @@ const props = withDefaults(
     activeKey?: string | number | null;
     hideHeader?: boolean;
     striped?: boolean;
+    /** fixed row height in px (default 26 dense / 30 comfy). Virtualisation relies on it. */
+    rowHeight?: number;
+    /** windowed rendering: "auto" = on when more than `virtualThreshold` rows (and no pager) */
+    virtual?: boolean | "auto";
+    virtualThreshold?: number;
+    /** > 0 = built-in pager (rows per page) instead of rendering everything */
+    pageSize?: number;
+    /** sticky header against the nearest scrolling ancestor even without maxHeight */
+    stickyHeader?: boolean;
+    /** offset for the sticky header (e.g. "var(--subheader-h)") */
+    stickyTop?: number | string;
+    /** row inline style / class hooks */
+    rowClass?: (row: T, index: number) => string | Record<string, boolean> | undefined;
   }>(),
   {
-    dense: false,
+    dense: true,
+    rowHeight: undefined,
+    virtual: "auto",
+    virtualThreshold: 200,
+    pageSize: 0,
+    stickyHeader: false,
+    stickyTop: 0,
+    rowClass: undefined,
     emptyText: "暂无数据",
     loading: false,
     defaultSort: null,
@@ -35,6 +55,7 @@ const emit = defineEmits<{
   "row-click": [row: T];
   "row-contextmenu": [row: T, e: MouseEvent];
   "sort-change": [sort: SortState | null];
+  "page-change": [page: number];
 }>();
 defineSlots<
   {
@@ -44,6 +65,7 @@ defineSlots<
   } & {
     empty?: () => any;
     footer?: () => any;
+    "pager-left"?: (p: { total: number; from: number; to: number }) => any;
   }
 >();
 
@@ -78,6 +100,127 @@ const shown = computed(() => {
   return arr;
 });
 
+// ---- pager
+const page = ref(0);
+const pageCount = computed(() => (props.pageSize > 0 ? Math.max(1, Math.ceil(shown.value.length / props.pageSize)) : 1));
+watch([() => props.rows, sort, () => props.pageSize], () => (page.value = 0));
+watch(pageCount, (n) => page.value >= n && (page.value = n - 1));
+function setPage(p: number) {
+  const n = Math.max(0, Math.min(pageCount.value - 1, p));
+  if (n === page.value) return;
+  page.value = n;
+  emit("page-change", n);
+  nextTick(() => root.value?.scrollIntoView({ block: "nearest" }));
+}
+const paged = computed(() => {
+  if (props.pageSize <= 0) return shown.value;
+  const a = page.value * props.pageSize;
+  return shown.value.slice(a, a + props.pageSize);
+});
+const pageFrom = computed(() => (shown.value.length ? page.value * props.pageSize + 1 : 0));
+const pageTo = computed(() => Math.min(shown.value.length, (page.value + 1) * props.pageSize));
+
+// ---- virtualisation (fixed row height, windowed tbody with spacer rows)
+const rh = computed(() => props.rowHeight ?? (props.dense ? 26 : 30));
+/** actual rendered row pitch (cell height + border); spacers use it so long lists never drift */
+const pitch = ref(0);
+const step = computed(() => pitch.value || rh.value);
+const isVirtual = computed(
+  () =>
+    !props.loading &&
+    props.pageSize <= 0 &&
+    (props.virtual === true || (props.virtual === "auto" && paged.value.length > props.virtualThreshold)),
+);
+const root = ref<HTMLElement>();
+const wrap = ref<HTMLElement>();
+const body = ref<HTMLElement>();
+const range = ref({ start: 0, end: 60 });
+const OVERSCAN = 12;
+let scroller: HTMLElement | Window | null = null;
+let ro: ResizeObserver | null = null;
+let raf = 0;
+
+function findScroller(): HTMLElement | Window {
+  if (props.maxHeight !== undefined && wrap.value) return wrap.value;
+  let el = root.value?.parentElement ?? null;
+  while (el) {
+    const oy = getComputedStyle(el).overflowY;
+    if (oy === "auto" || oy === "scroll" || oy === "overlay") return el;
+    el = el.parentElement;
+  }
+  return window;
+}
+function measure() {
+  raf = 0;
+  if (!isVirtual.value || !body.value || !scroller) return;
+  const viewTop = scroller instanceof Window ? 0 : scroller.getBoundingClientRect().top;
+  const viewH = scroller instanceof Window ? window.innerHeight : scroller.clientHeight;
+  const top = body.value.getBoundingClientRect().top - viewTop; // tbody top relative to viewport top
+  const tr = body.value.querySelector<HTMLElement>("tr:not(.pad)");
+  if (tr && tr.offsetHeight > 0 && Math.abs(tr.offsetHeight - pitch.value) > 0.5) pitch.value = tr.offsetHeight;
+  const n = paged.value.length;
+  const first = Math.floor(Math.max(0, -top) / step.value);
+  const count = Math.ceil(viewH / step.value);
+  const start = Math.max(0, Math.min(n, first - OVERSCAN));
+  const end = Math.max(start, Math.min(n, first + count + OVERSCAN));
+  if (start !== range.value.start || end !== range.value.end) range.value = { start, end };
+}
+const schedule = () => {
+  if (!raf) raf = requestAnimationFrame(measure);
+};
+function bind() {
+  unbind();
+  if (!isVirtual.value) return;
+  scroller = findScroller();
+  scroller.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("resize", schedule);
+  if (!(scroller instanceof Window)) {
+    ro = new ResizeObserver(schedule);
+    ro.observe(scroller);
+  }
+  measure();
+}
+function unbind() {
+  scroller?.removeEventListener("scroll", schedule);
+  window.removeEventListener("resize", schedule);
+  ro?.disconnect();
+  ro = null;
+  scroller = null;
+  if (raf) cancelAnimationFrame(raf), (raf = 0);
+}
+onMounted(() => nextTick(bind));
+onBeforeUnmount(unbind);
+watch(isVirtual, () => nextTick(bind));
+watch(paged, () => nextTick(measure));
+const visible = computed(() => {
+  if (!isVirtual.value) return paged.value.map((row, i) => ({ row, i }));
+  const { start, end } = range.value;
+  return paged.value.slice(start, end).map((row, k) => ({ row, i: start + k }));
+});
+const padTop = computed(() => (isVirtual.value ? range.value.start * step.value : 0));
+const padBottom = computed(() => (isVirtual.value ? Math.max(0, paged.value.length - range.value.end) * step.value : 0));
+/** index passed to slots/rowKey = position in the full sorted list (pager offset included) */
+const offset = computed(() => (props.pageSize > 0 ? page.value * props.pageSize : 0));
+/** scroll so that a row (by key) is visible; works with virtualisation and pager */
+function scrollToKey(key: string | number) {
+  const idx = shown.value.findIndex((r, i) => keyOf(r, i) === key);
+  if (idx < 0) return;
+  if (props.pageSize > 0) page.value = Math.floor(idx / props.pageSize);
+  nextTick(() => {
+    const local = props.pageSize > 0 ? idx % props.pageSize : idx;
+    const sc = scroller ?? findScroller();
+    if (!body.value) return;
+    const viewTop = sc instanceof Window ? 0 : sc.getBoundingClientRect().top;
+    const viewH = sc instanceof Window ? window.innerHeight : sc.clientHeight;
+    const y = body.value.getBoundingClientRect().top - viewTop + local * step.value;
+    if (y >= 0 && y + step.value <= viewH) return;
+    const delta = y - viewH / 2;
+    if (sc instanceof Window) window.scrollBy(0, delta);
+    else sc.scrollTop += delta;
+  });
+}
+defineExpose({ scrollToKey, setPage });
+
 function clickHeader(col: Column<T>) {
   if (!col.sortable) return;
   const s = sort.value;
@@ -94,6 +237,7 @@ function clickHeader(col: Column<T>) {
 
 const px = (v: number | string | undefined) => (v === undefined ? undefined : typeof v === "number" ? v + "px" : v);
 const wrapStyle = computed(() => (props.maxHeight !== undefined ? { maxHeight: px(props.maxHeight), overflowY: "auto" as const } : undefined));
+const rootStyle = computed(() => ({ "--dt-rh": rh.value + "px", "--dt-top": px(props.stickyTop) }));
 function cellText(col: Column<T>, row: T) {
   const v = col.format ? col.format(row) : (row as any)[col.key];
   return v ?? "";
@@ -105,8 +249,13 @@ function onCtx(row: T, e: MouseEvent) {
 </script>
 
 <template>
-  <div class="ui-dt" :class="{ dense, clickable, striped, scroll: maxHeight !== undefined }">
-    <div class="wrap scroll-thin" :style="wrapStyle">
+  <div
+    ref="root"
+    class="ui-dt"
+    :class="{ dense, clickable, striped, scroll: maxHeight !== undefined, sticky: stickyHeader, virtual: isVirtual }"
+    :style="rootStyle"
+  >
+    <div ref="wrap" class="wrap scroll-thin" :style="wrapStyle">
       <table>
         <colgroup>
           <col v-for="c in columns" :key="c.key" :style="{ width: px(c.width), minWidth: px(c.minWidth) }" />
@@ -142,11 +291,15 @@ function onCtx(row: T, e: MouseEvent) {
             </td>
           </tr>
         </tbody>
-        <tbody v-else>
+        <tbody v-else ref="body">
+          <tr v-if="padTop" class="pad" aria-hidden="true"><td :colspan="columns.length" :style="{ height: padTop + 'px' }" /></tr>
           <tr
-            v-for="(row, i) in shown"
-            :key="keyOf(row, i)"
-            :class="{ active: activeKey !== null && keyOf(row, i) === activeKey }"
+            v-for="{ row, i } in visible"
+            :key="keyOf(row, i + offset)"
+            :class="[
+              { active: activeKey !== null && keyOf(row, i + offset) === activeKey, odd: i % 2 === 1 },
+              rowClass?.(row, i + offset),
+            ]"
             @click="emit('row-click', row)"
             @contextmenu="onCtx(row, $event)"
           >
@@ -155,14 +308,34 @@ function onCtx(row: T, e: MouseEvent) {
               :key="c.key"
               :class="[`a-${c.align ?? 'left'}`, { tnum: c.align === 'right', clip: c.ellipsis !== false }]"
             >
-              <slot :name="`cell-${c.key}`" :row="row" :index="i">{{ cellText(c, row) }}</slot>
+              <slot :name="`cell-${c.key}`" :row="row" :index="i + offset">{{ cellText(c, row) }}</slot>
             </td>
           </tr>
+          <tr v-if="padBottom" class="pad" aria-hidden="true"><td :colspan="columns.length" :style="{ height: padBottom + 'px' }" /></tr>
         </tbody>
       </table>
       <div v-if="!loading && !shown.length" class="empty">
         <slot name="empty"><EmptyState size="sm" :title="emptyText" /></slot>
       </div>
+    </div>
+    <div v-if="pageSize > 0 && !loading && shown.length > pageSize" class="pager tnum">
+      <slot name="pager-left" :total="shown.length" :from="pageFrom" :to="pageTo">
+        <span class="pg-info">{{ pageFrom }}–{{ pageTo }} / {{ shown.length }}</span>
+      </slot>
+      <span class="spacer" />
+      <button type="button" class="pg-btn" :disabled="page === 0" title="第一页" @click="setPage(0)">
+        <Icon name="chevrons-left" :size="12" />
+      </button>
+      <button type="button" class="pg-btn" :disabled="page === 0" title="上一页" @click="setPage(page - 1)">
+        <Icon name="left" :size="12" />
+      </button>
+      <span class="pg-num">{{ page + 1 }} / {{ pageCount }}</span>
+      <button type="button" class="pg-btn" :disabled="page >= pageCount - 1" title="下一页" @click="setPage(page + 1)">
+        <Icon name="right" :size="12" />
+      </button>
+      <button type="button" class="pg-btn" :disabled="page >= pageCount - 1" title="最后一页" @click="setPage(pageCount - 1)">
+        <Icon name="chevrons-right" :size="12" />
+      </button>
     </div>
     <div v-if="$slots.footer" class="foot"><slot name="footer" /></div>
   </div>
@@ -179,22 +352,28 @@ table {
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--fs-base);
+  font-variant-numeric: tabular-nums;
 }
+/* dashboard-01 table: muted header band, foreground medium header text, 1px row separators */
 th {
   height: 26px;
   padding: 0 8px;
   font-size: var(--fs-sm);
   font-weight: var(--fw-medium);
-  color: var(--muted-foreground);
+  color: var(--foreground);
   text-align: left;
   white-space: nowrap;
   border-bottom: 1px solid var(--border);
-  background: var(--card);
+  background: var(--muted);
 }
-.scroll th {
+.scroll th,
+.sticky th {
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
+}
+.sticky:not(.scroll) th {
+  top: var(--dt-top, 0);
 }
 th.sortable {
   cursor: pointer;
@@ -202,6 +381,9 @@ th.sortable {
 th.sortable:hover,
 th.sorted {
   color: var(--foreground);
+}
+th.sortable:hover {
+  background: color-mix(in oklab, var(--muted) 80%, var(--foreground) 4%);
 }
 .th {
   display: inline-flex;
@@ -222,13 +404,21 @@ th.sorted .si {
   opacity: 1;
 }
 td {
-  height: 30px;
+  height: var(--dt-rh, 30px);
+  max-height: var(--dt-rh, 30px);
   padding: 0 8px;
-  border-bottom: 1px solid var(--border-soft);
+  border-bottom: 1px solid var(--border);
+  transition: background-color var(--dur-1);
   vertical-align: middle;
+  line-height: 1.2;
 }
-.dense td {
-  height: 26px;
+tr.pad td {
+  padding: 0;
+  border: 0;
+  max-height: none;
+}
+.virtual td {
+  white-space: nowrap;
 }
 td.clip {
   overflow: hidden;
@@ -237,11 +427,23 @@ td.clip {
 }
 th:first-child,
 td:first-child {
-  padding-left: 14px;
+  padding-left: 12px;
 }
 th:last-child,
 td:last-child {
-  padding-right: 14px;
+  padding-right: 12px;
+}
+.dense th,
+.dense td {
+  padding: 0 6px;
+}
+.dense th:first-child,
+.dense td:first-child {
+  padding-left: 10px;
+}
+.dense th:last-child,
+.dense td:last-child {
+  padding-right: 10px;
 }
 .a-right {
   text-align: right;
@@ -255,20 +457,59 @@ td:last-child {
 tbody tr:last-child td {
   border-bottom: 0;
 }
-tbody tr:not(.sk):hover td {
-  background: var(--hover);
+tbody tr:not(.sk):not(.pad):hover td {
+  background: color-mix(in oklab, var(--muted) 50%, transparent);
 }
-.striped tbody tr:nth-child(even) td {
+.striped tbody tr.odd td {
   background: color-mix(in oklab, var(--muted) 50%, transparent);
 }
 tbody tr.active td,
 tbody tr.active:hover td {
-  background: var(--primary-softer);
+  background: var(--muted);
 }
-.clickable tbody tr:not(.sk) {
+.clickable tbody tr:not(.sk):not(.pad) {
   cursor: pointer;
 }
 .foot {
-  border-top: 1px solid var(--border-soft);
+  border-top: 1px solid var(--border);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--muted-foreground);
+}
+.pager .spacer {
+  flex: 1;
+}
+.pg-num {
+  min-width: 52px;
+  text-align: center;
+  color: var(--foreground);
+}
+.pg-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+.pg-btn + .pg-btn,
+.pg-num + .pg-btn {
+  margin-left: 2px;
+}
+.pg-btn:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.pg-btn:disabled {
+  opacity: 0.35;
+  pointer-events: none;
 }
 </style>

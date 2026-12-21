@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Tiny HTML bar distribution; the "you are here" bar is the only coloured one when `highlight` is set.
+// Tiny HTML bar distribution (09 §3 shadcn: one primary colour, 4px rounded tops, 2–6px gaps, hover dims the others
+// and shows a small card value label). `highlight` keeps the "you are here" bar in colour, others neutral.
 import { computed, ref } from "vue";
-import { durShort } from "../../lib/charts";
+import { DIM, durShort } from "../../lib/charts";
 
 const props = withDefaults(
   defineProps<{
@@ -26,11 +27,12 @@ const gap = computed(() => (props.values.length <= 12 ? 6 : props.values.length 
 const fmt = (v: number, i: number) => (props.format ? props.format(v, i) : durShort(v));
 const hasHl = computed(() => props.highlight !== undefined);
 const barColor = (i: number) => (!hasHl.value || props.highlight === i ? props.color : props.mutedColor);
+const active = computed(() => hover.value ?? (hasHl.value ? props.highlight ?? null : null));
 const barH = (v: number) => (v > 0 ? `max(2px, ${(v / max.value) * 100}%)` : "1px");
 </script>
 
 <template>
-  <div class="mb" :class="{ pad: !empty }" :style="{ height: height + 'px' }">
+  <div class="mb" :class="{ pad: !empty, hasAct: hover != null }" :style="{ height: height + 'px', '--dim': DIM }">
     <div v-if="empty" class="chart-empty">{{ emptyText }}</div>
     <template v-else>
       <div class="bars" :style="{ gap: gap + 'px' }" @mouseleave="hover = null">
@@ -38,12 +40,13 @@ const barH = (v: number) => (v > 0 ? `max(2px, ${(v / max.value) * 100}%)` : "1p
           v-for="(v, i) in values"
           :key="i"
           class="slot"
+          :class="{ act: active === i }"
           :title="titles?.[i]"
           @mouseenter="hover = i"
           @click="emit('pick', i)"
         >
           <span
-            v-if="hover === i || (hasHl && highlight === i)"
+            v-if="active === i"
             class="val tnum"
             :class="{ hl: hasHl && highlight === i }"
             :style="{ bottom: `calc(${v > 0 ? (v / max) * 100 : 0}% + 2px)` }"
@@ -100,33 +103,41 @@ const barH = (v: number) => (v > 0 ? `max(2px, ${(v / max.value) * 100}%)` : "1p
 .bar {
   display: block;
   width: 100%;
-  max-width: 28px;
-  border-radius: 2px 2px 0 0;
-  transition: height 400ms var(--ease-out), opacity 120ms;
+  max-width: 26px;
+  border-radius: 4px 4px 0 0;
+  transition: height 350ms cubic-bezier(0.33, 1, 0.68, 1), opacity 150ms, background-color 200ms;
+  animation: mb-in 350ms ease-out both;
 }
-.bar.dim {
-  opacity: 0.85;
-}
-.slot:hover .bar {
-  opacity: 1;
+.hasAct .slot:not(.act) .bar {
+  opacity: var(--dim, 0.45);
 }
 .bar.zero {
-  background: var(--chart-grid);
-  border-radius: 0;
+  background: var(--chart-track);
+  border-radius: 1px;
+  height: 2px !important;
+  background: var(--muted);
 }
 .val {
   position: absolute;
   left: 50%;
-  transform: translateX(-50%);
-  font-size: 10.5px;
-  line-height: 12px;
+  transform: translate(-50%, -2px);
+  padding: 0 5px;
+  border-radius: 6px;
+  box-shadow: var(--shadow-pop);
+  background: var(--popover, var(--card));
+  border: 1px solid var(--border);
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 500;
   white-space: nowrap;
-  color: var(--muted-foreground);
+  color: var(--foreground);
   pointer-events: none;
+  z-index: 2;
 }
-.val.hl {
-  color: var(--primary-text);
-  font-weight: 600;
+@keyframes mb-in {
+  from {
+    opacity: 0;
+  }
 }
 .tnum {
   font-variant-numeric: tabular-nums;
@@ -140,15 +151,16 @@ const barH = (v: number) => (v > 0 ? `max(2px, ${(v / max.value) * 100}%)` : "1p
   flex: 1;
   min-width: 0;
   text-align: center;
-  font-size: 10px;
+  font-size: 11px;
   line-height: 12px;
-  color: var(--subtle-foreground);
+  color: var(--muted-foreground);
   white-space: nowrap;
   overflow: visible;
 }
 @media (prefers-reduced-motion: reduce) {
   .bar {
     transition: none;
+    animation: none;
   }
 }
 </style>

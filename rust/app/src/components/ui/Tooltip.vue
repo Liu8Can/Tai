@@ -103,18 +103,24 @@ onBeforeUnmount(hide);
   min-width: 0;
   max-width: 100%;
 }
+/* shadcn charts-style tooltip: small card (border, radius 6, shadow) */
 .ui-tip {
   position: fixed;
   z-index: var(--z-tooltip);
-  padding: 4px 8px;
-  border-radius: 5px;
-  background: var(--foreground);
-  color: var(--background);
+  padding: 5px 8px;
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-pop);
   font-size: var(--fs-sm);
   line-height: 1.4;
   white-space: pre-line;
   word-break: break-word;
   pointer-events: none;
+}
+html.dark .ui-tip {
+  background: var(--tile-raised);
 }
 .ui-tip-enter-active,
 .ui-tip-leave-active {
@@ -123,6 +129,5 @@ onBeforeUnmount(hide);
 .ui-tip-enter-from,
 .ui-tip-leave-to {
   opacity: 0;
-  transform: scale(0.97);
 }
 </style>

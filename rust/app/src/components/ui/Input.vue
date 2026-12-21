@@ -78,15 +78,16 @@ defineExpose({ focus: () => el.value?.focus(), select: () => el.value?.select(),
   border-radius: var(--radius-md);
   border: 1px solid var(--input);
   background: var(--input-bg);
+  box-shadow: var(--shadow-xs);
   font-size: var(--fs-base);
   color: var(--muted-foreground);
   cursor: text;
-  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+  transition: border-color var(--dur-1), box-shadow var(--dur-1), background-color var(--dur-1);
 }
 .s-sm {
   height: var(--h-sm);
-  font-size: var(--fs-sm);
-  padding: 0 6px;
+  font-size: var(--fs-base);
+  padding: 0 7px;
 }
 .s-lg {
   height: var(--h-lg);
@@ -97,6 +98,9 @@ defineExpose({ focus: () => el.value?.focus(), select: () => el.value?.select(),
 .ui-input:focus-within {
   border-color: var(--ring);
   box-shadow: 0 0 0 3px var(--ring-soft);
+}
+html.dark .ui-input {
+  background: color-mix(in oklab, var(--input) 30%, transparent);
 }
 .invalid,
 .invalid:hover,

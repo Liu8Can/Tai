@@ -137,6 +137,67 @@ pub struct SiteTrend {
     pub series: Vec<i64>,
 }
 
+/// One merged visit (page, clock hour) for the history feed, newest first.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryRow {
+    /// `yyyy-MM-dd HH:mm:ss`, start of the clock hour the visit falls in.
+    pub log_time: String,
+    pub seconds: i64,
+    pub url: String,
+    pub title: String,
+    pub site_id: i64,
+    pub domain: String,
+    pub site_title: String,
+    pub site_alias: String,
+    /// Site favicon, falling back to the page's own icon.
+    pub icon_file: String,
+    /// Website category of the site (0 = 未分类).
+    pub category_id: i64,
+}
+
+/// One page of [`Db::web_history`]; `total` = number of visits in the whole range.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WebHistory {
+    pub total: i64,
+    pub rows: Vec<HistoryRow>,
+}
+
+/// Seconds per hour of day (24 entries, zero-filled) of one site across a range.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteHours {
+    pub site: WebSite,
+    pub total: i64,
+    pub hours: Vec<i64>,
+}
+
+/// One stream of [`SiteStream`]. `site == None` is the "其他" remainder.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteStreamSeries {
+    pub site: Option<WebSite>,
+    /// Display name: alias, else title, else domain; "其他" for the remainder.
+    pub name: String,
+    pub total: i64,
+    /// One value per label (zero-filled).
+    pub values: Vec<i64>,
+}
+
+/// Per-site browse seconds per bucket for a stream graph: hour buckets when the range spans
+/// at most 2 days, else day buckets. Labels are bucket starts `yyyy-MM-dd HH:mm:ss`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteStream {
+    pub hourly: bool,
+    pub labels: Vec<String>,
+    /// Top sites by seconds (desc), then "其他" when the remainder is > 0.
+    pub series: Vec<SiteStreamSeries>,
+    /// Total seconds per label (all sites).
+    pub totals: Vec<i64>,
+}
+
 fn row_app(r: &Row, at: usize) -> rusqlite::Result<App> {
     Ok(App {
         id: r.get(at)?,
@@ -343,6 +404,160 @@ impl Db {
             .collect())
     }
 
+    /// Visit history newest first (see [`VISITS`]): one row per (page, clock hour) with > 0
+    /// seconds, ordered by hour desc then page id desc (newer pages first), paged by
+    /// `limit`/`offset`. Walks the covering time index in order, so a page costs
+    /// O(offset + limit) rows; `total` is one extra index-only count.
+    pub fn web_history(&self, start: NaiveDate, end: NaiveDate, limit: usize, offset: usize) -> Result<WebHistory> {
+        let (a, b) = (ds(start), de(end));
+        let c = self.conn();
+        let total: i64 = c.query_row(
+            "SELECT COUNT(*) FROM (SELECT 1 FROM WebBrowseLogModels WHERE LogTime>=?1 AND LogTime<=?2
+               GROUP BY LogTime, UrlId HAVING SUM(COALESCE(Duration,0)) > 0)",
+            params![a, b],
+            |r| r.get(0),
+        )?;
+        if limit == 0 || offset as i64 >= total {
+            return Ok(WebHistory { total, rows: Vec::new() });
+        }
+        let mut s = c.prepare(
+            "SELECT v.LogTime, v.secs, u.Url, u.Title, v.site, s.Domain, s.Title, s.Alias, s.IconFile, u.IconFile,
+                    s.CategoryID
+             FROM (SELECT LogTime, UrlId, MAX(SiteId) site, SUM(COALESCE(Duration,0)) secs FROM WebBrowseLogModels
+                   WHERE LogTime>=?1 AND LogTime<=?2
+                   GROUP BY LogTime, UrlId HAVING SUM(COALESCE(Duration,0)) > 0
+                   ORDER BY LogTime DESC, UrlId DESC LIMIT ?3 OFFSET ?4) v
+             LEFT JOIN WebUrlModels u ON u.ID=v.UrlId
+             LEFT JOIN WebSiteModels s ON s.ID=v.site
+             ORDER BY v.LogTime DESC, v.UrlId DESC",
+        )?;
+        let txt = |r: &Row, i: usize| -> rusqlite::Result<String> { Ok(r.get::<_, Option<String>>(i)?.unwrap_or_default()) };
+        let rows = s
+            .query_map(params![a, b, limit as i64, offset as i64], |r| {
+                let site_icon = txt(r, 8)?;
+                Ok(HistoryRow {
+                    log_time: txt(r, 0)?,
+                    seconds: r.get::<_, Option<i64>>(1)?.unwrap_or_default(),
+                    url: txt(r, 2)?,
+                    title: txt(r, 3)?,
+                    site_id: r.get::<_, Option<i64>>(4)?.unwrap_or_default(),
+                    domain: txt(r, 5)?,
+                    site_title: txt(r, 6)?,
+                    site_alias: txt(r, 7)?,
+                    icon_file: if site_icon.is_empty() { txt(r, 9)? } else { site_icon },
+                    category_id: r.get::<_, Option<i64>>(10)?.unwrap_or_default(),
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(WebHistory { total, rows })
+    }
+
+    /// `(SiteId, LogTime, seconds)` per site-hour for the given sites (site/time covering index).
+    fn site_hour_rows(&self, start: NaiveDate, end: NaiveDate, ids: &[i64]) -> Result<Vec<(i64, String, i64)>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let c = self.conn();
+        let mut s = c.prepare(&format!(
+            "SELECT SiteId, LogTime, SUM(COALESCE(Duration,0)) FROM WebBrowseLogModels
+             WHERE LogTime>=?1 AND LogTime<=?2 AND SiteId IN ({ids}) GROUP BY SiteId, LogTime"
+        ))?;
+        let v = s
+            .query_map(params![ds(start), de(end)], |r| {
+                Ok((r.get(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default(), r.get::<_, Option<i64>>(2)?.unwrap_or_default()))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(v)
+    }
+
+    /// Top `top` sites by seconds in range, each with seconds per hour of day (24, zero-filled).
+    pub fn site_hour_matrix(&self, start: NaiveDate, end: NaiveDate, top: usize) -> Result<Vec<SiteHours>> {
+        if top == 0 || end < start {
+            return Ok(Vec::new());
+        }
+        let sites = self.site_usage(start, end, Some(top), 0)?;
+        let ids: Vec<i64> = sites.iter().map(|s| s.site.id).collect();
+        let mut hours: HashMap<i64, Vec<i64>> = ids.iter().map(|&id| (id, vec![0; 24])).collect();
+        for (site, t, secs) in self.site_hour_rows(start, end, &ids)? {
+            if let (Some(v), Some(h)) = (hours.get_mut(&site), hour_of(&t)) {
+                v[h] += secs;
+            }
+        }
+        Ok(sites
+            .into_iter()
+            .map(|s| SiteHours { hours: hours.remove(&s.site.id).unwrap_or_default(), total: s.seconds, site: s.site })
+            .collect())
+    }
+
+    /// Stream-graph data: top `top` sites plus "其他" per hour (range <= 2 days) or day bucket.
+    pub fn web_daily_by_site(&self, start: NaiveDate, end: NaiveDate, top: usize) -> Result<SiteStream> {
+        let days = day_count(start, end);
+        let hourly = (1..=2).contains(&days);
+        if days == 0 {
+            return Ok(SiteStream { hourly, labels: Vec::new(), series: Vec::new(), totals: Vec::new() });
+        }
+        let labels: Vec<String> = if hourly {
+            (0..days as i64 * 24).map(|h| fmt_dt(start.and_hms_opt(0, 0, 0).expect("midnight") + Duration::hours(h))).collect()
+        } else {
+            range_days(start, end).into_iter().map(ds).collect()
+        };
+        let n = labels.len();
+        // Bucket index of a stored LogTime; the date prefix repeats for up to 24 consecutive rows,
+        // so the parsed day offset is cached (parsing dominated the similar `site_trends`).
+        let mut cached: Option<(String, Option<i64>)> = None;
+        let mut index = |t: &str| -> Option<usize> {
+            let prefix = t.get(..10).unwrap_or(t);
+            if cached.as_ref().is_none_or(|(p, _)| p != prefix) {
+                cached = Some((prefix.to_string(), parse_dt(t).map(|dt| (dt.date() - start).num_days())));
+            }
+            let day = cached.as_ref().and_then(|(_, d)| *d)?;
+            let i = if hourly { day * 24 + hour_of(t)? as i64 } else { day };
+            usize::try_from(i).ok().filter(|&i| i < n)
+        };
+        let mut totals = vec![0i64; n];
+        {
+            let c = self.conn();
+            let mut s = c.prepare(
+                "SELECT LogTime, SUM(COALESCE(Duration,0)) FROM WebBrowseLogModels
+                 WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY LogTime",
+            )?;
+            let mut rows = s.query(params![ds(start), de(end)])?;
+            while let Some(r) = rows.next()? {
+                let t = r.get::<_, Option<String>>(0)?.unwrap_or_default();
+                if let Some(i) = index(&t) {
+                    totals[i] += r.get::<_, Option<i64>>(1)?.unwrap_or_default();
+                }
+            }
+        }
+        let sites = if top == 0 { Vec::new() } else { self.site_usage(start, end, Some(top), 0)? };
+        let ids: Vec<i64> = sites.iter().map(|s| s.site.id).collect();
+        let mut values: HashMap<i64, Vec<i64>> = ids.iter().map(|&id| (id, vec![0; n])).collect();
+        for (site, t, secs) in self.site_hour_rows(start, end, &ids)? {
+            if let (Some(i), Some(v)) = (index(&t), values.get_mut(&site)) {
+                v[i] += secs;
+            }
+        }
+        let mut series: Vec<SiteStreamSeries> = sites
+            .into_iter()
+            .map(|s| {
+                let v = values.remove(&s.site.id).unwrap_or_default();
+                let name = [&s.site.alias, &s.site.title, &s.site.domain]
+                    .into_iter()
+                    .find(|x| !x.trim().is_empty())
+                    .cloned()
+                    .unwrap_or_default();
+                SiteStreamSeries { total: v.iter().sum(), values: v, name, site: Some(s.site) }
+            })
+            .collect();
+        let other: Vec<i64> = (0..n).map(|i| (totals[i] - series.iter().map(|s| s.values[i]).sum::<i64>()).max(0)).collect();
+        let other_total: i64 = other.iter().sum();
+        if other_total > 0 {
+            series.push(SiteStreamSeries { site: None, name: "其他".into(), total: other_total, values: other });
+        }
+        Ok(SiteStream { hourly, labels, series, totals })
+    }
+
     /// 168 cells (weekday × hour, Monday first), zero-filled browse seconds.
     pub fn web_punchcard(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<WebPunchCell>> {
         let mut out: Vec<WebPunchCell> = (0..7)
@@ -354,6 +569,11 @@ impl Db {
         }
         Ok(out)
     }
+}
+
+/// Hour of day of a stored `yyyy-MM-dd HH:mm:ss` (or tolerated variant) date-time.
+fn hour_of(t: &str) -> Option<usize> {
+    t.get(11..13).and_then(|h| h.parse::<usize>().ok()).filter(|&h| h < 24).or_else(|| parse_dt(t).map(|dt| dt.hour() as usize))
 }
 
 /// Days of an inclusive range (helper for callers aligning [`SiteTrend::series`]).
@@ -626,5 +846,175 @@ mod tests {
         let c = WebCoverage { browser_seconds: 1, web_seconds: 2, browsers: vec![] };
         let j = serde_json::to_value(&c).unwrap();
         assert!(j.get("browserSeconds").is_some() && j.get("webSeconds").is_some());
+    }
+
+    #[test]
+    fn web_history_newest_first_merged_and_paged() {
+        let db = sample();
+        // Duplicate legacy row (merged into the 10:00 github/a visit) and a 0-second row (dropped).
+        raw_row(&db, "https://github.com/a", "2026-01-05 10:00:00", Some(15));
+        raw_row(&db, "https://docs.rs/x", "2026-01-06 09:00:00", Some(0));
+        db.set_web_icon("https://github.com/", "WebFavicons/gh.png").unwrap();
+        let (s, e) = (d(2026, 1, 5), d(2026, 1, 11));
+        let h = db.web_history(s, e, 100, 0).unwrap();
+        // Visits: news 01-11 08, docs 01-07 23, docs 01-05 12, github/a 11:00, github/a 10:00, github/b 10:00.
+        assert_eq!(h.total, 6);
+        let got: Vec<(&str, &str, i64)> = h.rows.iter().map(|r| (r.log_time.as_str(), r.url.as_str(), r.seconds)).collect();
+        assert_eq!(
+            got,
+            [
+                ("2026-01-11 08:00:00", "https://news.example.com/1", 700),
+                ("2026-01-07 23:00:00", "https://docs.rs/x", 20),
+                ("2026-01-05 12:00:00", "https://docs.rs/x", 5),
+                ("2026-01-05 11:00:00", "https://github.com/a", 3600),
+                ("2026-01-05 10:00:00", "https://github.com/b", 60),
+                ("2026-01-05 10:00:00", "https://github.com/a", 1815),
+            ]
+        );
+        let gh = &h.rows[3];
+        assert_eq!((gh.title.as_str(), gh.domain.as_str()), ("Repo A", "github.com"));
+        assert_eq!(gh.site_title, "Github");
+        assert_eq!(gh.icon_file, "WebFavicons/gh.png");
+        assert_eq!(gh.category_id, 0);
+        assert_eq!(gh.site_id, h.rows[4].site_id);
+        db.set_site_alias(gh.site_id, "GH").unwrap();
+        db.set_site_category(&[gh.site_id], 3).unwrap();
+        let p = db.web_history(s, e, 2, 3).unwrap();
+        assert_eq!(p.total, 6);
+        assert_eq!(p.rows.len(), 2);
+        assert_eq!(p.rows[0], HistoryRow { site_alias: "GH".into(), category_id: 3, ..h.rows[3].clone() });
+        assert_eq!(p.rows[1].url, "https://github.com/b");
+        assert_eq!(db.web_history(s, e, 10, 6).unwrap(), WebHistory { total: 6, rows: vec![] });
+        assert!(db.web_history(s, e, 0, 0).unwrap().rows.is_empty());
+        let one = db.web_history(d(2026, 1, 12), d(2026, 1, 12), 10, 0).unwrap();
+        assert_eq!((one.total, one.rows[0].seconds), (1, 999));
+        assert_eq!(Db::open_in_memory().unwrap().web_history(s, e, 10, 0).unwrap().total, 0);
+        // Seconds agree with the KPI totals.
+        assert_eq!(h.rows.iter().map(|r| r.seconds).sum::<i64>(), db.web_totals(s, e).unwrap().0);
+    }
+
+    #[test]
+    fn site_hour_matrix_top_sites() {
+        let db = sample();
+        let m = db.site_hour_matrix(d(2026, 1, 5), d(2026, 1, 11), 2).unwrap();
+        assert_eq!(m.len(), 2);
+        assert_eq!(m[0].site.domain, "github.com");
+        assert_eq!(m[0].hours.len(), 24);
+        assert_eq!((m[0].hours[10], m[0].hours[11]), (1860, 3600));
+        assert_eq!(m[0].hours.iter().sum::<i64>(), m[0].total);
+        assert_eq!(m[1].site.domain, "news.example.com");
+        assert_eq!(m[1].hours[8], 700);
+        let all = db.site_hour_matrix(d(2026, 1, 5), d(2026, 1, 11), 10).unwrap();
+        assert_eq!(all.len(), 3);
+        assert_eq!((all[2].hours[12], all[2].hours[23]), (5, 20));
+        assert!(db.site_hour_matrix(d(2026, 1, 5), d(2026, 1, 11), 0).unwrap().is_empty());
+        assert!(db.site_hour_matrix(d(2026, 1, 11), d(2026, 1, 5), 3).unwrap().is_empty());
+        assert!(db.site_hour_matrix(d(2026, 2, 1), d(2026, 2, 2), 3).unwrap().is_empty());
+    }
+
+    #[test]
+    fn daily_by_site_days_with_other() {
+        let db = sample();
+        let st = db.web_daily_by_site(d(2026, 1, 5), d(2026, 1, 11), 1).unwrap();
+        assert!(!st.hourly);
+        assert_eq!(st.labels.len(), 7);
+        assert_eq!(st.labels[0], "2026-01-05 00:00:00");
+        assert_eq!(st.labels[6], "2026-01-11 00:00:00");
+        assert_eq!(st.totals, vec![5465, 0, 20, 0, 0, 0, 700]);
+        assert_eq!(st.series.len(), 2);
+        assert_eq!(st.series[0].name, "Github");
+        assert_eq!(st.series[0].site.as_ref().unwrap().domain, "github.com");
+        assert_eq!(st.series[0].values, vec![5460, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(st.series[0].total, 5460);
+        assert_eq!(st.series[1].name, "其他");
+        assert!(st.series[1].site.is_none());
+        assert_eq!(st.series[1].values, vec![5, 0, 20, 0, 0, 0, 700]);
+        for i in 0..7 {
+            assert_eq!(st.series.iter().map(|s| s.values[i]).sum::<i64>(), st.totals[i]);
+        }
+        // All sites fit: no "其他".
+        let all = db.web_daily_by_site(d(2026, 1, 5), d(2026, 1, 11), 10).unwrap();
+        assert_eq!(all.series.len(), 3);
+        assert!(all.series.iter().all(|s| s.site.is_some()));
+        // top = 0: everything is "其他".
+        let none = db.web_daily_by_site(d(2026, 1, 5), d(2026, 1, 11), 0).unwrap();
+        assert_eq!(none.series.len(), 1);
+        assert_eq!(none.series[0].values, none.totals);
+        let empty = db.web_daily_by_site(d(2026, 1, 11), d(2026, 1, 5), 3).unwrap();
+        assert!(empty.labels.is_empty() && empty.series.is_empty());
+    }
+
+    #[test]
+    fn daily_by_site_hourly_for_short_ranges() {
+        let db = sample();
+        db.set_site_alias(db.site_usage(d(2026, 1, 5), d(2026, 1, 5), Some(1), 0).unwrap()[0].site.id, "GH").unwrap();
+        let st = db.web_daily_by_site(d(2026, 1, 5), d(2026, 1, 5), 5).unwrap();
+        assert!(st.hourly);
+        assert_eq!(st.labels.len(), 24);
+        assert_eq!(st.labels[10], "2026-01-05 10:00:00");
+        assert_eq!(st.series[0].name, "GH");
+        assert_eq!((st.series[0].values[10], st.series[0].values[11]), (1860, 3600));
+        let two = db.web_daily_by_site(d(2026, 1, 6), d(2026, 1, 7), 5).unwrap();
+        assert!(two.hourly);
+        assert_eq!(two.labels.len(), 48);
+        assert_eq!(two.labels[47], "2026-01-07 23:00:00");
+        assert_eq!(two.totals[47], 20);
+        assert_eq!(two.series.len(), 1);
+        assert_eq!(two.series[0].values[47], 20);
+        assert!(!db.web_daily_by_site(d(2026, 1, 5), d(2026, 1, 7), 5).unwrap().hourly);
+    }
+
+    #[test]
+    fn new_types_serialize_camel_case() {
+        let r = HistoryRow {
+            log_time: String::new(),
+            seconds: 1,
+            url: String::new(),
+            title: String::new(),
+            site_id: 1,
+            domain: String::new(),
+            site_title: String::new(),
+            site_alias: String::new(),
+            icon_file: String::new(),
+            category_id: 0,
+        };
+        let j = serde_json::to_value(&r).unwrap();
+        for k in ["logTime", "siteId", "siteTitle", "siteAlias", "iconFile", "categoryId"] {
+            assert!(j.get(k).is_some(), "{k}");
+        }
+        let st = SiteStream { hourly: true, labels: vec![], series: vec![], totals: vec![] };
+        let j = serde_json::to_value(&st).unwrap();
+        assert!(j.get("hourly").is_some() && j.get("totals").is_some());
+    }
+
+    /// Timing on a COPY of a real database: `TAI_REAL_DB=<copy> cargo test -p tai-core real_db_timing -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn real_db_timing() {
+        let Ok(path) = std::env::var("TAI_REAL_DB") else { return };
+        let db = Db::open(std::path::Path::new(&path)).unwrap();
+        let time = |name: &str, f: &dyn Fn() -> usize| {
+            let mut ms = Vec::new();
+            let mut n = 0;
+            for _ in 0..3 {
+                let t = std::time::Instant::now();
+                n = f();
+                ms.push(t.elapsed().as_secs_f64() * 1000.0);
+            }
+            ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            println!("{name:<36} {:>8.1} ms {n:>7}", ms[1]);
+        };
+        let (y0, y1, today) = (d(2026, 1, 1), d(2026, 12, 31), d(2026, 12, 14));
+        let all = d(2020, 1, 1);
+        time("history day p0", &|| db.web_history(today, today, 50, 0).unwrap().rows.len());
+        time("history year p0", &|| db.web_history(y0, y1, 50, 0).unwrap().rows.len());
+        time("history year p1000", &|| db.web_history(y0, y1, 50, 50_000).unwrap().rows.len());
+        time("history all-time p0", &|| db.web_history(all, today, 50, 0).unwrap().rows.len());
+        time("site_hour_matrix day top10", &|| db.site_hour_matrix(today, today, 10).unwrap().len());
+        time("site_hour_matrix month top10", &|| db.site_hour_matrix(d(2026, 12, 1), y1, 10).unwrap().len());
+        time("site_hour_matrix year top10", &|| db.site_hour_matrix(y0, y1, 10).unwrap().len());
+        time("web_daily_by_site day top8", &|| db.web_daily_by_site(today, today, 8).unwrap().labels.len());
+        time("web_daily_by_site month top8", &|| db.web_daily_by_site(d(2026, 12, 1), y1, 8).unwrap().labels.len());
+        time("web_daily_by_site year top8", &|| db.web_daily_by_site(y0, y1, 8).unwrap().labels.len());
     }
 }

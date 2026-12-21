@@ -102,4 +102,43 @@ export const insights = {
   webCoverage: (start: string, end: string) => invoke<WebCoverage>("insight_web_coverage", { start, end }),
   siteTrends: (start: string, end: string, top: number) => invoke<SiteTrend[]>("insight_site_trends", { start, end, top }),
   webPunchcard: (start: string, end: string) => invoke<PunchCell[]>("insight_web_punchcard", { start, end }),
+  /** Paged visit history, newest first (types below). */
+  webHistory: (start: string, end: string, limit: number, offset: number) =>
+    invoke<WebHistoryPage>("insight_web_history", { start, end, limit, offset }),
+  siteHourMatrix: (start: string, end: string, top: number) =>
+    invoke<SiteHourRow[]>("insight_site_hour_matrix", { start, end, top }),
+  webDailyBySite: (start: string, end: string, top: number) =>
+    invoke<SiteStream>("insight_web_daily_by_site", { start, end, top }),
 };
+
+// ---- Web history feed / site swimlane / stream graph (backend-web, round 2) ----
+
+/** One merged visit = (page, clock hour) with > 0 seconds. logTime = start of that hour
+ *  ('yyyy-MM-dd HH:mm:ss'). iconFile = site favicon, falling back to the page icon.
+ *  categoryId = website category of the site (0 = 未分类). */
+export interface WebHistoryRow {
+  logTime: string;
+  seconds: number;
+  url: string;
+  title: string;
+  siteId: number;
+  domain: string;
+  siteTitle: string;
+  siteAlias: string;
+  iconFile: string;
+  categoryId: number;
+}
+
+/** One page of history, newest first (hour desc, then newer page first). total = visits in the whole range. */
+export interface WebHistoryPage { total: number; rows: WebHistoryRow[] }
+
+/** Seconds per hour of day (24, zero-filled) for one top site; total = range seconds of the site. */
+export interface SiteHourRow { site: WebSite; total: number; hours: number[] }
+
+/** One stream; site null = the "其他" remainder. name = alias || title || domain (or "其他"). */
+export interface SiteStreamSeries { site: WebSite | null; name: string; total: number; values: number[] }
+
+/** Stream graph data. hourly = range spans ≤ 2 days (labels are hour starts), else one label per day
+ *  ('yyyy-MM-dd 00:00:00'). series = top sites desc, then "其他" if > 0; values align with labels.
+ *  totals = all-site seconds per label (= sum of series values). */
+export interface SiteStream { hourly: boolean; labels: string[]; series: SiteStreamSeries[]; totals: number[] }

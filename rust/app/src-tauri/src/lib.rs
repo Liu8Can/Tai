@@ -2,19 +2,23 @@
 //! background tracker + browser websocket server, and IPC commands.
 
 mod commands;
+mod detail;
 mod insight_app;
 mod insight_web;
+mod legacy;
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use tai_core::tracker::{Shared, Tracker};
+use tai_core::session::State as TrackState;
+use tai_core::tracker::{Shared, Status, Tracker};
 use tai_core::webserver::WebServer;
 use tai_core::{Config, Db};
 use tauri::http::{Request, Response, StatusCode};
 use tauri::menu::{Menu, MenuItem};
+use tauri::Wry;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
@@ -26,6 +30,58 @@ pub struct AppState {
     pub config_path: PathBuf,
     pub tracker: Mutex<Option<Tracker>>,
     pub web: Mutex<Option<WebServer>>,
+    /// Tray "暂停记录 / 继续记录" item, relabelled when the pause state changes.
+    pub pause_item: Mutex<Option<MenuItem<Wry>>>,
+}
+
+pub const STATUS_EVENT: &str = "tai://status";
+
+fn pause_label(paused: bool) -> &'static str {
+    if paused { "继续记录" } else { "暂停记录" }
+}
+
+fn tray_tooltip(paused: bool) -> &'static str {
+    if paused { "Tai · 已暂停" } else { "Tai" }
+}
+
+/// Reflect the pause state in the tray (menu label + tooltip). Safe from any thread.
+fn sync_tray_pause(app: &AppHandle, paused: bool) {
+    if let Some(item) = app.state::<AppState>().pause_item.lock().as_ref() {
+        let _ = item.set_text(pause_label(paused));
+    }
+    if let Some(tray) = app.tray_by_id("tai") {
+        let _ = tray.set_tooltip(Some(tray_tooltip(paused)));
+    }
+}
+
+/// Pause/resume recording (runtime only). Waits until the tracker thread has applied it,
+/// so the returned [`Status`] already shows `paused` (or the resumed state).
+pub fn apply_paused(app: &AppHandle, paused: bool) -> Status {
+    let shared = app.state::<AppState>().shared.clone();
+    if shared.set_paused(paused) {
+        log::info!("recording {}", if paused { "paused" } else { "resumed" });
+        sync_tray_pause(app, paused);
+    }
+    // The tracker wakes within ~100 ms of the toggle; allow up to 2 s.
+    for _ in 0..40 {
+        let st = shared.status();
+        if (st.state == TrackState::Paused) == paused {
+            return st;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let st = shared.status();
+    if paused { Status { state: TrackState::Paused, process: None } } else { st }
+}
+
+/// `set_paused(paused)`: pause (true) or resume (false) recording; returns the new status.
+/// The status is also broadcast as `tai://status`.
+#[tauri::command]
+async fn set_paused(app: AppHandle, paused: bool) -> Status {
+    let h = app.clone();
+    tauri::async_runtime::spawn_blocking(move || apply_paused(&h, paused))
+        .await
+        .unwrap_or_else(|_| app.state::<AppState>().shared.status())
 }
 
 /// Root folder holding `Data/`, `AppIcons/`, `WebFavicons/`, `Log/`.
@@ -103,15 +159,29 @@ pub fn apply_web_server(app: &AppHandle, on: bool) {
 /// `taiicon://localhost/<relative path>` serves icons from the data root only.
 /// On Windows the webview URL form is `http://taiicon.localhost/<path>`.
 fn icon_protocol(root: &Path, req: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
-    let not_found = || Response::builder().status(StatusCode::NOT_FOUND).body(Cow::Borrowed(&[][..])).unwrap();
+    // CORS: lib/iconColor.ts draws icons on a canvas with crossOrigin="anonymous" to read their dominant colour.
+    let not_found = || {
+        Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .header("Access-Control-Allow-Origin", "*")
+            .body(Cow::Borrowed(&[][..]))
+            .unwrap()
+    };
     let raw = req.uri().path().trim_start_matches('/');
     let rel = percent_decode(raw).replace('\\', "/");
     let ok_prefix = rel.starts_with("AppIcons/") || rel.starts_with("WebFavicons/");
     if !ok_prefix || rel.split('/').any(|c| c == ".." || c.contains(':')) {
         return not_found();
     }
-    let path = root.join(&rel);
-    let Ok(bytes) = std::fs::read(&path) else { return not_found() };
+    let mut path = root.join(&rel);
+    let mut bytes = std::fs::read(&path).unwrap_or_default();
+    if bytes.is_empty() {
+        // a 0-byte or missing `NameYYYYMM.ext` favicon: serve the newest non-empty `NameYYYYMM.ext` beside it
+        match newest_sibling(&path) {
+            Some((p, b)) => (path, bytes) = (p, b),
+            None => return not_found(),
+        }
+    }
     let mime = match path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
         Some("png") => "image/png",
         Some("ico") => "image/x-icon",
@@ -122,9 +192,42 @@ fn icon_protocol(root: &Path, req: &Request<Vec<u8>>) -> Response<Cow<'static, [
     };
     Response::builder()
         .header("Content-Type", mime)
+        .header("Access-Control-Allow-Origin", "*")
         .header("Cache-Control", "max-age=3600")
         .body(Cow::Owned(bytes))
         .unwrap()
+}
+
+/// `Dir/NameYYYYMM.ext` → the newest non-empty `Dir/NameYYYYMM.ext` (same name and extension, other month).
+fn newest_sibling(path: &Path) -> Option<(std::path::PathBuf, Vec<u8>)> {
+    let stem = path.file_stem()?.to_str()?;
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let base = stamp_base(stem)?;
+    let mut cands: Vec<(String, std::path::PathBuf)> = std::fs::read_dir(path.parent()?)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let s = p.file_stem()?.to_str()?.to_string();
+            let same_ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").eq_ignore_ascii_case(ext);
+            (same_ext && stamp_base(&s) == Some(base) && p != path).then_some((s, p))
+        })
+        .collect();
+    cands.sort_by(|a, b| b.0.cmp(&a.0));
+    cands.into_iter().find_map(|(_, p)| {
+        let b = std::fs::read(&p).ok()?;
+        (!b.is_empty()).then_some((p, b))
+    })
+}
+
+/// `Linux202609` → `Linux` (a name followed by a 6-digit YYYYMM stamp); None without the stamp.
+fn stamp_base(stem: &str) -> Option<&str> {
+    let n = stem.len();
+    if n <= 6 || !stem.is_char_boundary(n - 6) {
+        return None;
+    }
+    let (base, tail) = stem.split_at(n - 6);
+    tail.bytes().all(|b| b.is_ascii_digit()).then_some(base)
 }
 
 fn percent_decode(s: &str) -> String {
@@ -173,7 +276,13 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![SELF_START_ARG])))
         .plugin(tauri_plugin_dialog::init())
         .register_uri_scheme_protocol("taiicon", move |_ctx, req| icon_protocol(&icon_root, &req))
-        .manage(AppState { shared: shared.clone(), config_path, tracker: Mutex::new(None), web: Mutex::new(None) })
+        .manage(AppState {
+            shared: shared.clone(),
+            config_path,
+            tracker: Mutex::new(None),
+            web: Mutex::new(None),
+            pause_item: Mutex::new(None),
+        })
         .setup(move |app| {
             let handle = app.handle().clone();
 
@@ -181,6 +290,11 @@ pub fn run() {
             let h2 = handle.clone();
             *shared.on_update.lock() = Some(Box::new(move || {
                 let _ = h2.emit("tai://updated", ());
+            }));
+            // Push tracker status changes (state / foreground app / paused) to the UI.
+            let h3 = handle.clone();
+            *shared.on_status.lock() = Some(Box::new(move |st: &Status| {
+                let _ = h3.emit(STATUS_EVENT, st);
             }));
 
             let cfg = shared.config.read().clone();
@@ -193,16 +307,27 @@ pub fn run() {
             }
 
             // Tray.
+            let paused = shared.is_paused();
             let open_i = MenuItem::with_id(app, "open", "主界面", true, None::<&str>)?;
+            let pause_i = MenuItem::with_id(app, "pause", pause_label(paused), true, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_i, &quit_i])?;
+            let menu = Menu::with_items(app, &[&open_i, &pause_i, &quit_i])?;
+            *app.state::<AppState>().pause_item.lock() = Some(pause_i);
             TrayIconBuilder::with_id("tai")
                 .icon(app.default_window_icon().cloned().expect("window icon"))
-                .tooltip("Tai")
+                .tooltip(tray_tooltip(paused))
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, ev| match ev.id().as_ref() {
                     "open" => show_main_window(app),
+                    "pause" => {
+                        // Off the main thread: apply_paused waits for the tracker to apply it.
+                        let h = app.clone();
+                        let paused = !app.state::<AppState>().shared.is_paused();
+                        std::thread::spawn(move || {
+                            apply_paused(&h, paused);
+                        });
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -237,6 +362,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
+            set_paused,
             commands::get_config,
             commands::save_config,
             commands::app_info,
@@ -285,6 +411,12 @@ pub fn run() {
             commands::open_url,
             commands::show_main,
             commands::quit,
+            legacy::legacy_status,
+            legacy::legacy_scan,
+            legacy::legacy_inspect,
+            legacy::legacy_import,
+            legacy::legacy_dismiss,
+            legacy::legacy_disable_autostart,
             // @insight-app commands (backend-app agent adds entries below this line)
             insight_app::insight_punchcard,
             insight_app::insight_daily_rhythm,
@@ -297,6 +429,23 @@ pub fn run() {
             insight_app::insight_hour_profile,
             insight_app::insight_focus_blocks,
             insight_app::insight_category_apps,
+            insight_app::insight_hour_tops,
+            insight_app::app_catalog,
+            insight_app::site_catalog,
+            insight_app::catalog_sparks,
+            insight_app::insight_hour_profiles,
+            insight_app::insight_co_use,
+            insight_app::insight_lifelines,
+            insight_app::insight_stopped,
+            detail::app_detail,
+            detail::site_detail,
+            insight_app::app_hour_cells,
+            insight_app::category_timeline,
+            insight_app::category_year,
+            insight_app::uncategorized_hints,
+            insight_app::category_hours,
+            insight_app::category_near,
+            insight_app::category_changes,
             // @insight-web commands (backend-web agent adds entries below this line)
             insight_web::insight_web_hours,
             insight_web::insight_web_duration_hist,
@@ -304,6 +453,9 @@ pub fn run() {
             insight_web::insight_web_coverage,
             insight_web::insight_site_trends,
             insight_web::insight_web_punchcard,
+            insight_web::insight_web_history,
+            insight_web::insight_site_hour_matrix,
+            insight_web::insight_web_daily_by_site,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

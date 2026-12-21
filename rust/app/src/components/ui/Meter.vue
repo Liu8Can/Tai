@@ -62,11 +62,12 @@ const segs = computed(() => {
   flex: none;
   transition: width var(--dur-4) var(--ease-out);
 }
+/* 1px surface-coloured gap between segments */
 .seg {
-  box-shadow: 1px 0 0 var(--card);
   position: relative;
+  border-right: 1px solid var(--chart-gap, var(--card));
 }
 .seg:last-child {
-  box-shadow: none;
+  border-right: 0;
 }
 </style>

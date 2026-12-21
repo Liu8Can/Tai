@@ -1,31 +1,53 @@
 <script setup lang="ts">
 // Create / edit dialog for app and web categories (built on ui/Dialog).
-import { computed, nextTick, reactive, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, emojiIconFile, iconUrl, EMOJI_COUNT, type Category, type WebCategory } from "../lib/api";
-import { fail, loadCategories, toast } from "../lib/store";
+import { fail, loadCategories, state, toast } from "../lib/store";
 import { confirm } from "../lib/ui";
+import { normalizeColor, parseRgb, resolveColor } from "../lib/charts";
+import { oklch } from "../lib/palette";
 import Icon from "./Icon.vue";
 import { Button, Dialog, IconButton, Input, Switch } from "./ui";
 
 const props = defineProps<{ kind: "app" | "web"; value: Category | WebCategory | null }>();
 const emit = defineEmits<{ close: [saved: boolean] }>();
 
-/** 8 categorical hues (01/02 palette order) + cyan, pink, indigo, neutral. */
+/** Fixed hue swatches (stored values, not chrome): 12 saturated OKLCH hues 30° apart (chroma 0.17, never pastel —
+ *  design/12 §2) plus a neutral, generated once so a category can keep a stable colour across palette rolls. The
+ *  display layer (lib/charts normalizeColor) evens out lightness for both themes. The live palette row (below) is
+ *  listed first and is the default for a new category. */
+const HUE_NAMES = ["红", "橙", "琥珀", "黄", "青柠", "绿", "青", "湖蓝", "蓝", "靛", "紫", "品红"];
 const SWATCHES = [
-  { c: "#0d9488", n: "青绿" },
-  { c: "#8b5cf6", n: "紫罗兰" },
-  { c: "#f59e0b", n: "琥珀" },
-  { c: "#0ea5e9", n: "天蓝" },
-  { c: "#f43f5e", n: "玫红" },
-  { c: "#84cc16", n: "青柠" },
-  { c: "#f97316", n: "橙" },
-  { c: "#64748b", n: "石板灰" },
-  { c: "#06b6d4", n: "青" },
-  { c: "#ec4899", n: "粉" },
-  { c: "#6366f1", n: "靛蓝" },
-  { c: "#71717a", n: "中性灰" },
+  ...HUE_NAMES.map((n, i) => ({ c: oklch(0.64, 0.17, 25 + i * 30), n })),
+  { c: oklch(0.55, 0.012, 286), n: "锌灰" },
 ];
+/** The 8 chart colours of the current (random) palette, resolved to hex so they can be stored in the DB. */
+const toHex = (css: string) => {
+  const [r, g, b] = parseRgb(resolveColor(css));
+  return "#" + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
+};
+const paletteSwatches = ref<{ c: string; n: string }[]>([]);
+const readPalette = () =>
+  (paletteSwatches.value = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ c: toHex(`var(--chart-${i})`), n: `当前配色 ${i}` })));
+/** colours already used by the other categories of this kind (web categories must be unique) */
+const used = () =>
+  new Set(
+    (props.kind === "app" ? state.categories : state.webCategories)
+      .filter((c) => c.id !== props.value?.id)
+      .map((c) => c.color.toLowerCase()),
+  );
+onMounted(() => {
+  readPalette();
+  // a new category defaults to the first palette colour no other category uses
+  if (!editing) {
+    const u = used();
+    const pick = paletteSwatches.value.find((s) => !u.has(s.c)) ?? SWATCHES.find((s) => !u.has(s.c));
+    if (pick) form.color = pick.c;
+  }
+  window.addEventListener("tai:palette", readPalette);
+});
+onBeforeUnmount(() => window.removeEventListener("tai:palette", readPalette));
 
 const v = props.value as Partial<Category> | null;
 const editing = !!v?.id;
@@ -33,7 +55,7 @@ const form = reactive({
   id: v?.id ?? 0,
   name: v?.name ?? "",
   iconFile: v?.iconFile || emojiIconFile(1 + ((Math.random() * EMOJI_COUNT) | 0)),
-  color: v?.color || SWATCHES[(Math.random() * 8) | 0].c,
+  color: v?.color || SWATCHES[(Math.random() * HUE_NAMES.length) | 0].c,
   isDirectoryMatch: v?.isDirectoryMatch ?? false,
   directories: [...(v?.directories ?? [])],
 });
@@ -45,7 +67,9 @@ const invalid = ref(false);
 let saved = false;
 let suspended = false;
 
-const isPreset = computed(() => SWATCHES.some((s) => s.c === form.color.toLowerCase()));
+const isPreset = computed(() => [...SWATCHES, ...paletteSwatches.value].some((s) => s.c === form.color.toLowerCase()));
+/** what the rest of the app will display (DB colour through lib/charts normalizeColor) */
+const shown = computed(() => (/^#[0-9a-f]{6}$/i.test(form.color) ? normalizeColor(form.color) : form.color));
 const noun = props.kind === "app" ? "应用" : "网站";
 const title = editing ? "编辑分类" : "新建分类";
 const description = editing ? undefined : `新建一个${noun}分类，之后可在分类中添加${noun}`;
@@ -138,12 +162,13 @@ async function remove() {
             type="button"
             class="emo-btn"
             :class="{ on: pickingIcon }"
-            :style="{ '--c': form.color }"
+            :style="{ '--c': shown }"
             title="选择图标"
             @click="pickingIcon = !pickingIcon"
           >
             <img v-if="iconUrl(form.iconFile)" :src="iconUrl(form.iconFile)" alt="" />
             <Icon v-else name="tag" :size="14" />
+            <i class="csq" />
           </button>
           <Input
             v-model="form.name"
@@ -178,23 +203,39 @@ async function remove() {
       </Transition>
 
       <!-- colour -->
-      <div class="fr">
+      <div class="fr top">
         <label class="fl">颜色</label>
-        <div class="fc swatches">
-          <button
-            v-for="s in SWATCHES"
-            :key="s.c"
-            type="button"
-            class="sw"
-            :class="{ on: form.color.toLowerCase() === s.c }"
-            :style="{ background: s.c }"
-            :title="s.n"
-            @click="form.color = s.c"
-          />
-          <label class="sw custom" :class="{ on: !isPreset }" :style="!isPreset ? { background: form.color } : undefined" title="自定义颜色">
-            <Icon v-if="isPreset" name="plus" :size="10" :stroke="2.5" />
-            <input v-model="form.color" type="color" />
-          </label>
+        <div class="fc">
+          <div v-if="paletteSwatches.length" class="swatches">
+            <span class="pl">当前配色</span>
+            <button
+              v-for="s in paletteSwatches"
+              :key="s.n"
+              type="button"
+              class="sw"
+              :class="{ on: form.color.toLowerCase() === s.c }"
+              :style="{ background: s.c }"
+              :title="s.n"
+              @click="form.color = s.c"
+            />
+          </div>
+          <div class="swatches more">
+            <span class="pl">更多</span>
+            <button
+              v-for="s in SWATCHES"
+              :key="s.c"
+              type="button"
+              class="sw"
+              :class="{ on: form.color.toLowerCase() === s.c }"
+              :style="{ background: s.c }"
+              :title="s.n"
+              @click="form.color = s.c"
+            />
+            <label class="sw custom" :class="{ on: !isPreset }" :style="!isPreset ? { background: shown } : undefined" title="自定义颜色">
+              <Icon v-if="isPreset" name="plus" :size="10" :stroke="2.5" />
+              <input v-model="form.color" type="color" />
+            </label>
+          </div>
         </div>
       </div>
 
@@ -242,8 +283,9 @@ async function remove() {
 .fl {
   width: 56px;
   flex: none;
-  font-size: var(--fs-sm);
-  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--foreground);
 }
 .fc {
   flex: 1;
@@ -259,22 +301,33 @@ async function remove() {
   margin-left: 6px;
 }
 .emo-btn {
-  width: 26px;
-  height: 26px;
+  position: relative;
+  width: 30px;
+  height: 30px;
   flex: none;
-  border-radius: var(--radius-md);
+  border-radius: 6px;
   display: grid;
   place-items: center;
   border: 1px solid var(--input);
-  background: color-mix(in oklab, var(--c) 15%, transparent);
-  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+  background: var(--card);
+  transition: border-color var(--dur-1), background var(--dur-1);
 }
 .emo-btn:hover {
-  border-color: var(--input-strong);
+  background: var(--muted);
 }
 .emo-btn.on {
-  border-color: var(--ring);
-  box-shadow: 0 0 0 3px var(--ring-soft);
+  border-color: var(--foreground);
+}
+/* the chosen colour: a small square in the corner */
+.csq {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--c);
+  box-shadow: 0 0 0 2px var(--card);
 }
 .emo-btn img {
   width: 16px;
@@ -287,7 +340,8 @@ async function remove() {
   gap: 2px;
   padding: 6px;
   margin-left: 66px;
-  border-radius: var(--radius-md);
+  border-radius: 8px;
+  border: 1px solid var(--border);
   background: var(--muted);
   overflow: hidden;
 }
@@ -297,14 +351,15 @@ async function remove() {
   border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
-  transition: background var(--dur-1), transform var(--dur-1);
+  transition: background var(--dur-1);
 }
 .em:hover {
   background: var(--hover-strong);
 }
 .em.on {
-  background: var(--primary-soft);
-  box-shadow: inset 0 0 0 1px var(--primary);
+  background: var(--card);
+  outline: 1px solid var(--foreground);
+  outline-offset: -1px;
 }
 .em img {
   width: 18px;
@@ -312,44 +367,70 @@ async function remove() {
 }
 .grid-enter-active,
 .grid-leave-active {
-  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+  transition: opacity var(--dur-3) var(--ease-out);
 }
 .grid-enter-from,
 .grid-leave-to {
   opacity: 0;
-  transform: translateY(-3px);
 }
 @media (max-width: 460px) {
   .emojis {
     margin-left: 0;
   }
 }
+.fr.top {
+  align-items: flex-start;
+  padding-top: 6px;
+}
+.fr.top .fl {
+  line-height: 18px;
+}
 .swatches {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+.swatches.more {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.pl {
+  width: 48px;
+  flex: none;
+  font-size: 12px;
+  color: var(--muted-foreground);
 }
 .sw {
   position: relative;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: 4px;
   flex: none;
   cursor: pointer;
-  transition: transform var(--dur-1) var(--ease-out), box-shadow var(--dur-1);
+  outline: 1.5px solid transparent;
+  outline-offset: 2px;
+  transition: outline-color var(--dur-1), opacity var(--dur-1);
 }
 .sw:hover {
-  transform: scale(1.12);
+  opacity: 0.85;
 }
 .sw.on {
-  box-shadow: 0 0 0 2px var(--popover), 0 0 0 3.5px var(--foreground);
+  outline-color: var(--foreground);
 }
+/* custom colour: neutral dashed swatch */
 .sw.custom {
   display: grid;
   place-items: center;
   overflow: hidden;
-  color: #fff;
-  background: conic-gradient(#f43f5e, #f59e0b, #84cc16, #06b6d4, #6366f1, #ec4899, #f43f5e);
+  color: var(--muted-foreground);
+  background: var(--muted);
+  border: 1px dashed var(--input-strong, var(--border));
+}
+.sw.custom.on {
+  border-style: solid;
+  border-color: transparent;
 }
 .sw.custom input {
   position: absolute;
@@ -360,7 +441,7 @@ async function remove() {
   cursor: pointer;
 }
 .hint {
-  font-size: var(--fs-xs);
+  font-size: 12px;
   color: var(--muted-foreground);
 }
 .dirs {
@@ -374,10 +455,10 @@ async function remove() {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
+  height: 30px;
   padding: 0 2px 0 8px;
-  border-radius: var(--radius-sm);
-  background: var(--muted);
+  border-radius: 6px;
+  border: 1px solid var(--border);
   font-size: var(--fs-xs);
   min-width: 0;
 }

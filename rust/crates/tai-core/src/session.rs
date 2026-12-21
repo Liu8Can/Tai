@@ -8,6 +8,8 @@
 //!   session at the moment of last input, so idle minutes are not counted.
 //! - Long sessions are flushed every minute, so a crash loses at most a minute and the
 //!   UI shows live numbers.
+//! - Paused by the user: the session ends at the pause moment, nothing is recorded while
+//!   paused, and resuming starts a fresh session.
 
 use chrono::{Duration, NaiveDateTime};
 
@@ -35,6 +37,8 @@ pub struct Observation {
     pub audio_playing: bool,
     /// Sleep watch enabled in settings.
     pub sleep_watch: bool,
+    /// Recording paused by the user (runtime toggle).
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +56,8 @@ pub enum State {
     Tracking,
     Away,
     Locked,
+    /// Recording paused by the user.
+    Paused,
 }
 
 #[derive(Debug, Clone)]
@@ -67,6 +73,7 @@ pub struct Engine {
     last_tick: Option<NaiveDateTime>,
     away: bool,
     locked: bool,
+    paused: bool,
     audio_since: Option<NaiveDateTime>,
 }
 
@@ -76,7 +83,9 @@ impl Engine {
     }
 
     pub fn state(&self) -> State {
-        if self.locked {
+        if self.paused {
+            State::Paused
+        } else if self.locked {
             State::Locked
         } else if self.away {
             State::Away
@@ -103,7 +112,19 @@ impl Engine {
         }
         self.last_tick = Some(o.now);
 
-        // 2. Lock screen.
+        // 2. Paused by the user: close at the pause moment, then record nothing. Away/lock
+        //    state is reset so resuming starts a fresh session from the resume tick.
+        if o.paused {
+            self.close(o.now, &mut out);
+            self.paused = true;
+            self.away = false;
+            self.locked = false;
+            self.audio_since = None;
+            return out;
+        }
+        self.paused = false;
+
+        // 3. Lock screen.
         if o.locked {
             self.close(o.now, &mut out);
             self.locked = true;
@@ -112,7 +133,7 @@ impl Engine {
         }
         self.locked = false;
 
-        // 3. Away detection.
+        // 4. Away detection.
         if o.sleep_watch && o.idle_ms >= AWAY_AFTER_MS {
             let away_now = if o.audio_playing {
                 let since = *self.audio_since.get_or_insert(o.now);
@@ -141,7 +162,7 @@ impl Engine {
             return out;
         }
 
-        // 4. Foreground app changes.
+        // 5. Foreground app changes.
         let fg = o.foreground.as_ref().filter(|f| f.trackable);
         match (&self.current, fg) {
             (Some(c), Some(f)) if c.process == f.process => {}
@@ -153,7 +174,7 @@ impl Engine {
             }
         }
 
-        // 5. Periodic flush of long sessions. While the user is silently idle, flush only up
+        // 6. Periodic flush of long sessions. While the user is silently idle, flush only up
         //    to the last input: if they turn out to be away, those minutes must not count.
         if let Some(c) = &mut self.current {
             let end = if o.sleep_watch && o.idle_ms >= FLUSH_EVERY_SECS as u64 * 1000 && !o.audio_playing {
@@ -203,6 +224,7 @@ mod tests {
             locked: false,
             audio_playing: false,
             sleep_watch: true,
+            paused: false,
         }
     }
 
@@ -349,5 +371,79 @@ mod tests {
         assert_eq!(total(&s, "a"), 30);
         let s = e.finish(t("11:00:05"));
         assert_eq!(total(&s, "a"), 5);
+    }
+
+    fn app_a(o: &mut Observation) {
+        o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true });
+    }
+
+    #[test]
+    fn pause_closes_at_pause_moment_and_records_nothing() {
+        let mut e = Engine::new();
+        // 10:00:00..10:01:29 tracked (one periodic flush at 10:01:00)
+        let mut segs = run(&mut e, "10:00:00", 90, |o, _| app_a(o));
+        // paused at 10:01:30: the open session closes exactly there
+        let mut p = obs("10:01:30", Some("a"));
+        p.paused = true;
+        segs.extend(e.tick(&p));
+        assert_eq!(total(&segs, "a"), 90);
+        assert_eq!(e.state(), State::Paused);
+        assert_eq!(e.current_process(), None);
+        // 10 minutes paused, app in foreground, user active: nothing recorded
+        let paused = run(&mut e, "10:01:31", 600, |o, _| {
+            app_a(o);
+            o.paused = true;
+        });
+        assert!(paused.is_empty());
+        assert_eq!(e.state(), State::Paused);
+        // finishing while paused writes nothing either (no double count)
+        assert!(e.finish(t("10:11:31")).is_empty());
+    }
+
+    #[test]
+    fn resume_starts_fresh_session() {
+        let mut e = Engine::new();
+        let mut segs = run(&mut e, "10:00:00", 30, |o, _| app_a(o));
+        segs.extend(run(&mut e, "10:00:30", 120, |o, _| {
+            app_a(o);
+            o.paused = true;
+        }));
+        assert_eq!(total(&segs, "a"), 30);
+        // resumed at 10:02:30, same app still in front: counts from the resume tick only
+        let mut s = run(&mut e, "10:02:30", 20, |o, _| app_a(o));
+        assert_eq!(e.state(), State::Tracking);
+        assert_eq!(e.current_process(), Some("a"));
+        s.extend(e.finish(t("10:02:50")));
+        assert_eq!(total(&s, "a"), 20);
+        assert_eq!(s[0].start, t("10:02:30"));
+    }
+
+    #[test]
+    fn pause_wins_over_lock_and_away_and_resume_clears_them() {
+        let mut e = Engine::new();
+        e.tick(&obs("10:00:00", Some("a")));
+        let mut o = obs("10:00:01", Some("a"));
+        o.locked = true;
+        o.paused = true;
+        assert_eq!(total(&e.tick(&o), "a"), 1);
+        assert_eq!(e.state(), State::Paused);
+        // resume while the user has been idle for a while but under the away threshold
+        let mut r = obs("10:00:02", Some("a"));
+        r.idle_ms = 60_000;
+        assert!(e.tick(&r).is_empty());
+        assert_eq!(e.state(), State::Tracking);
+        assert_eq!(total(&e.finish(t("10:00:12")), "a"), 10);
+    }
+
+    #[test]
+    fn pause_after_suspend_closes_at_last_tick() {
+        let mut e = Engine::new();
+        let mut s = run(&mut e, "10:00:00", 11, |o, _| app_a(o));
+        // machine slept 10:00:10 -> 11:00:00, pause noticed on the first tick after waking
+        let mut p = obs("11:00:00", Some("a"));
+        p.paused = true;
+        s.extend(e.tick(&p));
+        assert_eq!(total(&s, "a"), 10);
+        assert_eq!(e.state(), State::Paused);
     }
 }

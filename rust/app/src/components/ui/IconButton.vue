@@ -15,7 +15,7 @@ const props = withDefaults(
   { size: "md", variant: "ghost", active: false, disabled: false, danger: false },
 );
 const emit = defineEmits<{ click: [e: MouseEvent] }>();
-const iconSize = { sm: 12, md: 14, lg: 16 } as const;
+const iconSize = { sm: 14, md: 15, lg: 16 } as const;
 function onClick(e: MouseEvent) {
   if (!props.disabled) emit("click", e);
 }
@@ -37,6 +37,7 @@ function onClick(e: MouseEvent) {
 </template>
 
 <style scoped>
+/* shadcn icon button: ghost (default) / outline / default (outline on card), 24 / 28 / 32px */
 .ui-ib {
   display: inline-grid;
   place-items: center;
@@ -46,41 +47,45 @@ function onClick(e: MouseEvent) {
   border-radius: var(--radius-md);
   color: var(--muted-foreground);
   border: 1px solid transparent;
-  transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1);
+  transition: background-color var(--dur-1), color var(--dur-1), border-color var(--dur-1);
 }
 .s-sm {
   width: var(--h-sm);
   height: var(--h-sm);
-  border-radius: 5px;
 }
 .s-lg {
   width: var(--h-lg);
   height: var(--h-lg);
 }
 .ui-ib:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-  border-radius: var(--radius-md);
+  outline: none;
+  box-shadow: 0 0 0 1px var(--background), 0 0 0 3px var(--ring);
 }
 .ui-ib:hover {
-  background: var(--hover);
+  background: var(--muted);
   color: var(--foreground);
 }
 .ui-ib:active,
 .ui-ib.active {
-  background: var(--hover-strong);
+  background: var(--muted);
   color: var(--foreground);
 }
-.v-outline {
-  border-color: var(--border);
-}
+.v-outline,
 .v-default {
   background: var(--card);
   border-color: var(--border);
-  box-shadow: var(--shadow-xs);
   color: var(--foreground);
+  box-shadow: var(--shadow-xs);
 }
-.v-default:hover {
+html.dark .v-outline,
+html.dark .v-default {
+  background: transparent;
+  border-color: var(--input);
+}
+.v-outline:hover,
+.v-default:hover,
+.v-outline.active,
+.v-default.active {
   background: var(--muted);
 }
 .danger:hover {

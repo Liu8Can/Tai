@@ -17,7 +17,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 regex = "1"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 parking_lot = "0.12"
 tungstenite = "0.27"
 ureq = "3"
@@ -28,6 +28,7 @@ tempfile = "3"
 version = "0.61"
 features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Graphics_Gdi",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
@@ -53,3 +54,9 @@ lto = true
 codegen-units = 1
 strip = true
 opt-level = "s"
+
+# Debug builds: compile the bundled SQLite (C) optimised; at -O0 every query of the detail pages is ~4x slower.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
+[profile.dev.package.tai-core]
+opt-level = 1

@@ -9,11 +9,4 @@ export function useWindowWidth() {
   return w;
 }
 
-/** Same filter as 03-insights: background/system processes never headline an insight. */
-const SYSTEM_PROCESSES = new Set([
-  "explorer", "searchhost", "searchapp", "shellexperiencehost", "startmenuexperiencehost", "applicationframehost",
-  "textinputhost", "lockapp", "dwm", "taskmgr", "systemsettings", "tai", "rundll32", "consent", "sihost", "ctfmon",
-]);
-export const isSystemProcess = (name: string) => SYSTEM_PROCESSES.has(name.toLowerCase().replace(/\.exe$/, ""));
-
 export const pad2 = (n: number) => String(n).padStart(2, "0");

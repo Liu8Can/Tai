@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Two native date inputs styled like Input sm + quick range chips. Values are yyyy-MM-dd strings.
+// Two native date inputs styled like shadcn Input + quick range chips (muted Tabs track, white active pill).
+// Values are yyyy-MM-dd strings.
 import { computed } from "vue";
 import { addMonths, ymd, today } from "../../lib/time";
 
@@ -76,11 +77,13 @@ function clamp(v: string): string {
       />
       <slot />
     </div>
-    <div v-if="quick" class="quick">
-      <button v-for="q in QUICK" :key="q.key" type="button" class="qc" :class="{ on: activeQuick === q.key }" @click="pick(q.key)">
-        {{ q.label }}
-      </button>
+    <div v-if="quick || invalid" class="qrow">
       <span v-if="invalid" class="err">开始日期不能晚于结束日期</span>
+      <div v-if="quick" class="quick">
+        <button v-for="q in QUICK" :key="q.key" type="button" class="qc" :class="{ on: activeQuick === q.key }" @click="pick(q.key)">
+          {{ q.label }}
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -109,7 +112,7 @@ function clamp(v: string): string {
   font-size: var(--fs-sm);
   outline: none;
   color-scheme: light;
-  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+  transition: border-color var(--dur-1);
 }
 html.dark .di {
   color-scheme: dark;
@@ -119,7 +122,7 @@ html.dark .di {
 }
 .di:focus {
   border-color: var(--ring);
-  box-shadow: 0 0 0 3px var(--ring-soft);
+  box-shadow: 0 0 0 2px var(--ring-soft);
 }
 .di.invalid {
   border-color: var(--destructive);
@@ -135,29 +138,36 @@ html.dark .di {
 .quick {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--muted);
 }
 .qc {
-  height: 18px;
-  padding: 0 6px;
+  height: 20px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  font-size: var(--fs-xs);
+  font-size: 11px;
   color: var(--muted-foreground);
   transition: background var(--dur-1), color var(--dur-1);
 }
 .qc:hover {
-  background: var(--muted);
   color: var(--foreground);
 }
 .qc.on {
-  background: var(--primary-soft);
-  color: var(--primary-text);
+  background: var(--pill-bg, var(--card));
+  color: var(--foreground);
+  font-weight: var(--fw-medium);
+  box-shadow: var(--shadow-xs);
+}
+.qrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .err {
-  order: -1;
-  margin-right: 6px;
   font-size: var(--fs-xs);
   color: var(--destructive);
 }

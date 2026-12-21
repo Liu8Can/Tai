@@ -39,7 +39,7 @@ withDefaults(defineProps<{ icon?: string; title?: string; description?: string; 
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 50%;
+  border-radius: 8px;
   background: var(--muted);
   color: var(--muted-foreground);
   margin-bottom: 2px;

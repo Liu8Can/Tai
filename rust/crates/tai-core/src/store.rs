@@ -28,7 +28,7 @@ fn date_end(d: NaiveDate) -> String {
     fmt_dt(d.and_hms_opt(23, 59, 59).expect("end of day"))
 }
 
-fn row_app(r: &Row) -> rusqlite::Result<App> {
+pub(crate) fn row_app(r: &Row) -> rusqlite::Result<App> {
     Ok(App {
         id: r.get(0)?,
         name: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
@@ -242,7 +242,7 @@ impl Db {
         ))?;
         let v = s
             .query_map(params![date_start(start), date_end(end), limit, skip as i64], |r| {
-                Ok(AppUsage { app: row_app(r)?, seconds: r.get(8)? })
+                Ok(AppUsage::new(row_app(r)?, r.get(8)?))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
@@ -260,7 +260,7 @@ impl Db {
         let key = fmt_dt(crate::timeutil::hour_floor(hour));
         let v = s
             .query_map([&key, &key], |r| {
-                Ok(AppUsage { app: row_app(r)?, seconds: r.get(8)? })
+                Ok(AppUsage::new(row_app(r)?, r.get(8)?))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
@@ -497,6 +497,8 @@ impl Db {
              UPDATE WebSiteModels SET Duration=(SELECT COALESCE(SUM(Duration),0) FROM WebBrowseLogModels WHERE SiteId=WebSiteModels.ID);",
         )?;
         tx.commit()?;
+        drop(c);
+        self.web_changed();
         Ok(())
     }
 

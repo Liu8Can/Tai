@@ -21,12 +21,15 @@ use crate::filter::Filter;
 use crate::session::{Engine, Observation, Observed, Segment, State};
 
 /// What the tracker is doing right now (for the UI).
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub state: State,
     pub process: Option<String>,
 }
+
+/// Status-change callback, see [`Shared::on_status`].
+pub type StatusHook = Box<dyn Fn(&Status) + Send + Sync>;
 
 /// Shared, live-updatable tracking context.
 pub struct Shared {
@@ -35,8 +38,12 @@ pub struct Shared {
     pub config: RwLock<Config>,
     pub filter: RwLock<Filter>,
     pub status: Mutex<Status>,
+    /// Recording paused by the user. Runtime only: not persisted, a restart records again.
+    paused: AtomicBool,
     /// Called after segments are written (UI refresh hook).
     pub on_update: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
+    /// Called from the tracker thread whenever [`Status`] changes (state or process).
+    pub on_status: Mutex<Option<StatusHook>>,
 }
 
 impl Shared {
@@ -48,8 +55,39 @@ impl Shared {
             config: RwLock::new(config),
             filter: RwLock::new(filter),
             status: Mutex::new(Status { state: State::Idle, process: None }),
+            paused: AtomicBool::new(false),
             on_update: Mutex::new(None),
+            on_status: Mutex::new(None),
         })
+    }
+
+    /// Pause or resume recording. The tracker notices within ~100 ms: on pause it closes
+    /// the open session at that tick, on resume it starts a fresh session.
+    /// Returns whether the flag changed.
+    pub fn set_paused(&self, paused: bool) -> bool {
+        self.paused.swap(paused, Ordering::SeqCst) != paused
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::SeqCst)
+    }
+
+    pub fn status(&self) -> Status {
+        self.status.lock().clone()
+    }
+
+    /// Store a new status; fires `on_status` only when it differs from the old one.
+    fn publish_status(&self, st: Status) {
+        {
+            let mut cur = self.status.lock();
+            if *cur == st {
+                return;
+            }
+            *cur = st.clone();
+        }
+        if let Some(f) = self.on_status.lock().as_ref() {
+            f(&st);
+        }
     }
 
     /// Replace the config and rebuild the filter.
@@ -124,11 +162,13 @@ fn run(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
             refreshed_day = t.date();
         }
         let sleep_watch = shared.config.read().behavior.is_sleep_watch;
+        let paused = shared.is_paused();
 
         #[cfg(windows)]
         let obs = {
             let idle = crate::win::idle_millis();
-            let fg = crate::win::foreground_app().map(|f| {
+            // While paused nothing is recorded, so skip the window/filter/audio work.
+            let fg = if paused { None } else { crate::win::foreground_app() }.map(|f| {
                 let trackable = !f.is_system && shared.filter.read().should_track_app(&f.process, &f.exe_path);
                 Observed { process: f.process, exe_path: f.exe_path, trackable }
             });
@@ -138,12 +178,13 @@ fn run(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
                 idle_ms: idle,
                 locked: crate::win::is_session_locked(),
                 // Only sample audio when it matters (idle), it's a COM call.
-                audio_playing: idle >= crate::session::AWAY_AFTER_MS && audio.is_playing(),
+                audio_playing: !paused && idle >= crate::session::AWAY_AFTER_MS && audio.is_playing(),
                 sleep_watch,
+                paused,
             }
         };
         #[cfg(not(windows))]
-        let obs = Observation { now: t, foreground: None, idle_ms: 0, locked: false, audio_playing: false, sleep_watch };
+        let obs = Observation { now: t, foreground: None, idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused };
 
         if let Some(f) = obs.foreground.as_ref().filter(|f| f.trackable) {
             if !refreshed.contains(&f.process) {
@@ -153,12 +194,13 @@ fn run(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
         }
 
         let segs = engine.tick(&obs);
-        *shared.status.lock() = Status { state: engine.state(), process: engine.current_process().map(str::to_owned) };
         write(&shared, segs);
+        shared.publish_status(Status { state: engine.state(), process: engine.current_process().map(str::to_owned) });
 
-        // Sleep ~1s, but wake promptly on stop.
+        // Sleep ~1s, but wake promptly on stop or on a pause/resume toggle, so the session
+        // is closed (or restarted) at the moment the user clicked.
         for _ in 0..10 {
-            if stop.load(Ordering::SeqCst) {
+            if stop.load(Ordering::SeqCst) || shared.is_paused() != paused {
                 break;
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -263,6 +305,49 @@ fn write(shared: &Shared, segs: Vec<Segment>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pause_flag_and_status_events() {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let shared = Shared::new(db, std::env::temp_dir(), Config::default());
+        let seen = Arc::new(Mutex::new(Vec::<State>::new()));
+        let s2 = seen.clone();
+        *shared.on_status.lock() = Some(Box::new(move |st| s2.lock().push(st.state)));
+        assert!(!shared.is_paused());
+        assert!(shared.set_paused(true));
+        assert!(!shared.set_paused(true));
+        assert!(shared.is_paused());
+        shared.publish_status(Status { state: State::Paused, process: None });
+        shared.publish_status(Status { state: State::Paused, process: None });
+        assert!(shared.set_paused(false));
+        shared.publish_status(Status { state: State::Tracking, process: Some("a".into()) });
+        assert_eq!(*seen.lock(), vec![State::Paused, State::Tracking]);
+        assert_eq!(shared.status().process.as_deref(), Some("a"));
+    }
+
+    /// Real tracker thread: toggling pause is reflected in the status within a tick.
+    #[test]
+    fn tracker_thread_reports_paused() {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        // Unpaused ticks see the real foreground window; keep any icon it extracts out of real data.
+        let shared = Shared::new(db, std::env::temp_dir().join("tai-test-tracker"), Config::default());
+        let mut tr = Tracker::start(shared.clone());
+        let wait = |want: bool| {
+            for _ in 0..50 {
+                if (shared.status().state == State::Paused) == want {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            false
+        };
+        shared.set_paused(true);
+        assert!(wait(true));
+        assert_eq!(shared.status().process, None);
+        shared.set_paused(false);
+        assert!(wait(false));
+        tr.stop();
+    }
 
     #[test]
     fn icon_names_match_csharp() {

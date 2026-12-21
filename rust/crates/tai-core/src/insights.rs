@@ -14,7 +14,8 @@ use rusqlite::{params, Connection, Row};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{fmt_dt, parse_dt, Db};
-use crate::models::{App, Bucket};
+use crate::models::{App, Bucket, WebSite};
+use crate::web::{row_site, SITE_COLS};
 use crate::store::{app_cols, merged_hours};
 use crate::timeutil::{hour_floor, year_range};
 
@@ -114,6 +115,46 @@ pub struct CategoryAppLink {
     pub seconds: i64,
 }
 
+/// Top item of one heatmap cell: the item with the most seconds and the sum over all items.
+/// For apps `total` can exceed 3600: each app-hour is capped at 1 h, their sum is not.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TopCell {
+    pub id: i64,
+    pub seconds: i64,
+    pub total: i64,
+    /// The top items of the cell as `[id, seconds]`, most seconds first (ties: lowest id), at most
+    /// [`HOUR_TOPS_K`]. `top[0]` is `(id, seconds)`.
+    pub top: Vec<[i64; 2]>,
+}
+
+/// How many items [`TopCell::top`] keeps per cell.
+pub const HOUR_TOPS_K: usize = 3;
+
+/// One heatmap row (a day, a Monday-based week or a calendar month).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TopRow {
+    /// Calendar start of the bucket, `yyyy-MM-dd` (the day, its Monday, or the 1st of the month).
+    pub key: String,
+    /// First in-range day of the row.
+    pub from: String,
+    /// Last in-range day of the row (inclusive).
+    pub to: String,
+    /// Always 24 entries; `None` = no usage in that hour.
+    pub hours: Vec<Option<TopCell>>,
+}
+
+/// Result of [`Db::hour_tops`]: the rows plus the details of every winning item
+/// (`apps` for kind "app", `sites` for kind "site"; the other list is empty).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HourTops {
+    pub rows: Vec<TopRow>,
+    pub apps: Vec<App>,
+    pub sites: Vec<WebSite>,
+}
+
 // ------------------------------------------------------------------ helpers
 
 fn ds(d: NaiveDate) -> String {
@@ -146,6 +187,16 @@ fn day_index(start: NaiveDate, d: NaiveDate, len: usize) -> Option<usize> {
     (i >= 0 && (i as usize) < len).then_some(i as usize)
 }
 
+
+/// Calendar start of the heatmap bucket containing `d`.
+fn bucket_key(d: NaiveDate, bucket: &str) -> NaiveDate {
+    match bucket {
+        "week" => d - Duration::days(d.weekday().num_days_from_monday() as i64),
+        "month" => d.with_day(1).expect("day 1"),
+        "quarter" => NaiveDate::from_ymd_opt(d.year(), (d.month0() / 3) * 3 + 1, 1).expect("quarter start"),
+        _ => d,
+    }
+}
 
 fn row_app(r: &Row, at: usize) -> rusqlite::Result<App> {
     Ok(App {
@@ -589,6 +640,120 @@ impl Db {
         groups.sort_by(|a, b| b.1 .0.cmp(&a.1 .0).then(a.0.cmp(&b.0)));
         Ok(groups.into_iter().flat_map(|(_, (_, links))| links).collect())
     }
+
+    /// Per-hour top items for a heatmap. `kind`: "app" | "site"; `bucket`: "day" | "week"
+    /// (Monday-based) | "month" | "quarter". Every row in range is returned (24 hours each, `None`
+    /// when empty); `end < start` gives no rows. A partial first / last bucket shorter than a
+    /// stub (week < 3 days, month < 7, quarter < 30) joins its neighbour, as the front end's
+    /// `bucketsOf` does; the joined row keeps the earlier key. App hours are merged and capped like
+    /// [`Db::app_usage_in_hour`], site hours summed like [`Db::site_usage_in_hour`]; ties go to
+    /// the lowest id, the same order those lists use. One range scan, folded here.
+    pub fn hour_tops(&self, kind: &str, start: NaiveDate, end: NaiveDate, bucket: &str) -> Result<HourTops> {
+        let sql = match kind {
+            "app" => merged_hours("AND AppModelID <> 0"),
+            "site" => "SELECT LogTime, SiteId, Duration FROM WebBrowseLogModels \
+                       WHERE LogTime >= ?1 AND LogTime <= ?2 AND SiteId <> 0 AND Duration > 0"
+                .to_string(),
+            _ => return Err(anyhow!("bad kind: {kind}")),
+        };
+        let stub = match bucket {
+            "day" => 1,
+            "week" => 3,
+            "month" => 7,
+            "quarter" => 30,
+            _ => return Err(anyhow!("bad bucket: {bucket}")),
+        };
+        let days = range_days(start, end);
+        // Rows as (key, first day, last day) and day index -> row index.
+        let mut rows: Vec<(NaiveDate, NaiveDate, NaiveDate)> = Vec::new();
+        for &d in &days {
+            let k = bucket_key(d, bucket);
+            match rows.last_mut() {
+                Some(r) if r.0 == k => r.2 = d,
+                _ => rows.push((k, d, d)),
+            }
+        }
+        if rows.is_empty() {
+            return Ok(HourTops::default());
+        }
+        let len = |r: &(NaiveDate, NaiveDate, NaiveDate)| (r.2 - r.1).num_days() + 1;
+        if rows.len() > 1 && len(&rows[0]) < stub {
+            let first = rows.remove(0);
+            rows[0].0 = first.0;
+            rows[0].1 = first.1;
+        }
+        if rows.len() > 1 && len(&rows[rows.len() - 1]) < stub {
+            let last = rows.pop().expect("len > 1");
+            rows.last_mut().expect("len > 0").2 = last.2;
+        }
+        let mut row_of = Vec::with_capacity(days.len());
+        let mut ri = 0;
+        for &d in &days {
+            while d > rows[ri].2 {
+                ri += 1;
+            }
+            row_of.push(ri);
+        }
+
+        let c = self.conn();
+        // (row, hour) -> item id -> seconds
+        let mut acc: Vec<[Option<HashMap<i64, i64>>; 24]> = (0..rows.len()).map(|_| Default::default()).collect();
+        {
+            let mut s = c.prepare(&sql)?;
+            let mut q = s.query(params![ds(start), de(end)])?;
+            while let Some(r) = q.next()? {
+                let secs = r.get::<_, Option<i64>>(2)?.unwrap_or(0);
+                if secs <= 0 {
+                    continue;
+                }
+                let t: Option<String> = r.get(0)?;
+                let Some(dt) = t.as_deref().and_then(parse_dt) else { continue };
+                let Some(di) = day_index(start, dt.date(), days.len()) else { continue };
+                let id: i64 = r.get(1)?;
+                *acc[row_of[di]][dt.hour() as usize].get_or_insert_with(HashMap::new).entry(id).or_insert(0) += secs;
+            }
+        }
+
+        let mut ids: Vec<i64> = Vec::new();
+        let out_rows: Vec<TopRow> = rows
+            .iter()
+            .zip(acc)
+            .map(|(&(key, from, to), hours)| TopRow {
+                key: ymd(key),
+                from: ymd(from),
+                to: ymd(to),
+                hours: hours
+                    .into_iter()
+                    .map(|m| {
+                        let m = m?;
+                        let total = m.values().sum();
+                        let mut v: Vec<(i64, i64)> = m.into_iter().collect();
+                        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+                        v.truncate(HOUR_TOPS_K);
+                        let (id, seconds) = *v.first()?;
+                        ids.extend(v.iter().map(|x| x.0));
+                        Some(TopCell { id, seconds, total, top: v.into_iter().map(|(i, s)| [i, s]).collect() })
+                    })
+                    .collect(),
+            })
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+
+        let mut res = HourTops { rows: out_rows, ..Default::default() };
+        if ids.is_empty() {
+            return Ok(res);
+        }
+        if kind == "app" {
+            let mut apps: Vec<App> = apps_by_ids(&c, &ids)?.into_values().collect();
+            apps.sort_by_key(|a| a.id);
+            res.apps = apps;
+        } else {
+            let mut s = c.prepare(&format!("SELECT {SITE_COLS} FROM WebSiteModels s WHERE s.ID IN ({}) ORDER BY s.ID", id_list(&ids)))?;
+            res.sites = s.query_map([], row_site)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        }
+        Ok(res)
+    }
 }
 
 #[cfg(test)]
@@ -911,6 +1076,104 @@ mod tests {
         let f = db.focus_blocks(s, e).unwrap();
         assert_eq!((f[0].start_hour, f[0].end_hour, f[0].seconds), (20, 21, 3900));
         assert_eq!(f[0].top_app.as_ref().unwrap().name, "a");
+    }
+
+    fn hl(db: &Db, at: &str, secs: i64, app: i64) {
+        db.conn()
+            .execute("INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES (?1, ?2, ?3)", params![at, secs, app])
+            .unwrap();
+    }
+
+    #[test]
+    fn hour_tops_apps_top_total_cap_and_ties() {
+        let db = db3();
+        add_app0_noise(&db);
+        hl(&db, "2026-01-05 10:00:00", 600, 1);
+        hl(&db, "2026-01-05 10:00:00", 300, 2);
+        // Duplicate legacy rows of one app-hour: 3000 + 1000 merge and cap at 3600.
+        hl(&db, "2026-01-06 09:00:00", 3000, 3);
+        hl(&db, "2026-01-06 09:00:00", 1000, 3);
+        hl(&db, "2026-01-06 09:00:00", 3500, 2);
+        // Tie: lowest id wins. Zero rows never win or count.
+        hl(&db, "2026-01-07 23:00:00", 120, 3);
+        hl(&db, "2026-01-07 23:00:00", 120, 2);
+        hl(&db, "2026-01-07 22:00:00", 0, 1);
+        let t = db.hour_tops("app", d(2026, 1, 5), d(2026, 1, 8), "day").unwrap();
+        assert_eq!(t.rows.len(), 4);
+        assert!(t.rows.iter().all(|r| r.hours.len() == 24 && r.from == r.key && r.to == r.key));
+        assert_eq!(t.rows[0].key, "2026-01-05");
+        // App 0 noise at 10:00 is ignored.
+        assert_eq!(t.rows[0].hours[10], Some(TopCell { id: 1, seconds: 600, total: 900, top: vec![[1, 600], [2, 300]] }));
+        assert_eq!(t.rows[1].hours[9], Some(TopCell { id: 3, seconds: 3600, total: 7100, top: vec![[3, 3600], [2, 3500]] }));
+        assert_eq!(t.rows[2].hours[23], Some(TopCell { id: 2, seconds: 120, total: 240, top: vec![[2, 120], [3, 120]] }));
+        assert_eq!(t.rows[2].hours[22], None);
+        assert!(t.rows[3].hours.iter().all(Option::is_none));
+        assert_eq!(t.apps.iter().map(|a| a.id).collect::<Vec<_>>(), vec![1, 2, 3]);
+        assert!(t.sites.is_empty());
+        // Same answer as the per-hour list.
+        let h = db.app_usage_in_hour(dt("2026-01-06 09:00:00")).unwrap();
+        assert_eq!((h[0].app.id, h[0].seconds), (3, 3600));
+    }
+
+    #[test]
+    fn hour_tops_week_and_month_buckets() {
+        let db = db3();
+        // 2026-01-01 is a Thursday; its week starts Monday 2025-12-29.
+        hl(&db, "2026-01-01 08:00:00", 100, 1);
+        hl(&db, "2026-01-02 08:00:00", 150, 2);
+        hl(&db, "2026-01-05 08:00:00", 50, 3);
+        hl(&db, "2026-02-03 08:00:00", 70, 3);
+        let w = db.hour_tops("app", d(2026, 1, 1), d(2026, 1, 11), "week").unwrap();
+        let keys: Vec<_> = w.rows.iter().map(|r| (r.key.as_str(), r.from.as_str(), r.to.as_str())).collect();
+        assert_eq!(keys, vec![("2025-12-29", "2026-01-01", "2026-01-04"), ("2026-01-05", "2026-01-05", "2026-01-11")]);
+        assert_eq!(w.rows[0].hours[8], Some(TopCell { id: 2, seconds: 150, total: 250, top: vec![[2, 150], [1, 100]] }));
+        assert_eq!(w.rows[1].hours[8], Some(TopCell { id: 3, seconds: 50, total: 50, top: vec![[3, 50]] }));
+        let m = db.hour_tops("app", d(2025, 12, 20), d(2026, 2, 10), "month").unwrap();
+        let keys: Vec<_> = m.rows.iter().map(|r| (r.key.as_str(), r.from.as_str(), r.to.as_str())).collect();
+        assert_eq!(
+            keys,
+            vec![("2025-12-01", "2025-12-20", "2025-12-31"), ("2026-01-01", "2026-01-01", "2026-01-31"), ("2026-02-01", "2026-02-01", "2026-02-10")]
+        );
+        assert_eq!(m.rows[1].hours[8], Some(TopCell { id: 2, seconds: 150, total: 300, top: vec![[2, 150], [1, 100], [3, 50]] }));
+        assert_eq!(m.rows[2].hours[8], Some(TopCell { id: 3, seconds: 70, total: 70, top: vec![[3, 70]] }));
+        assert!(db.hour_tops("app", d(2026, 1, 2), d(2026, 1, 1), "day").unwrap().rows.is_empty());
+        assert!(db.hour_tops("x", d(2026, 1, 1), d(2026, 1, 1), "day").is_err());
+        assert!(db.hour_tops("app", d(2026, 1, 1), d(2026, 1, 1), "year").is_err());
+        // Stubs join their neighbour: Sun 2026-01-04 (1 day) joins the next week, 02-01..02-03 the month before.
+        let w = db.hour_tops("app", d(2026, 1, 4), d(2026, 1, 12), "week").unwrap();
+        let keys: Vec<_> = w.rows.iter().map(|r| (r.key.as_str(), r.from.as_str(), r.to.as_str())).collect();
+        assert_eq!(keys, vec![("2025-12-29", "2026-01-04", "2026-01-12")]);
+        let m = db.hour_tops("app", d(2025, 12, 30), d(2026, 2, 3), "month").unwrap();
+        let keys: Vec<_> = m.rows.iter().map(|r| (r.key.as_str(), r.from.as_str(), r.to.as_str())).collect();
+        assert_eq!(keys, vec![("2025-12-01", "2025-12-30", "2026-02-03")]);
+        assert_eq!(m.rows[0].hours[8].as_ref().map(|c| c.total), Some(370));
+        let q = db.hour_tops("app", d(2025, 11, 1), d(2026, 2, 10), "quarter").unwrap();
+        let keys: Vec<_> = q.rows.iter().map(|r| (r.key.as_str(), r.from.as_str(), r.to.as_str())).collect();
+        assert_eq!(keys, vec![("2025-10-01", "2025-11-01", "2025-12-31"), ("2026-01-01", "2026-01-01", "2026-02-10")]);
+        assert_eq!(q.rows[1].hours[8].as_ref().map(|c| (c.id, c.total)), Some((2, 370)));
+    }
+
+    #[test]
+    fn hour_tops_sites() {
+        let db = db3();
+        db.record_web_duration("https://github.com/a", "A", 400, dt("2026-01-05 10:00:00")).unwrap();
+        db.record_web_duration("https://github.com/b", "B", 300, dt("2026-01-05 10:20:00")).unwrap();
+        db.record_web_duration("https://docs.rs/x", "X", 500, dt("2026-01-05 10:40:00")).unwrap();
+        let t = db.hour_tops("site", d(2026, 1, 5), d(2026, 1, 5), "day").unwrap();
+        let c = t.rows[0].hours[10].clone().unwrap();
+        // github's two pages add up to 700 and beat docs.rs.
+        assert_eq!((c.seconds, c.total), (700, 1200));
+        // The top list names both sites, so both are in `sites`.
+        assert_eq!(c.top.len(), 2);
+        assert_eq!(c.top[0], [c.id, 700]);
+        assert_eq!(c.top[1][1], 500);
+        assert_eq!(t.sites.len(), 2);
+        assert!(t.sites.iter().find(|s| s.id == c.id).unwrap().domain.contains("github"));
+        assert!(t.apps.is_empty());
+        let h = db.site_usage_in_hour(dt("2026-01-05 10:00:00")).unwrap();
+        assert_eq!((h[0].site.id, h[0].seconds), (c.id, 700));
+        let j = serde_json::to_value(&t).unwrap();
+        assert!(j["rows"][0]["hours"][0].is_null() && j["rows"][0]["hours"][10]["total"] == 1200);
     }
 
     #[test]

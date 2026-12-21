@@ -46,3 +46,19 @@ pub fn insight_site_trends(st: State<AppState>, start: String, end: String, top:
 pub fn insight_web_punchcard(st: State<AppState>, start: String, end: String) -> R<Vec<WebPunchCell>> {
     st.shared.db.web_punchcard(d(&start)?, d(&end)?).map_err(e)
 }
+
+/// Visit history (newest first), paged. Async: years of rows must not block the UI thread.
+#[tauri::command(async)]
+pub fn insight_web_history(st: State<AppState>, start: String, end: String, limit: usize, offset: usize) -> R<WebHistory> {
+    st.shared.db.web_history(d(&start)?, d(&end)?, limit, offset).map_err(e)
+}
+
+#[tauri::command(async)]
+pub fn insight_site_hour_matrix(st: State<AppState>, start: String, end: String, top: usize) -> R<Vec<SiteHours>> {
+    st.shared.db.site_hour_matrix(d(&start)?, d(&end)?, top).map_err(e)
+}
+
+#[tauri::command(async)]
+pub fn insight_web_daily_by_site(st: State<AppState>, start: String, end: String, top: usize) -> R<SiteStream> {
+    st.shared.db.web_daily_by_site(d(&start)?, d(&end)?, top).map_err(e)
+}

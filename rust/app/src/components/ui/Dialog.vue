@@ -89,10 +89,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   z-index: var(--z-dialog);
   display: grid;
   place-items: center;
-  background: rgba(9, 9, 11, 0.4);
+  background: rgba(0, 0, 0, 0.4);
 }
 html.dark .ui-dlg-mask {
-  background: rgba(9, 9, 11, 0.6);
+  background: rgba(0, 0, 0, 0.7);
 }
 .ui-dlg {
   position: relative;
@@ -155,7 +155,6 @@ html.dark .ui-dlg-mask {
 }
 .ui-dlg-enter-from .ui-dlg,
 .ui-dlg-leave-to .ui-dlg {
-  transform: scale(0.98);
   opacity: 0;
 }
 </style>

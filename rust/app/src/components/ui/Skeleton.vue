@@ -27,21 +27,21 @@ const items = computed(() =>
   display: block;
   flex: none;
   max-width: 100%;
-  background: linear-gradient(90deg, var(--muted) 0%, var(--hover-strong) 50%, var(--muted) 100%);
-  background-size: 200% 100%;
-  animation: ui-shimmer 1.4s linear infinite;
+  background: var(--muted);
+  animation: ui-pulse 1.6s var(--ease-in-out) infinite alternate;
 }
 .ui-skel-stack {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
-@keyframes ui-shimmer {
+/* quiet opacity pulse (no shimmer gradient) */
+@keyframes ui-pulse {
   from {
-    background-position: 200% 0;
+    opacity: 1;
   }
   to {
-    background-position: -200% 0;
+    opacity: 0.55;
   }
 }
 </style>

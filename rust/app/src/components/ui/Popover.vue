@@ -183,13 +183,11 @@ defineExpose({ reposition: place, close, toggle });
 .ui-pop-right-enter-from,
 .ui-pop-right-leave-to {
   opacity: 0;
-  transform: translateY(-3px);
 }
 .ui-pop-top-enter-from,
 .ui-pop-top-leave-to,
 .ui-pop-left-enter-from,
 .ui-pop-left-leave-to {
   opacity: 0;
-  transform: translateY(3px);
 }
 </style>

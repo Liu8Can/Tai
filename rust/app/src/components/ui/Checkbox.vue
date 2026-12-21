@@ -42,6 +42,10 @@ function toggle() {
   cursor: pointer;
   min-width: 0;
 }
+.ui-cb:not(:has(.lb)) {
+  display: flex;
+  line-height: 0;
+}
 .box {
   display: grid;
   place-items: center;
@@ -49,17 +53,17 @@ function toggle() {
   width: 14px;
   height: 14px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--input-strong);
+  border: 1px solid var(--subtle-foreground);
   background: var(--input-bg);
-  color: var(--primary-foreground);
+  color: var(--btn-primary-foreground);
   transition: background var(--dur-1), border-color var(--dur-1);
 }
 .ui-cb:hover .box:not(.on) {
   border-color: var(--muted-foreground);
 }
 .box.on {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--btn-primary);
+  border-color: var(--btn-primary);
 }
 .box:focus-visible {
   outline: 2px solid var(--ring);

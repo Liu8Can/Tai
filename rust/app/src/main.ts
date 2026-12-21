@@ -3,15 +3,26 @@ import { createRouter, createWebHashHistory } from "vue-router";
 import "./style.css";
 import App from "./App.vue";
 import { boot, state } from "./lib/store";
+import { initPalette } from "./lib/palette";
+import { hideTip } from "./lib/charts";
+
+// Random palette (09 §2): apply the saved palette's CSS variables before anything renders.
+try {
+  initPalette();
+} catch (e) {
+  console.error("palette init failed", e);
+}
 
 const router = createRouter({
   history: createWebHashHistory(),
   routes: [
-    { path: "/", component: () => import("./pages/Overview.vue") },
-    { path: "/apps", component: () => import("./pages/Apps.vue") },
-    { path: "/web", component: () => import("./pages/Web.vue") },
-    { path: "/categories", component: () => import("./pages/Categories.vue") },
-    { path: "/categories/:kind/:id", component: () => import("./pages/CategoryMembers.vue") },
+    // meta.fit: one-screen pages (no page scroll by design) — the shell does not reserve a scrollbar gutter for them
+    { path: "/", component: () => import("./pages/Overview.vue"), meta: { fit: true } },
+    { path: "/apps", component: () => import("./pages/Apps.vue"), meta: { fit: true } },
+    // 明细 (design 14 §13): the old 网站 page is the list's 网站 tab now; the period query (p, d, s, e) is kept
+    { path: "/web", redirect: (to) => ({ path: "/apps", query: { ...to.query, tab: "sites" } }) },
+    { path: "/categories", component: () => import("./pages/Categories.vue"), meta: { fit: true } },
+    { path: "/categories/:kind/:id", component: () => import("./pages/CategoryMembers.vue"), meta: { fit: true } },
     { path: "/app/:id", component: () => import("./pages/AppDetail.vue") },
     { path: "/site/:id", component: () => import("./pages/SiteDetail.vue") },
     { path: "/settings", component: () => import("./pages/Settings.vue") },
@@ -23,6 +34,9 @@ const router = createRouter({
     { path: "/:pathMatch(.*)*", redirect: "/" },
   ],
 });
+
+// A chart tooltip shown when a click navigates away would otherwise stay up over the next page.
+router.afterEach(() => hideTip());
 
 // No browser context menu / reload shortcuts in the desktop shell.
 window.addEventListener("contextmenu", (e) => {

@@ -214,6 +214,63 @@ pub fn running_process_names() -> Vec<String> {
     out
 }
 
+/// `(pid, full exe path)` of every running process whose image file name is `exe_name` (e.g. `Tai.exe`,
+/// case-insensitive). Processes whose path cannot be read are skipped.
+pub fn processes_named(exe_name: &str) -> Vec<(u32, String)> {
+    let mut pids = Vec::new();
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return Vec::new();
+        };
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        if Process32FirstW(snap, &mut e).is_ok() {
+            loop {
+                let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+                if String::from_utf16_lossy(&e.szExeFile[..n]).eq_ignore_ascii_case(exe_name) {
+                    pids.push(e.th32ProcessID);
+                }
+                if Process32NextW(snap, &mut e).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snap);
+    }
+    pids.into_iter().filter_map(|pid| process_path(pid).map(|p| (pid, p))).collect()
+}
+
+/// Decode bytes in the console's OEM code page (what console tools write to a pipe). Lossy on failure.
+pub fn decode_oem(bytes: &[u8]) -> String {
+    use windows::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
+    if bytes.is_empty() || bytes.len() > i32::MAX as usize {
+        return String::from_utf8_lossy(bytes).into_owned();
+    }
+    unsafe {
+        let n = MultiByteToWideChar(CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, None);
+        if n <= 0 {
+            return String::from_utf8_lossy(bytes).into_owned();
+        }
+        let mut buf = vec![0u16; n as usize];
+        let m = MultiByteToWideChar(CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), bytes, Some(&mut buf));
+        String::from_utf16_lossy(&buf[..m.max(0) as usize])
+    }
+}
+
+/// Root paths (`C:\`) of the fixed (local hard disk) drives.
+pub fn fixed_drives() -> Vec<String> {
+    use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+    const DRIVE_FIXED: u32 = 3;
+    let mask = unsafe { GetLogicalDrives() };
+    (0..26u8)
+        .filter(|i| mask & (1 << i) != 0)
+        .map(|i| format!("{}:\\", (b'A' + i) as char))
+        .filter(|root| {
+            let w = to_wide(root);
+            unsafe { GetDriveTypeW(PCWSTR(w.as_ptr())) == DRIVE_FIXED }
+        })
+        .collect()
+}
+
 /// Milliseconds since the last keyboard/mouse input in this session.
 pub fn idle_millis() -> u64 {
     unsafe {
@@ -395,6 +452,10 @@ mod tests {
         assert!(p.eq_ignore_ascii_case(exe.to_str().unwrap()));
         let names = running_process_names();
         assert!(names.iter().any(|n| n.eq_ignore_ascii_case(&stem(&p))));
+        let file = Path::new(&p).file_name().unwrap().to_str().unwrap().to_string();
+        assert!(processes_named(&file).iter().any(|(pid, path)| *pid == std::process::id() && path.eq_ignore_ascii_case(&p)));
+        assert!(fixed_drives().iter().any(|d| p.to_ascii_uppercase().starts_with(&d.to_ascii_uppercase())));
+        assert_eq!(decode_oem(b"abc"), "abc");
     }
 
     #[test]

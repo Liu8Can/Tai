@@ -2,7 +2,7 @@
 // Global context menu, imperative dialogs and toasts, driven by lib/ui.ts + store.toasts.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { dialog, menu, closeMenu, resolveDialog, type MenuItem } from "../lib/ui";
-import { toasts } from "../lib/store";
+import { runUndo, toasts, undoToast } from "../lib/store";
 import Icon from "./Icon.vue";
 import { Button, Dialog, Input } from "./ui";
 
@@ -117,6 +117,9 @@ onBeforeUnmount(() => {
   window.removeEventListener("resize", closeOnEnv);
 });
 
+function closeUndo() {
+  undoToast.value = null;
+}
 function dismissToast(id: number) {
   toasts.value = toasts.value.filter((t) => t.id !== id);
 }
@@ -168,6 +171,21 @@ function dismissToast(id: number) {
         </div>
       </TransitionGroup>
     </div>
+    <Transition name="toast">
+      <div
+        v-if="undoToast"
+        :key="undoToast.id"
+        class="utoast"
+        :class="{ placed: !!undoToast.at }"
+        role="status"
+        :style="undoToast.at ? { left: undoToast.at.left + 12 + 'px', top: undoToast.at.bottom - 36 - 42 + 'px', width: undoToast.at.width - 24 + 'px' } : undefined"
+      >
+        <Icon name="check" :size="13" :stroke="2.2" />
+        <span class="ut">{{ undoToast.text }}</span>
+        <button type="button" class="ub" @click="runUndo">撤销</button>
+        <button type="button" class="ux" aria-label="关闭" @click="closeUndo"><Icon name="x" :size="12" /></button>
+      </div>
+    </Transition>
   </Teleport>
 
   <Dialog
@@ -205,7 +223,7 @@ function dismissToast(id: number) {
   min-width: 176px;
   max-width: 280px;
   padding: 4px;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--popover);
   color: var(--popover-foreground);
   border: 1px solid var(--border);
@@ -216,7 +234,6 @@ function dismissToast(id: number) {
 @keyframes menu-in {
   from {
     opacity: 0;
-    transform: scale(0.97);
   }
 }
 .mi {
@@ -233,7 +250,7 @@ function dismissToast(id: number) {
   cursor: default;
 }
 .mi.active {
-  background: var(--hover);
+  background: var(--muted);
 }
 .mi:disabled {
   opacity: 0.45;
@@ -301,13 +318,14 @@ function dismissToast(id: number) {
   gap: 8px;
   min-height: 30px;
   max-width: 420px;
-  padding: 6px 12px 6px 10px;
+  padding: 8px 12px 8px 10px;
   border-radius: var(--radius-lg);
   background: var(--popover);
   color: var(--foreground);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-pop);
   font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
   white-space: pre-wrap;
   pointer-events: auto;
   cursor: pointer;
@@ -318,13 +336,66 @@ function dismissToast(id: number) {
 .toast.error .tic {
   color: var(--destructive);
 }
+/* undo toast (16 §8.6): dark plate, 撤销 link, sits over the card the move came from */
+.utoast {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: var(--z-toast);
+  height: 36px;
+  max-width: 420px;
+  min-width: 260px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+  border-radius: 8px;
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.utoast.placed {
+  bottom: auto;
+  transform: none;
+  max-width: none;
+  min-width: 0;
+}
+.utoast .ut {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.utoast .ub {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.utoast .ux {
+  border: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 2px;
+}
 .toast-enter-active,
 .toast-leave-active {
-  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+  transition: opacity var(--dur-3) var(--ease-out);
 }
 .toast-enter-from {
   opacity: 0;
-  transform: translateY(6px) scale(0.98);
 }
 .toast-leave-to {
   opacity: 0;

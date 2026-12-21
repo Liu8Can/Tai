@@ -57,12 +57,12 @@ function toggle() {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   transition: transform var(--dur-3) var(--ease-spring);
 }
 .on .track {
-  background: var(--primary);
+  background: var(--switch-on);
 }
 .on .thumb {
   transform: translateX(12px);

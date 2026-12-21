@@ -19,9 +19,9 @@ fn de(d: NaiveDate) -> String {
     fmt_dt(d.and_hms_opt(23, 59, 59).expect("eod"))
 }
 
-const SITE_COLS: &str = "s.ID, s.Title, s.Domain, s.Alias, s.CategoryID, s.IconFile, s.Duration";
+pub(crate) const SITE_COLS: &str = "s.ID, s.Title, s.Domain, s.Alias, s.CategoryID, s.IconFile, s.Duration";
 
-fn row_site(r: &Row) -> rusqlite::Result<WebSite> {
+pub(crate) fn row_site(r: &Row) -> rusqlite::Result<WebSite> {
     Ok(WebSite {
         id: r.get(0)?,
         title: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
@@ -80,6 +80,8 @@ impl Db {
         }
         tx.execute("UPDATE WebSiteModels SET Duration=COALESCE(Duration,0)+?2 WHERE ID=?1", params![site_id, added])?;
         tx.commit()?;
+        drop(c);
+        self.web_changed();
         Ok(())
     }
 
@@ -128,6 +130,8 @@ impl Db {
             tx.execute("UPDATE WebSiteModels SET CategoryID=?2 WHERE ID=?1", params![id, category_id])?;
         }
         tx.commit()?;
+        drop(c);
+        self.web_changed();
         Ok(())
     }
 
@@ -180,7 +184,7 @@ impl Db {
         ))?;
         let v = s
             .query_map(params![ds(start), de(end), take.map(|t| t as i64).unwrap_or(-1), skip as i64], |r| {
-                Ok(SiteUsage { site: row_site(r)?, seconds: r.get(7)? })
+                Ok(SiteUsage::new(row_site(r)?, r.get(7)?))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
@@ -195,7 +199,7 @@ impl Db {
              JOIN WebSiteModels s ON s.ID=t.SiteId ORDER BY t.secs DESC, s.ID"
         ))?;
         let v = s
-            .query_map([fmt_dt(hour_floor(hour))], |r| Ok(SiteUsage { site: row_site(r)?, seconds: r.get(7)? }))?
+            .query_map([fmt_dt(hour_floor(hour))], |r| Ok(SiteUsage::new(row_site(r)?, r.get(7)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
     }
@@ -255,9 +259,12 @@ impl Db {
         // a year of real data yields ~14k (hour, category) rows.
         let mut slots: Vec<HashMap<i64, i64>> = vec![HashMap::new(); keys.len()];
         let mut s = c.prepare(
-            "SELECT l.LogTime, COALESCE(s.CategoryID,0), SUM(l.Duration) FROM WebBrowseLogModels l
-             JOIN WebSiteModels s ON s.ID=l.SiteId WHERE l.LogTime>=?1 AND l.LogTime<=?2
-             GROUP BY l.LogTime, s.CategoryID",
+            // per (site, clock hour) capped at one hour first, like the catalogue and the category timeline
+            "SELECT h.LogTime, COALESCE(s.CategoryID,0), SUM(h.secs) FROM
+               (SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), 3600) AS secs FROM WebBrowseLogModels
+                WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY SiteId, LogTime) h
+             JOIN WebSiteModels s ON s.ID=h.SiteId
+             GROUP BY h.LogTime, s.CategoryID ORDER BY h.LogTime",
         )?;
         let mut rows = s.query(params![ds(start), de(end)])?;
         // Rows arrive grouped by LogTime (one per category), so parse each distinct time once.
@@ -322,6 +329,8 @@ impl Db {
         tx.execute("DELETE FROM WebBrowseLogModels WHERE SiteId=?1", [site_id])?;
         tx.execute("UPDATE WebSiteModels SET Duration=0 WHERE ID=?1", [site_id])?;
         tx.commit()?;
+        drop(c);
+        self.web_changed();
         Ok(())
     }
 
