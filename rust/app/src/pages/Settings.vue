@@ -279,14 +279,23 @@ function attachScroll() {
 }
 async function jumpToHash() {
   const h = (route.hash || "").replace(/^#/, "");
+  // One row, not a section: from the notice about window titles.
+  if (h === "titles") {
+    query.value = "";
+    await nextTick();
+    return void requestAnimationFrame(() => pickRule("titles", "auto"));
+  }
   if (!h || !SECTIONS.some((s) => s.id === h)) return;
   await nextTick();
   requestAnimationFrame(() => go(h, false));
 }
 
+// The notice can be clicked while this page is open.
+watch(() => route.hash, jumpToHash);
 onMounted(async () => {
   attachScroll();
   refreshInfo();
+  countTitles();
   if (!cfg.value) {
     try {
       const c = await api.config();
@@ -367,6 +376,7 @@ async function clearData() {
   clearing.value = true;
   try {
     await api.clearRange(clearStart.value, clearEnd.value);
+    countTitles();
     state.tick++;
     reloadUsage();
     toast(t("common.cleared"));
@@ -375,6 +385,30 @@ async function clearData() {
   } finally {
     clearing.value = false;
   }
+}
+/** Window titles: how many are recorded, and deleting them all. */
+const titles = ref(0);
+const clearingTitles = ref(false);
+const countTitles = () => api.titleCount().then((n) => (titles.value = n), fail);
+async function clearTitles() {
+  if (!(await confirm(t("set.clearTitles"), t("set.clearTitles.ask"), { ok: t("common.clear"), danger: true }))) return;
+  clearingTitles.value = true;
+  try {
+    await api.clearTitles();
+    await countTitles();
+    state.tick++;
+    toast(t("common.cleared"));
+  } catch (e) {
+    fail(e);
+  } finally {
+    clearingTitles.value = false;
+  }
+}
+/** Who switches it on here knows about it. */
+function setTitles(on: boolean) {
+  const b = cfg.value!.Behavior;
+  b.IsWindowTitleEnabled = on;
+  if (on) b.IsTitleNoticeShown = true;
 }
 /** Category files (#207). */
 const JSON_FILES = [{ name: "JSON", extensions: ["json"] }];
@@ -565,9 +599,9 @@ const ruleRows = computed(() => {
     { key: "url-whitelist", label: t("set.urlWhite.short"), list: b.URLWhiteList, urls: true, off: !b.IsURLWhiteList },
   ];
 });
-function pickRule(key: string) {
+function pickRule(key: string, behavior: ScrollBehavior = "smooth") {
   const el = document.querySelector(`[data-rule="${key}"]`);
-  el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  el?.scrollIntoView({ behavior, block: "center" });
 }
 
 /** 数据 card footer: last 30 days vs the 30 before (apps + web). */
@@ -837,6 +871,26 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               :regex="false"
             />
           </SettingRow>
+          <SettingRow data-rule="titles" icon="app" :label="t('set.titles')" :description="t('set.titles.d')" :keywords="t('set.titles.kw')">
+            <template #control><Switch :model-value="cfg.Behavior.IsWindowTitleEnabled" size="sm" @update:model-value="setTitles" /></template>
+          </SettingRow>
+          <SettingRow
+            v-if="cfg.Behavior.IsWindowTitleEnabled"
+            icon="shield"
+            :label="t('set.noTitles')"
+            :description="t('set.noTitles.d')"
+            :keywords="`${t('set.titles.kw')} ${cfg.Behavior.TitleIgnoreProcessList.join(' ')}`"
+            stack
+          >
+            <StringList
+              v-model="cfg.Behavior.TitleIgnoreProcessList"
+              :placeholder="t('set.noTitles.placeholder')"
+              file-name="title-ignore.json"
+              :empty-text="t('set.overlay.empty')"
+              :regex="false"
+              io
+            />
+          </SettingRow>
           <SettingRow
             data-rule="whitelist"
             icon="shield"
@@ -942,6 +996,11 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               </DateRange>
             </template>
             <RangeBars v-if="clearDays" :rows="clearRows" :loading="usage.loading.value" tone="danger" />
+          </SettingRow>
+          <SettingRow v-if="titles" icon="app" tone="danger" :label="t('set.clearTitles')" :description="t('set.clearTitles.d')" :keywords="t('set.titles.kw')">
+            <template #control>
+              <Button size="sm" variant="destructive" icon="trash" :loading="clearingTitles" @click="clearTitles">{{ t("common.clear") }}</Button>
+            </template>
           </SettingRow>
           <SettingRow icon="history" :label="t('set.backup')" :keywords="t('set.backup.kw')">
             <template #description>

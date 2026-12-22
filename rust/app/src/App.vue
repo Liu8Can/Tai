@@ -4,9 +4,11 @@ import Overlay from "./components/Overlay.vue";
 import LegacyImport from "./components/LegacyImport.vue";
 import NewCategoryHost from "./components/NewCategoryHost.vue";
 import ReminderDialog from "./components/ReminderDialog.vue";
+import { isTauri } from "./lib/api";
 import { reminderReq } from "./lib/reminders";
+import { watchTitleNotice } from "./lib/titles";
 import { computed, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 
 // The page scroller is .content (not the window), so vue-router's scrollBehavior cannot reset it.
 // Reset it on a page change, before the new page mounts (Settings then jumps to its #section).
@@ -14,6 +16,7 @@ const content = ref<HTMLElement | null>(null);
 // One-screen pages (route meta.fit) get no reserved scrollbar gutter: otherwise their right margin is 8 px wider than
 // the left one. They still scroll (scrollbar only when needed) if the window is shorter than their minimum height.
 const route = useRoute();
+if (isTauri) watchTitleNotice(useRouter());
 const fit = computed(() => !!route.meta.fit);
 watch(
   () => route.path,

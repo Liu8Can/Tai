@@ -254,6 +254,12 @@ export interface Config {
     AwayMinutes: number;
     /** Extra overlay processes whose foreground time goes to the window below (built-in ones are always on). New in 2.0. */
     OverlayProcessList: string[];
+    /** Record window titles (new in 2.0, default true), but only once IsTitleNoticeShown is set. */
+    IsWindowTitleEnabled: boolean;
+    /** Apps without window titles, as process names; browsers and password managers are built in. */
+    TitleIgnoreProcessList: string[];
+    /** The user was told that window titles are recorded. Never goes back to false. */
+    IsTitleNoticeShown: boolean;
   };
 }
 
@@ -763,6 +769,11 @@ export const api = {
   clearRange: (start: string, end: string) => change<void>("clear_range", { start, end }),
   ignoredData: () => call<IgnoredData>("ignored_data"),
   clearIgnored: () => change<IgnoredData>("clear_ignored"),
+  /** The notice is on the screen: window titles are recorded from now on. Resolves with the settings. */
+  titleNoticeShown: () => call<Config>("title_notice_shown"),
+  titleCount: () => call<number>("title_count"),
+  /** Of one app, or of all. */
+  clearTitles: (appId?: number) => change<void>("clear_titles", { appId }),
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),
   /** Tab-separated text for the clipboard: a header line, then one row per app / site (`daily`: per day too). */
   usageTable: (start: string, end: string, daily: boolean) => call<string>("usage_table", { start, end, daily }),

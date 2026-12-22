@@ -156,8 +156,11 @@ onMounted(() => {
     sessionStorage.removeItem(TOAST_KEY);
     t.split("\n").forEach((line) => toast(line));
   }
-  if (isTauri) autoCheck();
+  if (isTauri) autoCheck().finally(() => (checked.value = true));
 });
+/** The start-up check is over. */
+const checked = ref(false);
+watch([checked, open], () => (legacyDialog.busy = !checked.value || open.value));
 
 /** 重新检查: re-read the selected folder (running state, stats). */
 async function recheck() {

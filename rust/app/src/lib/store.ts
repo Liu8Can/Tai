@@ -36,20 +36,31 @@ export function toast(text: string, kind: "info" | "error" = "info") {
 export interface UndoToast {
   id: number;
   text: string;
-  undo: () => Promise<void>;
+  /** What the button does. */
+  undo: () => Promise<void> | void;
+  /** Another text on the button than 撤销. */
+  label?: string;
   at?: { left: number; bottom: number; width: number };
 }
 export const undoToast = ref<UndoToast | null>(null);
 let undoTimer: ReturnType<typeof setTimeout> | undefined;
-export function toastUndo(text: string, undo: () => Promise<void>, at?: UndoToast["at"]) {
+function showUndo(t: Omit<UndoToast, "id">, ms?: number) {
   const id = ++toastId;
-  undoToast.value = { id, text, undo, at };
+  undoToast.value = { id, ...t };
   clearTimeout(undoTimer);
+  if (!ms) return;
   undoTimer = setTimeout(() => {
     if (undoToast.value?.id === id) undoToast.value = null;
-  }, 8000);
+  }, ms);
 }
-/** Run the undo of the current undo toast (the toast closes first, errors go to `fail`). */
+export function toastUndo(text: string, undo: () => Promise<void>, at?: UndoToast["at"]) {
+  showUndo({ text, undo, at }, 8000);
+}
+/** The same bar with a button of its own; `sticky`: it stays until it is closed. */
+export function toastAction(text: string, label: string, run: UndoToast["undo"], sticky = false) {
+  showUndo({ text, label, undo: run }, sticky ? undefined : 8000);
+}
+/** Run what the button of the current undo toast does (the toast closes first, errors go to `fail`). */
 export async function runUndo() {
   const t = undoToast.value;
   undoToast.value = null;
@@ -83,10 +94,13 @@ export function webCategoryOf(id: number): { name: string; color: string; iconFi
 }
 
 export async function saveConfig(c: Config) {
-  const before = state.config?.General.Language;
+  const before = state.config;
   await api.saveConfig(c);
-  state.config = JSON.parse(JSON.stringify(c));
-  if (c.General.Language !== before) await loadLanguage();
+  const saved: Config = JSON.parse(JSON.stringify(c));
+  // `c` can be older than the notice about window titles; the shell keeps it as well.
+  if (before?.Behavior.IsTitleNoticeShown) saved.Behavior.IsTitleNoticeShown = true;
+  state.config = saved;
+  if (c.General.Language !== before?.General.Language) await loadLanguage();
 }
 
 /** Speak the language the shell has settled on. */
@@ -158,6 +172,8 @@ watch(() => state.config?.General.FontFamily, applyFont);
 // ------------------------------------------------------------------ window shown / hidden to the tray (#335)
 
 let shown = true;
+/** The window is on the screen, not only running in the tray. */
+export const onScreen = ref(false);
 let poll: ReturnType<typeof setInterval> | undefined;
 async function loadStatus() {
   try {
@@ -195,6 +211,7 @@ function warnBackup() {
 function setShown(v: boolean) {
   if (v === shown) return;
   shown = v;
+  onScreen.value = v;
   setPolling(v);
   if (!v) return;
   loadStatus();
@@ -241,5 +258,6 @@ export async function boot() {
   });
   const visible = await getCurrentWindow().isVisible();
   if (!told) setShown(visible);
+  onScreen.value = shown;
   if (shown) warnBackup();
 }

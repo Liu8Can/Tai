@@ -531,6 +531,31 @@ pub fn clear_range(app: AppHandle, st: State<AppState>, start: String, end: Stri
     Ok(())
 }
 
+/// The notice about window titles is on the screen: record them from now on. Returns the settings with that in them.
+#[tauri::command]
+pub fn title_notice_shown(st: State<AppState>) -> R<Config> {
+    let mut config = st.shared.config.read().clone();
+    if !config.behavior.is_title_notice_shown {
+        config.behavior.is_title_notice_shown = true;
+        config.save(&st.config_path).map_err(e("title_notice_shown"))?;
+        log::info!("window titles: the user was told");
+        st.shared.set_config(config.clone());
+    }
+    Ok(config)
+}
+
+/// How many different window titles are recorded.
+#[tauri::command(async)]
+pub fn title_count(st: State<AppState>) -> R<i64> {
+    shared(&st).db.title_count().map_err(e("title_count"))
+}
+
+/// Delete the window titles of one app, or of all. The time of the apps stays.
+#[tauri::command(async)]
+pub fn clear_titles(st: State<AppState>, app_id: Option<i64>) -> R<()> {
+    shared(&st).db.clear_titles(app_id).map(drop).map_err(e("clear_titles"))
+}
+
 /// What 清空已忽略应用的记录 would remove under the current ignore lists (#383).
 #[tauri::command]
 pub fn ignored_data(st: State<AppState>) -> R<IgnoredData> {

@@ -177,13 +177,13 @@ function dismissToast(id: number) {
         v-if="undoToast"
         :key="undoToast.id"
         class="utoast"
-        :class="{ placed: !!undoToast.at }"
+        :class="{ placed: !!undoToast.at, wide: !!undoToast.label }"
         role="status"
         :style="undoToast.at ? { left: undoToast.at.left + 12 + 'px', top: undoToast.at.bottom - 36 - 42 + 'px', width: undoToast.at.width - 24 + 'px' } : undefined"
       >
         <Icon name="check" :size="13" :stroke="2.2" />
         <span class="ut">{{ undoToast.text }}</span>
-        <button type="button" class="ub" @click="runUndo">{{ tx('common.undo') }}</button>
+        <button type="button" class="ub" @click="runUndo">{{ undoToast.label ?? tx('common.undo') }}</button>
         <button type="button" class="ux" :aria-label="tx('common.close')" @click="closeUndo"><Icon name="x" :size="12" /></button>
       </div>
     </Transition>
@@ -369,6 +369,9 @@ function dismissToast(id: number) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.utoast.wide {
+  max-width: calc(100vw - 32px);
 }
 .utoast .ub {
   border: 0;
