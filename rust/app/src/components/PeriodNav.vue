@@ -31,10 +31,11 @@
 // selFromQuery(route.query, "p", allowed, dflt) / selToQuery(sel, "p", dflt, route.query) for ?p=custom&s=&e=.
 // ====================================================================================================================
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { t as tx, tn } from "../i18n";
+import { lang, t as tx, tn } from "../i18n";
 import { dateText } from "../i18n/fmt";
 import { canShift, dayKey, parseYmd, periodLabel, rangeOf, selToToday, shiftSel, spanDays, today, unitName, type Period, type Sel } from "../lib/time";
 import { dialog, menu } from "../lib/ui";
+import { useWindowWidth } from "./apps/useWindowWidth";
 import RangePicker, { type PresetKey } from "./RangePicker.vue";
 import { Button, IconButton, Popover, Segmented } from "./ui";
 import MonthGrid from "./ui/MonthGrid.vue";
@@ -68,7 +69,8 @@ const options = computed(() => {
 });
 const sel = computed<Sel>(() => ({ period: period.value, anchor: anchor.value, end: period.value === "custom" ? end.value : null }));
 // the top-bar form (sm) has little room: short wording (`12月14日 周一`, `本周 · 12/14–12/20`)
-const label = computed(() => periodLabel(period.value, anchor.value, end.value, props.size === "sm"));
+const ww = useWindowWidth();
+const label = computed(() => periodLabel(period.value, anchor.value, end.value, props.size === "sm" && (ww.value <= 1000 && !lang.value.startsWith("zh") ? "tight" : true)));
 const range = computed(() => rangeOf(period.value, anchor.value, end.value));
 const rangeTitle = computed(() => {
   const r = range.value;
@@ -326,5 +328,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 }
 .today :deep(svg) {
   color: var(--primary);
+}
+@media (max-width: 1000px) {
+  html:not(:lang(zh)) .s-sm .label {
+    min-width: 72px;
+  }
+  html:not(:lang(zh)) .s-sm :deep(.ui-seg .it) {
+    padding: 0 6px;
+  }
 }
 </style>

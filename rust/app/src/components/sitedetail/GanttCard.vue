@@ -103,10 +103,12 @@ function geo(pw: number, ph: number) {
   const vmax = year ? Math.max(1, ...rows.flatMap((r) => r.hours)) : 3600;
   const thr = year ? 30 : USE;
   const dark = state.dark;
+  const hour = (i: number) => (i === 18 ? t("detail.axis.nextH") : t("clock.h", { h: (6 + i) % 24 }));
+  const every = [0, 6, 12, 18, 24].reduce((a, i) => a + tw(hour(i), 10) + 5, 0) > plotW ? 12 : 6;
   const grid = [0, 3, 6, 9, 12, 15, 18, 21, 24].map((i) => ({
     x: xh(i),
     cls: i % 6 === 0 ? "vgrid" : "vgrid2",
-    label: i % 6 === 0 ? (i === 18 ? t("detail.axis.nextH") : t("clock.h", { h: (6 + i) % 24 })) : "",
+    label: i % every === 0 ? hour(i) : "",
     anchor: i === 0 ? "start" : i === 24 ? "end" : "middle",
   }));
   let y = 2;

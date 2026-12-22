@@ -278,7 +278,7 @@ function onHourTap(L: HourL, x: number, y: number) {
 
 <template>
   <DCard :desc="desc" :foot="mode === 'cal' ? calFoot : hourFoot" :busy="busy">
-    <template #title>{{ title }}</template>
+    <template #title><span>{{ title }}</span></template>
     <template #tools>
       <Segmented v-if="mode === 'cal' && yearOpts.length > 1" v-model="year" size="sm" :options="yearOpts" />
       <Segmented

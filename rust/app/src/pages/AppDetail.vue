@@ -326,6 +326,13 @@ const jumpWord = computed(() => t(`period.back.${period.value === "custom" ? "ye
   color: var(--muted-foreground);
   white-space: nowrap;
 }
+@media (max-width: 1439px) {
+  html:not(:lang(zh)) .tb-p,
+  html:not(:lang(zh)) .crumb,
+  html:not(:lang(zh)) .crumb-sep {
+    display: none;
+  }
+}
 .ad {
   height: 100%;
   min-height: 0;

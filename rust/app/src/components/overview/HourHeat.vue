@@ -12,7 +12,7 @@ import { computed, ref, watchEffect } from "vue";
 import { t } from "../../i18n";
 import { dateText } from "../../i18n/fmt";
 import { useSize } from "./useSize";
-import { hideTip, hourRange, quantileLevels, showTip, tip, tipAppRow, tipRow, tipSub, tipTitle } from "../../lib/charts";
+import { hideTip, hourRange, quantileLevels, showTip, textPx, tip, tipAppRow, tipRow, tipSub, tipTitle } from "../../lib/charts";
 import { durShort } from "./fmt";
 import { topAppsAt } from "./load";
 
@@ -44,17 +44,19 @@ const empty = computed(() => !grid.value.some((r) => r?.some((v) => v > 0)));
 const root = ref<HTMLElement>();
 const { w: boxW, h: boxH } = useSize(root);
 const GAP = 2;
-const FULL = { label: props.labelW ?? 40, lgap: 6, tgap: 6, tot: 40 };
-const COMPACT = { label: 24, lgap: 4, tgap: 4, tot: 26 };
+/** the given labels (weeks, months) are as wide in both modes */
+const longest = computed(() => Math.ceil(Math.max(0, ...(props.labels ?? []).map((s) => textPx(s, "600 10px")))));
+const FULL = computed(() => ({ label: Math.max(props.labelW ?? 40, longest.value), lgap: 6, tgap: 6, tot: 40 }));
+const COMPACT = computed(() => ({ label: Math.max(24, longest.value), lgap: 4, tgap: 4, tot: 26 }));
 const TICKS = 4 + 11; // gap + tick labels
-const fit = (m: typeof FULL) => {
+const fit = (m: typeof FULL.value) => {
   const rows = Math.max(1, grid.value.length);
   const byW = (boxW.value - m.label - m.lgap - m.tgap - m.tot + GAP) / 24;
   const byH = (boxH.value - TICKS + GAP) / rows;
   return Math.floor(Math.min(byW, byH)) - GAP;
 };
-const compact = computed(() => fit(FULL) < 16);
-const metrics = computed(() => (compact.value ? COMPACT : FULL));
+const compact = computed(() => fit(FULL.value) < 16);
+const metrics = computed(() => (compact.value ? COMPACT.value : FULL.value));
 const cell = computed(() => Math.max(8, Math.min(22, fit(metrics.value))));
 /** rows fill the card's height (no blank band under the axis): a cell may grow up to 1.9× taller than wide; with many
  *  rows (months of a year, quarters) a row gets flatter than wide so every row still fits */

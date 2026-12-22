@@ -994,6 +994,11 @@ function openHour(date: string, hour: number) {
     display: none;
   }
 }
+@media (max-width: 1439px) {
+  html:not(:lang(zh)) .tb-t {
+    display: none;
+  }
+}
 .tb-hint {
   margin-left: 8px;
   font-size: 11px;

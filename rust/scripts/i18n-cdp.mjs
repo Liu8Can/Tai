@@ -1,12 +1,15 @@
 // The texts on the pages of a running Tai, to compare before and after a change (or between languages).
 //   node rust/scripts/i18n-cdp.mjs dump <out.json> [name…]    every page below, or only those whose name starts so
 //   node rust/scripts/i18n-cdp.mjs diff <a.json> <b.json>     exit code 1 when a text differs
+//   node rust/scripts/i18n-cdp.mjs wide <lang> [name…]        texts that are cut off, lie on others or leave the window
+//                                                             in that language (en, qps …) but not in Chinese, at five
+//                                                             window sizes; SHOTS=<dir> also saves pictures
 // Needs a test instance: a copy of the data in TAI_ROOT, started with WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=
 // "--remote-debugging-port=9333 --disable-backgrounding-occluded-windows" (icons load behind other windows too).
 // Recording is paused first. The dumps hold real app and page names: keep them out of the repository. The page's clock
 // says 2026-12-16 14:30, so dumps of different days compare.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const PORT = process.env.CDP_PORT ?? '9333';
 const [mode, a, b, ...more] = process.argv.slice(2);
@@ -65,15 +68,94 @@ const COLLECT = `(() => {
   return out;
 })()`;
 
-/** Runs before the page's own scripts. */
-const SETUP = `(() => {
+/** In the page: where a text cannot be read in full. `at` names the element, the same in every language. */
+const MISFITS = `(() => {
+  const texts = new Set(), found = [], boxes = [];
+  const at = (e) => {
+    const p = [];
+    for (; e && e !== document.body; e = e.parentElement) {
+      const cls = [...e.classList].filter((c) => !/^(on|off|open|active|hit|in|out|up|down)$/.test(c)).join('.');
+      p.unshift(e.tagName.toLowerCase() + (cls ? '.' + cls : '') + ':' + [...e.parentElement.children].filter((x) => x.tagName === e.tagName).indexOf(e));
+    }
+    return p.slice(-7).join(' > ');
+  };
+  const add = (kind, e, text, by) => found.push({ kind, at: at(e), text, by: Math.round(by) });
+  const seen = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  /** What is left of a box inside everything that cuts it, and how much is lost at the sides and below. */
+  const clip = (e, r) => {
+    let { left, right, top, bottom } = r, side = 0, below = 0, dots = false;
+    for (let p = e; p && p !== document.documentElement; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue;
+      if (s.display === 'inline' || p === document.body) continue;
+      const c = p.getBoundingClientRect();
+      if (s.overflowX !== 'visible') {
+        const by = Math.max(right - c.right, c.left - left);
+        if (by > side) (side = by), (dots = s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none');
+        (left = Math.max(left, c.left)), (right = Math.min(right, c.right));
+      }
+      if (s.overflowY === 'hidden' || s.overflowY === 'clip') below = Math.max(below, bottom - c.bottom);
+      if (s.overflowY !== 'visible') (top = Math.max(top, c.top)), (bottom = Math.min(bottom, c.bottom));
+    }
+    return { left, right, top, bottom, side, below, dots };
+  };
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let n; (n = walk.nextNode()); ) {
+    const text = n.data.replace(/\\s+/g, ' ').trim(), e = n.parentElement;
+    if (!text || e.closest('script, style, noscript') || !seen(e)) continue;
+    texts.add(text);
+    range.selectNodeContents(n);
+    let side = 0, below = 0, off = 0, dots = false;
+    for (const r of range.getClientRects()) {
+      if (r.width < 1) continue;
+      const c = clip(e, r);
+      if (c.side > side) (side = c.side), (dots = c.dots);
+      below = Math.max(below, c.below);
+      off = Math.max(off, c.right - innerWidth);
+      // a letter's box is taller than the letter
+      if (c.right - c.left > 2 && c.bottom - c.top > 6) boxes.push({ e, text, x: c.left, r: c.right, y: c.top + 3, b: c.bottom - 3 });
+    }
+    if (side > 1.5) add(dots ? 'shortened …' : 'cut', e, text, side);
+    else if (off > 1) add('off the window', e, text, off);
+    if (below > 4) add('cut below', e, text, below);
+  }
+  for (const e of document.querySelectorAll('button, a, input, [role=button], [role=tab]')) {
+    if (!seen(e)) continue;
+    const r = e.getBoundingClientRect(), c = clip(e, r);
+    if (c.right - c.left > 2 && c.bottom - c.top > 6) boxes.push({ e, bare: !e.textContent.trim(), text: e.textContent.trim() || e.ariaLabel || e.title || '', x: c.left, r: c.right, y: c.top + 3, b: c.bottom - 3 });
+  }
+  const seenPairs = new Set();
+  const part = (b) => b.e.closest('button, a, [role=button], [role=tab]') ?? b.e;
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const [p, q] = [boxes[i], boxes[j]];
+    if (p.bare && q.bare) continue; // icons side by side
+    const w = Math.min(p.r, q.r) - Math.max(p.x, q.x);
+    if (w <= 2 || Math.min(p.b, q.b) - Math.max(p.y, q.y) <= 1 || p.e.contains(q.e) || q.e.contains(p.e)) continue;
+    const pair = [at(part(p)), at(part(q))].sort().join(' | '); // a button and its word are one
+    if (seenPairs.has(pair)) continue;
+    seenPairs.add(pair);
+    found.push({ kind: 'on', at: pair, text: p.text + '” / “' + q.text, by: Math.round(w), parts: [p.text, q.text] });
+  }
+  return { found, texts: [...texts] };
+})()`;
+const SIZES = [[860, 560], [1080, 720], [1280, 800], [1440, 900], [1920, 1080]];
+
+/** Runs before the page's own scripts. `lang`: another language than the shell's. */
+const SETUP = (lang) => `(() => {
   const Real = Date, from = Real.now(), at = new Real(2026, 11, 16, 14, 30).getTime();
   const now = () => at + Real.now() - from;
   window.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [now()])); } static now() { return now(); } };
   // the calls to the shell that have not come back
   const ask = window.fetch;
   window.__busy = 0;
-  window.fetch = (...a) => (window.__busy++, ask(...a).finally(() => window.__busy--));
+  const lang = ${JSON.stringify(lang ?? null)};
+  window.fetch = (...a) => {
+    if (lang && String(a[0]?.url ?? a[0]).endsWith('/ui_language'))
+      return Promise.resolve(new Response(JSON.stringify({ code: lang, list: [{ code: 'zh-CN', name: '简体中文' }, { code: 'en', name: 'English' }] }), { headers: { 'content-type': 'application/json', 'Tauri-Response': 'ok' } }));
+    window.__busy++;
+    return ask(...a).finally(() => window.__busy--);
+  };
 })()`;
 
 /** No call is open and every icon in sight is there (the others load when scrolled to). */
@@ -122,7 +204,8 @@ async function settled(run) {
   return { last, still: same >= 4 };
 }
 
-async function dump(file, only) {
+/** The test instance, paused, and the pages to look at. */
+async function begin() {
   const { send, run, errors, close } = await connect();
   const call = (cmd, args = {}) => run(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
   if (!(await call('app_info', { retry: false })).sandbox) throw new Error('this is not a test instance (TAI_ROOT)');
@@ -140,26 +223,85 @@ async function dump(file, only) {
     cat: top.find((u) => u.app.categoryId)?.app.categoryId ?? 0,
     webCat: sites.find((u) => u.site.categoryId)?.site.categoryId ?? 0,
   };
-  // the number of rows depends on the size of the page
-  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 0, mobile: false });
-  const clock = (await send('Page.addScriptToEvaluateOnNewDocument', { source: SETUP })).result.identifier;
-  const out = {};
-  for (const [name, path] of Object.entries(PAGES(ids))) {
-    if (only.length && !only.some((o) => name.startsWith(o))) continue;
+  const size = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+  let setup;
+  /** What runs before each page from now on. */
+  const speak = async (lang) => {
+    if (setup) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: setup });
+    setup = (await send('Page.addScriptToEvaluateOnNewDocument', { source: SETUP(lang) })).result.identifier;
+  };
+  const open = async (name, path) => {
     await settled(run);
     await run(`history.replaceState(null, '', ${JSON.stringify(`#${path}`)}), 0`);
     await send('Page.reload');
-    const { last, still } = await settled(run);
+    const r = await settled(run);
     if ((await run('document.visibilityState')) !== 'visible') throw new Error(`${name}: the page is not drawn (window minimized or in the tray)`);
+    return r;
+  };
+  const end = async () => {
+    await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: setup });
+    await send('Emulation.clearDeviceMetricsOverride');
+    await send('Page.reload');
+    if (errors.length) console.log(`console:\n${[...new Set(errors)].join('\n')}`);
+    close();
+  };
+  await speak();
+  return { send, run, size, speak, open, end, pages: Object.entries(PAGES(ids)) };
+}
+const wanted = (only) => ([name]) => !only.length || only.some((o) => name.startsWith(o));
+
+async function dump(file, only) {
+  const { size, open, end, pages } = await begin();
+  // the number of rows depends on the size of the page
+  await size(1280, 800);
+  const out = {};
+  for (const [name, path] of pages.filter(wanted(only))) {
+    const { last, still } = await open(name, path);
     out[name] = JSON.parse(last);
     console.log(`${name}: ${out[name].length} texts${still ? '' : ' (still changing)'}`);
   }
-  await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: clock });
-  await send('Emulation.clearDeviceMetricsOverride');
-  await send('Page.reload');
   writeFileSync(file, JSON.stringify(out, null, 1) + '\n');
-  if (errors.length) console.log(`console:\n${[...new Set(errors)].join('\n')}`);
-  close();
+  await end();
+}
+
+async function wide(lang, only) {
+  const { send, run, size, speak, open, end, pages } = await begin();
+  const shots = process.env.SHOTS;
+  if (shots) mkdirSync(shots, { recursive: true });
+  let n = 0;
+  for (const [name, path] of pages.filter(wanted(only))) {
+    const seen = {};
+    for (const code of ['zh-CN', lang]) {
+      await speak(code);
+      await size(...SIZES[0]);
+      await open(name, path);
+      for (const [w, h] of SIZES) {
+        await size(w, h);
+        await settled(run);
+        (seen[`${w}x${h}`] ??= {})[code] = await run(MISFITS);
+        if (!shots || code !== lang) continue;
+        const s = await send('Page.captureScreenshot', { format: 'png' });
+        writeFileSync(`${shots}/${name.replace('/', '-')}-${w}.png`, Buffer.from(s.result.data, 'base64'));
+      }
+    }
+    // the same finding at several sizes is one line
+    const lines = new Map();
+    for (const [at, r] of Object.entries(seen)) {
+      const zh = r['zh-CN'];
+      const same = new Set(zh.texts); // the user's own names
+      const there = new Set(zh.found.map((f) => `${f.kind} ${f.at}`));
+      for (const f of r[lang].found) {
+        if ((f.parts ?? [f.text]).every((x) => same.has(x))) continue;
+        const k = `${f.kind}${there.has(`${f.kind} ${f.at}`) ? ' (Chinese too)' : ''} “${f.text.slice(0, 160)}”\n      ${f.at}`;
+        lines.set(k, [...(lines.get(k) ?? []), `${at.split('x')[0]}: ${f.by} px`]);
+      }
+    }
+    n += lines.size;
+    console.log(`${name}: ${lines.size}`);
+    for (const [k, v] of lines) console.log(`  ${k}\n      ${v.join(', ')}`);
+  }
+  console.log(`${n} texts do not fit`);
+  await end();
 }
 
 function diff(x, y) {
@@ -190,7 +332,8 @@ function diff(x, y) {
 
 if (mode === 'dump' && a) await dump(a, [b, ...more].filter(Boolean));
 else if (mode === 'diff' && a && b) diff(a, b);
+else if (mode === 'wide' && a) await wide(a, [b, ...more].filter(Boolean));
 else {
-  console.error('usage: node i18n-cdp.mjs dump <out.json> [name…] | diff <a.json> <b.json>');
+  console.error('usage: node i18n-cdp.mjs dump <out.json> [name…] | diff <a.json> <b.json> | wide <lang> [name…]');
   process.exitCode = 2;
 }

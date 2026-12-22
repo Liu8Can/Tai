@@ -149,7 +149,7 @@ const rowStyle = computed(() => ({
       <span>{{ W.pw }} <b>{{ dur(total) }}</b></span>
       <span><T k="cats.list.covered" :p="{ p: covered }" /></span>
       <span class="sp" />
-      <span class="lg"><i class="lgb" />{{ W.pw }}<i class="lgt" />{{ W.prev }}</span>
+      <span class="lg"><i class="lgb" />{{ W.pw }}<i class="lgt" />{{ tx("period.prevHead", { period: W.prev }) }}</span>
     </div>
     <div class="lrows">
       <div
@@ -265,13 +265,17 @@ const rowStyle = computed(() => ({
 .sp {
   flex: 1;
 }
+/* what has no room (the legend first) wraps below and is hidden */
 .lsub {
   height: 28px;
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 0 14px;
   padding: 0 14px;
+  overflow: hidden;
+  line-height: 28px;
   font-size: 11.5px;
   color: var(--muted-foreground);
   white-space: nowrap;
@@ -321,6 +325,9 @@ const rowStyle = computed(() => ({
 }
 .nar .lrow {
   grid-template-columns: 22px minmax(60px, 1fr) 52px 96px;
+}
+html:not(:lang(zh)) .nar .lrow {
+  grid-template-columns: 22px minmax(60px, 1fr) 52px 88px;
 }
 .lrow:hover {
   background: var(--hover);

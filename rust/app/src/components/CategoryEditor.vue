@@ -340,7 +340,7 @@ async function remove() {
 }
 .emojis {
   display: grid;
-  grid-template-columns: repeat(11, 28px);
+  grid-template-columns: repeat(auto-fill, 28px);
   justify-content: space-between;
   gap: 2px;
   padding: 6px;

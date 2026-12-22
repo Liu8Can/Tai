@@ -1,6 +1,7 @@
 // Plain-language word helpers (design/13-header-insights.md §9.5.2, §9.4.4). Shared by the overview cards so the
 // category card and the insight card say "more / less than usual" the same way. Never %, ±, or jargon.
 import { t, tn } from "../../i18n";
+import { cap } from "../../i18n/core";
 import { wd } from "../../i18n/fmt";
 import { durShort } from "./fmt";
 
@@ -107,7 +108,7 @@ const form = (d: number) => (wordFirst(amtOf(d)) ? "word" : "num");
 export function vsShort(x: number, u: number): string {
   const { kind, r } = vsKind(x, u);
   const d = Math.abs(x - u);
-  return kind === "more" || kind === "less" ? t(`vs.short.${kind}.${form(d)}`, { amt: amt(d) }) : t(`vs.short.${kind}`, { n: times(r) });
+  return cap(kind === "more" || kind === "less" ? t(`vs.short.${kind}.${form(d)}`, { amt: amt(d) }) : t(`vs.short.${kind}`, { n: times(r) }));
 }
 
 /** Full sentence with the reference (§9.5.2 vs): 是平时的 2 倍 / 比平时少 50 分钟 / 和平时差不多 … */

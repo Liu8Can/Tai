@@ -222,12 +222,13 @@ function layout(w: number, h: number): L {
     } else if (t.unit === "day") {
       const k = t.keys[sl.a];
       const d = parseYmd(k);
+      const forms = (["date.wdMd", "date.rowDay", "date.rowDayTiny"] as const).map((f) => dateText(f, d));
       if (n <= 7)
         S.push({
           t: "x",
           x: cx,
           y: bot + 12,
-          s: k !== td ? dateText("date.wdMd", d) : tw(soFar, 10) > bw * 1.3 ? tx("date.today") : soFar,
+          s: k !== td ? (forms.find((f) => tw(f, 10) <= bw) ?? forms[2]) : tw(soFar, 10) > bw * 1.3 ? tx("date.today") : soFar,
           a: "middle",
           cls: k === td ? "ax b" : "ax",
         });

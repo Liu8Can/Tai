@@ -167,7 +167,7 @@ const foot = computed<FootPart[]>(() => {
 
 <template>
   <DCard :desc="t(narrow ? 'detail.inside.desc.short' : 'detail.inside.desc')" :foot="foot" :busy="busy">
-    <template #title>{{ t("detail.inside.title", { name }) }}</template>
+    <template #title><span>{{ t("detail.inside.title", { name }) }}</span></template>
     <template #default="{ w, h }">
       <div v-if="!inside.webSecs" class="empty">{{ t("detail.inside.none", { period: periodWithin(sel) }) }}</div>
       <template v-for="L in inside.webSecs ? [layout(w, h)] : []" :key="'l'">

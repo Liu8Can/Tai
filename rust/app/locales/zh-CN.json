@@ -1090,6 +1090,7 @@
   "members.change.last": "**{name}** 之后没再用",
   "members.change.swap": "**{name}** 接替了 {old}",
   "members.changes": "成员的变化",
+  "members.col.days": "近 {n} 天",
   "members.col.last": "最近用",
   "members.color": "颜色 {hex}",
   "members.delete.app_other": "它的 {n} 个应用会回到未分类{note}",

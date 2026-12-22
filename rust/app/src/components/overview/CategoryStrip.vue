@@ -505,7 +505,7 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
   grid-template-columns: 12px minmax(48px, max-content) minmax(0, 1fr) minmax(52px, max-content) minmax(72px, max-content) minmax(84px, max-content);
 }
 .narrow .cs-rows {
-  grid-template-columns: 12px minmax(48px, max-content) minmax(0, 1fr) minmax(46px, max-content) minmax(66px, max-content);
+  grid-template-columns: 12px minmax(36px, max-content) minmax(0, 1fr) minmax(46px, max-content) minmax(58px, max-content);
 }
 .cs-row {
   all: unset;
@@ -558,6 +558,9 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
   line-height: 16px;
   color: var(--foreground);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* one line of icons: what does not fit wraps below and is hidden, never a half icon */
 .cs-ic {
@@ -602,6 +605,9 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
 }
 .cs-w {
   justify-self: end;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11.5px;
   line-height: 16px;
   color: var(--muted-foreground);

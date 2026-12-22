@@ -11,7 +11,7 @@ import { dur, md, periodShort } from "../../lib/detail";
 import type { Sel } from "../../lib/time";
 import DCard from "./DCard.vue";
 import Plot from "./Plot.vue";
-import { dark, median, mix, narrow, type Drill, type FootPart, type Sh } from "./geo";
+import { dark, median, mix, narrow, tw, type Drill, type FootPart, type Sh } from "./geo";
 
 const props = defineProps<{ sel: Sel; color: string; share: SharePoint[]; /** points are months (trend unit "month") */ monthly: boolean; busy?: boolean }>();
 const emit = defineEmits<{ drill: [d: Drill] }>();
@@ -88,10 +88,15 @@ function layout(w: number, h: number): L {
     const i = oth.reduce((a, b) => (sh.value[b] > sh.value[a] ? b : a));
     S.push({ t: "x", x: xi(i), y: yv(sh.value[i]) - rad(i) - 5, s: `${Math.round(sh.value[i])}%`, a: "middle", cls: "ph halo" });
   }
-  pts.forEach((p, i) => {
-    if (n <= 12 && (i % 2 === (n - 1) % 2 || p.inPeriod))
-      S.push({ t: "x", x: xi(i), y: bot + 12, s: monthly.value ? dateText("date.m", p.from) : md(p.from), a: "middle", cls: "ax" + (p.inPeriod ? " b" : "") });
-  });
+  // every second one and the period; those of the period first where they would lie on each other
+  const labs = pts.map((p, i) => ({ i, b: p.inPeriod, s: monthly.value ? dateText("date.m", p.from) : md(p.from) }));
+  const put: { x: number; w: number }[] = [];
+  for (const l of n <= 12 ? [...labs.filter((l) => l.b).reverse(), ...labs.filter((l) => !l.b && l.i % 2 === (n - 1) % 2)] : []) {
+    const at = { x: xi(l.i), w: tw(l.s, 10) };
+    if (put.some((o) => Math.abs(o.x - at.x) < (o.w + at.w) / 2 + 2)) continue;
+    put.push(at);
+    S.push({ t: "x", x: at.x, y: bot + 12, s: l.s, a: "middle", cls: "ax" + (l.b ? " b" : "") });
+  }
   return { shapes: S, xi, slot: plotW / Math.max(1, n), GL };
 }
 

@@ -137,7 +137,7 @@ function mdraw(o: Out, cols: Col[], ws: number[], x0: number, y0: number, bh: nu
       const pct = (100 * tC) / tot;
       // column head
       o.I.push({ key: `h${ci}-${x0}`, x, y: y0 - 32, size: 14, kind: "cat", file: row.info.iconFile, name: row.info.name, catId: cid, color: row.info.color });
-      if (!narrow) o.S.push({ t: "x", x: x + 18, y: y0 - 21, s: row.info.name, cls: "hn" });
+      if (!narrow) o.S.push({ t: "x", x: x + 18, y: y0 - 21, s: clip(row.info.name, cw - 14, 11.5), cls: "hn" });
       else o.legend.push(row);
       o.S.push({ t: "ts", x, y: y0 - 5, cls: "hv", parts: [{ s: dur(tC), cls: "b" }, ...(!narrow && cw >= 80 && showPct ? [{ s: `${Math.round(pct)}%`, cls: "m", dx: 4 }] : [])] });
       o.H.push({

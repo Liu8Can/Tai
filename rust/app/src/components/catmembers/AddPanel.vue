@@ -5,7 +5,7 @@
 // `本周没用，但近 30 天用过` + pale rows. 全部 view: every listable row by all-time seconds (windowed list), `上次 M/D`.
 // Rows drag onto the members table (DRAG_MIME). Footer (always there): ☑ 已选 N 个 · → 加入 社交 · 移到… ▾.
 import { computed, ref, watch } from "vue";
-import { t as tx, tn } from "../../i18n";
+import { lang, t as tx, tn } from "../../i18n";
 import type { CatalogKind } from "../../lib/api";
 import { hintWord, lastText, nItems, sinceText, type Backlog, type UncRow } from "../../lib/categories";
 import { durShort, normText } from "../../lib/catalog";
@@ -204,7 +204,7 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
                 @contextmenu.prevent="emit('menu', $event, r.ids[0])"
               >
                 <span class="grip"><Icon name="grip" :size="12" /></span>
-                <span @click.stop><Checkbox :model-value="sel.has(rkey(r))" @change="(v: boolean) => toggle(r, v)" /></span>
+                <span class="cb" @click.stop><Checkbox :model-value="sel.has(rkey(r))" @change="(v: boolean) => toggle(r, v)" /></span>
                 <AppIcon :file="iconOf(r)" :name="r.name" :size="16" :radius="4" outline />
                 <span class="un">{{ r.short }}</span>
                 <span class="uh" :class="{ like: !!r.hint.like }">{{ hintOf(r) }}</span>
@@ -226,7 +226,7 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
           @dragstart="dragStart(localRow, $event)"
         >
           <span class="grip"><Icon name="grip" :size="12" /></span>
-          <span @click.stop><Checkbox :model-value="sel.has(rkey(localRow))" @change="(v: boolean) => toggle(localRow!, v)" /></span>
+          <span class="cb" @click.stop><Checkbox :model-value="sel.has(rkey(localRow))" @change="(v: boolean) => toggle(localRow!, v)" /></span>
           <span class="loc"><Icon name="monitor" :size="12" /></span>
           <span class="un">{{ localRow.short }}</span>
           <span class="uh">{{ hintOf(localRow) }}</span>
@@ -244,7 +244,7 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
           @contextmenu.prevent="emit('menu', $event, r.ids[0])"
         >
           <span class="grip"><Icon name="grip" :size="12" /></span>
-          <span @click.stop><Checkbox :model-value="sel.has(rkey(r))" @change="(v: boolean) => toggle(r, v)" /></span>
+          <span class="cb" @click.stop><Checkbox :model-value="sel.has(rkey(r))" @change="(v: boolean) => toggle(r, v)" /></span>
           <AppIcon :file="iconOf(r)" :name="r.name" :size="16" :radius="4" outline />
           <span class="un">{{ r.short }}</span>
           <span class="uh" :class="{ like: !!r.hint.like }">{{ hintOf(r) }}</span>
@@ -270,7 +270,7 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
             @contextmenu.prevent="emit('menu', $event, r.ids[0])"
           >
             <span class="grip"><Icon name="grip" :size="12" /></span>
-            <span @click.stop><Checkbox :model-value="sel.has(rkey(r))" @change="(v: boolean) => toggle(r, v)" /></span>
+            <span class="cb" @click.stop><Checkbox :model-value="sel.has(rkey(r))" @change="(v: boolean) => toggle(r, v)" /></span>
             <AppIcon :file="iconOf(r)" :name="r.name" :size="16" :radius="4" outline />
             <span class="un">{{ r.short }}</span>
             <span class="uh">{{ hintOf(r) }}</span>
@@ -282,10 +282,12 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
       </template>
     </div>
     <template #foot>
-      <Checkbox :model-value="allOn" :indeterminate="picked.length > 0 && !allOn" @change="toggleAll" />
+      <Checkbox class="all" :model-value="allOn" :indeterminate="picked.length > 0 && !allOn" @change="toggleAll" />
       <b class="selw">{{ picked.length ? tx("common.nSelected", { n: picked.length }) : tx("members.add.nothing") }}</b>
       <span class="sp" />
-      <Button v-if="target" size="sm" variant="primary" icon="arrow-right" :disabled="!picked.length" @click="addPicked">{{ tx("members.add.to", { cat: target }) }}</Button>
+      <Button v-if="target" size="sm" variant="primary" icon="arrow-right" :title="tx('members.add.to', { cat: target })" :disabled="!picked.length" @click="addPicked">{{
+        narrow && !lang.startsWith("zh") ? tx("common.add") : tx("members.add.to", { cat: target })
+      }}</Button>
       <Button size="sm" icon-right="chevron-down" :disabled="!picked.length" @click="movePicked">{{ tx("menu.moveTo") }}</Button>
     </template>
   </MCard>
@@ -336,6 +338,9 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
   color: var(--muted-foreground);
   opacity: 0.7;
   cursor: grab;
+}
+.cb {
+  flex: none;
 }
 .un {
   font-weight: 500;
@@ -410,7 +415,13 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
   font-size: 12px;
   color: var(--muted-foreground);
 }
+.all {
+  flex: none;
+}
 .selw {
   font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

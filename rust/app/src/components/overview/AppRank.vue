@@ -107,7 +107,7 @@ function onTip(ev: MouseEvent, r: RankRow) {
         <span class="v tnum">{{ durShort(r.value) }}</span>
         <span v-if="showDelta" class="d tnum" :class="delta(r)?.c">{{ delta(r)?.t ?? "" }}</span>
       </div>
-      <div class="ar-f">{{ foot }}</div>
+      <div class="ar-f"><span class="truncate">{{ foot }}</span></div>
     </template>
   </div>
 </template>
@@ -133,7 +133,7 @@ function onTip(ev: MouseEvent, r: RankRow) {
 .ar-r {
   flex: none;
   display: grid;
-  grid-template-columns: minmax(92px, 1fr) minmax(28px, 34%) auto 34px;
+  grid-template-columns: minmax(64px, 1fr) minmax(28px, 34%) auto 34px;
   align-items: center;
   column-gap: 8px;
   min-width: 0;
@@ -145,7 +145,7 @@ function onTip(ev: MouseEvent, r: RankRow) {
   transition: background-color 120ms;
 }
 .ar-r.nod {
-  grid-template-columns: minmax(92px, 1fr) minmax(28px, 34%) auto;
+  grid-template-columns: minmax(64px, 1fr) minmax(28px, 34%) auto;
 }
 .ar-r:hover {
   background: color-mix(in oklab, var(--muted) 55%, transparent);

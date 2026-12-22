@@ -8,12 +8,12 @@ import { computed } from "vue";
 import { t } from "../../i18n";
 import { dateText } from "../../i18n/fmt";
 import type { DetailFacts, DetailStop } from "../../lib/api";
-import { hideTip, showTip, tip, tipRow, tipTitle } from "../../lib/charts";
+import { hideTip, monthStep, showTip, tip, tipRow, tipTitle } from "../../lib/charts";
 import { dur, md, periodShort, ymdShort, yearlyCumulative } from "../../lib/detail";
 import { state } from "../../lib/store";
 import { addDays, parseYmd, rangeOf, ymd, type Sel } from "../../lib/time";
 import DCard from "./DCard.vue";
-import { durTicks } from "./draw";
+import { durTicks, tw } from "./draw";
 
 const props = defineProps<{ day0: string; daily: number[]; stops: DetailStop[]; facts: DetailFacts; sel: Sel; color: string; busy?: boolean }>();
 
@@ -76,9 +76,11 @@ function geo(pw: number, ph: number) {
   const xd = (doy: number) => GL + (plotW * doy) / 366;
   const yv = (v: number) => bot - ((bot - top) * v) / ymax;
   const dark = state.dark;
-  const months = Array.from({ length: 12 }, (_, i) => {
+  const names = Array.from({ length: 12 }, (_, i) => dateText("date.m", new Date(2025, i, 1)));
+  const every = monthStep(names, plotW, pw > 520 ? 1 : 2);
+  const months = names.map((lab, i) => {
     const doy = Math.round((new Date(2025, i, 1).getTime() - new Date(2025, 0, 1).getTime()) / 86400000);
-    return { x: xd(doy), lab: dateText("date.m", new Date(2025, i, 1)), show: pw > 520 || i % 2 === 0, mid: xd(doy) + plotW / 24 };
+    return { x: xd(doy), lab, show: i % every === 0, mid: xd(doy) + plotW / 24 };
   });
   const first = props.day0 ? parseYmd(props.day0) : null;
   const lines = years.value.map((y) => {
@@ -119,13 +121,15 @@ function geo(pw: number, ph: number) {
     const pts = yc.filter(([a]) => a >= da && a <= db);
     const x = xd(db);
     const y = yv(at(yc, db));
-    const add = at(yc, db) - at(yc, da);
+    const add = `+${dur(at(yc, db) - at(yc, da))}`;
+    const right = x > GL + plotW * 0.7;
+    const full = `${PS.value} ${add}`;
     seg = {
       d: pts.length >= 2 ? "M" + pts.map(([a, v]) => `${xd(a).toFixed(1)},${yv(v).toFixed(1)}`).join(" L") : "",
       x,
       y,
-      label: props.sel.period !== "year" ? `${PS.value} +${dur(add)}` : "",
-      right: x > GL + plotW * 0.7,
+      label: props.sel.period === "year" ? "" : tw(full, 10.5) <= (right ? x - GL : GL + plotW - x) - 9 ? full : add,
+      right,
     };
   }
   // stops inside the current year

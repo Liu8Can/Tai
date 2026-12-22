@@ -318,7 +318,8 @@ const rows = computed<Row[]>(() => [
 }
 .k {
   flex: none;
-  width: 60px;
+  min-width: 60px;
+  white-space: nowrap;
   color: var(--muted-foreground);
 }
 .v {

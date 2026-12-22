@@ -177,7 +177,7 @@ export const unitName = (p: Period): string => tx(`period.unit.${p}`);
 /** `short` (the top-bar PeriodNav, little room): a day of this year drops the year (`12月14日 周一`); weeks read
  *  `本周 · 12/14–12/20` / `M/D–M/D` (上周 too, so the dates stay visible). A custom range is `12/01 – 12/14`, with years
  *  when either end is not this year. */
-export function periodLabel(p: Period, anchor: Date, end?: Date | null, short = false): string {
+export function periodLabel(p: Period, anchor: Date, end?: Date | null, short: boolean | "tight" = false): string {
   const t = today();
   const y = t.getFullYear();
   switch (p) {
@@ -190,7 +190,7 @@ export function periodLabel(p: Period, anchor: Date, end?: Date | null, short = 
       const now = sameDay(r.start, weekStart(t));
       if (short) {
         const dates = dateRange(r.start, r.end, "week", y);
-        return now ? `${tx("period.name.thisWeek")} · ${dates}` : dates;
+        return now && short !== "tight" ? `${tx("period.name.thisWeek")} · ${dates}` : dates;
       }
       if (now) return tx("period.name.thisWeek");
       if (sameDay(r.start, addDays(weekStart(t), -7))) return tx("period.name.lastWeek");

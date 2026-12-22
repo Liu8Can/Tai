@@ -296,6 +296,13 @@ function afterChange() {
   color: var(--muted-foreground);
   white-space: nowrap;
 }
+@media (max-width: 1439px) {
+  html:not(:lang(zh)) .tb-p,
+  html:not(:lang(zh)) .crumb,
+  html:not(:lang(zh)) .crumb-sep {
+    display: none;
+  }
+}
 .nf {
   margin-top: 60px;
 }

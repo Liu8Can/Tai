@@ -130,7 +130,7 @@ function onTap(L: L, x: number, y: number) {
 
 <template>
   <DCard :desc="t('detail.dots.desc.app', { period: periodShort(sel) })" :foot="foot" :busy="busy">
-    <template #title>{{ t("detail.dots.title.app") }}</template>
+    <template #title><span>{{ t("detail.dots.title.app") }}</span></template>
     <template #default="{ w, h }">
       <template v-for="L in [layout(w, h)]" :key="'l'">
         <Plot :w="w" :h="h" :shapes="L.shapes" pointer @move="(x, y, ev) => onMove(L, x, y, ev)" @tap="(x, y) => onTap(L, x, y)" />

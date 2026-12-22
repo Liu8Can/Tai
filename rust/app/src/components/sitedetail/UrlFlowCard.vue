@@ -95,7 +95,10 @@ function geo(pw: number, ph: number) {
     if (lines.length) note = { x: xm, y: (y1 + RH + y2) / 2, lines };
   }
   const step = plotW / n;
-  const legend = binNames.value.map((nm, i) => ({ x: LBL + step * i, nm, fill: fillOf(i) }));
+  const lw = binNames.value.map((nm) => 13 + tw(nm, 10.5));
+  const pack = lw.some((v) => v + 4 > step);
+  const gap = Math.min(12, Math.max(4, (pw - sum(lw)) / (n - 1)));
+  const legend = binNames.value.map((nm, i) => ({ x: pack ? sum(lw.slice(0, i)) + gap * i : LBL + step * i, nm, fill: fillOf(i) }));
   return { LBL, RH, y1, y2, thinY, ribbons, top, bot, thin, note, legend, ph };
 }
 

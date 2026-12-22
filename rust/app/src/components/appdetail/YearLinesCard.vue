@@ -7,7 +7,7 @@ import { computed } from "vue";
 import { t } from "../../i18n";
 import { dateText } from "../../i18n/fmt";
 import type { DetailFacts, DetailStop } from "../../lib/api";
-import { showTip, tip, tipRow, tipTitle } from "../../lib/charts";
+import { monthStep, showTip, tip, tipRow, tipTitle } from "../../lib/charts";
 import { dur, md, periodShort, yearlyCumulative, ymdShort } from "../../lib/detail";
 import { parseYmd, rangeOf, today, ymd, type Sel } from "../../lib/time";
 import DCard from "./DCard.vue";
@@ -87,10 +87,12 @@ function layout(w: number, h: number): L {
     S.push({ t: "l", x1: GLh, x2: GLh + plotW, y1: y, y2: y, cls: v === 0 ? "axl" : "hgrid" });
     S.push({ t: "x", x: GLh - 5, y: y + 3.5, s: tlab(v), a: "end", cls: "ax" });
   }
+  const names = Array.from({ length: 12 }, (_, i) => dateText("date.m", new Date(2025, i, 1)));
+  const every = monthStep(names, plotW, w > 520 ? 1 : 2);
   for (let m = 1; m <= 12; m++) {
     const x = xd(doyOf(new Date(2025, m - 1, 1)) - 1);
     if (m > 1) S.push({ t: "l", x1: x, x2: x, y1: top, y2: bot, cls: "vgrid2" });
-    if (w > 520 || m % 2 === 1) S.push({ t: "x", x: x + plotW / 24, y: bot + 13, s: dateText("date.m", new Date(2025, m - 1, 1)), a: "middle", cls: "ax" });
+    if ((m - 1) % every === 0) S.push({ t: "x", x: x + plotW / 24, y: bot + 13, s: names[m - 1], a: "middle", cls: "ax" });
   }
   const C = props.color;
   const first = props.day0 ? Number(props.day0.slice(0, 4)) : Y.value;
@@ -146,7 +148,8 @@ function layout(w: number, h: number): L {
     const add = at(yc, db) - at(yc, da);
     const right = x > GLh + plotW * 0.7;
     if (props.sel.period !== "year") {
-      const s = `${periodShort(props.sel)} +${dur(add)}`;
+      const full = `${periodShort(props.sel)} +${dur(add)}`;
+      const s = tw(full, 10.5) <= (right ? x - GLh : GLh + plotW - x) - 9 ? full : `+${dur(add)}`;
       const lx = x + (right ? -9 : 9);
       const ly = y + (right ? 16 : -7);
       const lw = tw(s, 10.5);

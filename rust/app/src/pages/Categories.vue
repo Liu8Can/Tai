@@ -416,4 +416,9 @@ const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
     display: none;
   }
 }
+@media (max-width: 1439px) {
+  html:not(:lang(zh)) .tb-t {
+    display: none;
+  }
+}
 </style>

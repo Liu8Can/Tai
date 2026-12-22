@@ -287,4 +287,13 @@ function ctx(e: MouseEvent, p: PageRow) {
     font-size: 11.5px;
   }
 }
+/* "Oct 18, 2025" */
+html:not(:lang(zh)) .pg {
+  grid-template-columns: 22px minmax(0, 1fr) 62px 58px 76px;
+}
+@media (max-width: 1299px) {
+  html:not(:lang(zh)) .pg {
+    grid-template-columns: 22px minmax(0, 1fr) 54px 50px 70px;
+  }
+}
 </style>

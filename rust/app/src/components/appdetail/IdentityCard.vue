@@ -3,7 +3,7 @@
 // row (改分类 select · 打开所在文件夹 · 忽略 · ⋯ with 启动 / 复制 / 白名单 / 清空统计), then 全部记录 — plain key/value rows
 // that ignore the period. Rows that do not fit the card are dropped from the end; spare room stretches them (≤ 30 px).
 import { computed, ref } from "vue";
-import { t } from "../../i18n";
+import { lang, t } from "../../i18n";
 import { dateText } from "../../i18n/fmt";
 import { api, type App, type DetailFacts, type IgnoreState } from "../../lib/api";
 import { clearAppData, displayName, editAppAlias, toggleIgnoreApp, toggleWhiteApp } from "../../lib/actions";
@@ -18,7 +18,7 @@ import Icon from "../Icon.vue";
 import { useSize } from "../overview/useSize";
 import { Select, type SelectOption } from "../ui";
 import { identityFacts } from "./facts";
-import { narrow } from "./geo";
+import { narrow, wide } from "./geo";
 
 const props = defineProps<{
   app: App;
@@ -116,6 +116,8 @@ function more(ev: MouseEvent) {
   ]);
 }
 
+/** no room for the words 打开所在文件夹 */
+const iconOnly = computed(() => narrow.value || (!wide.value && !lang.value.startsWith("zh")));
 const facts = computed(() => identityFacts(props.facts, narrow.value, props.linked ?? 0));
 const box = ref<HTMLElement>();
 const { h } = useSize(box);
@@ -144,8 +146,8 @@ const rowH = computed(() => (h.value ? Math.min(30, h.value / Math.max(1, shown.
     </button>
     <div class="acts">
       <div class="cat"><Select :model-value="catValue" :options="catOptions" size="sm" width="100%" searchable @update:model-value="setCategory" /></div>
-      <button type="button" class="btn" :class="{ ic1: narrow }" :disabled="!app.file" :title="t('menu.list.folder')" @click="reveal">
-        <Icon name="folder" :size="12" /><span v-if="!narrow">{{ t("menu.list.folder") }}</span>
+      <button type="button" class="btn" :class="{ ic1: iconOnly }" :disabled="!app.file" :title="t('menu.list.folder')" @click="reveal">
+        <Icon name="folder" :size="12" /><span v-if="!iconOnly">{{ t("menu.list.folder") }}</span>
       </button>
       <button
         v-if="!ig?.byRegex"
@@ -272,6 +274,9 @@ const rowH = computed(() => (h.value ? Math.min(30, h.value / Math.max(1, shown.
 .cat {
   flex: 1 1 auto;
   min-width: 0;
+}
+.cat :deep(.ui-pop-trigger) {
+  max-width: 100%;
 }
 .btn {
   flex: none;

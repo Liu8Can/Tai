@@ -159,4 +159,10 @@ async function toggle() {
   background: var(--primary);
   color: var(--primary-foreground, #fff);
 }
+/* the words of other languages are longer: only the dot and the button in narrow windows */
+@media (max-width: 1000px) {
+  html:not(:lang(zh)) .txt {
+    display: none;
+  }
+}
 </style>

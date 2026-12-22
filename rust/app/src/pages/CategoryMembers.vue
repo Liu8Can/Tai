@@ -475,6 +475,12 @@ async function removeCategory() {
   font-weight: 600;
   color: var(--foreground);
 }
+@media (max-width: 1439px) {
+  html:not(:lang(zh)) .crumb,
+  html:not(:lang(zh)) .crumb-sep {
+    display: none;
+  }
+}
 .cmp {
   height: 100%;
   min-height: 0;

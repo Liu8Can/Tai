@@ -1618,6 +1618,8 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
 }
 .hint {
   color: var(--subtle-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .catpop {
   position: fixed;

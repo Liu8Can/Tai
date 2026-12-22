@@ -191,4 +191,9 @@ const wide = computed(() => ww.value >= 1800);
     display: none;
   }
 }
+@media (max-width: 1439px) {
+  html:not(:lang(zh)) .tb-t {
+    display: none;
+  }
+}
 </style>

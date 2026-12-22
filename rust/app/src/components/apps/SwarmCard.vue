@@ -11,7 +11,7 @@ import ChartShell from "./ChartShell.vue";
 import { t as tx, tn } from "../../i18n";
 import { type CatalogKind } from "../../lib/api";
 import { chartWindow, durShort, LS_KEYS } from "../../lib/catalog";
-import { hideTip, showTip, tip, tipIconTitle, tipRow } from "../../lib/charts";
+import { hideTip, showTip, textPx, tip, tipIconTitle, tipRow } from "../../lib/charts";
 import { state } from "../../lib/store";
 import type { Sel } from "../../lib/time";
 import { openItem, periodFacts, usageOf, useChartData, windowIn, windowWord, type Item } from "./chartData";
@@ -128,6 +128,16 @@ function scale(pw: number) {
   const xl = (m: number) => GLx + (plotW * (lg(m) - lg(L0))) / (lg(L1) - lg(L0));
   return { all, L0, L1, plotW, xl };
 }
+/** The head of a zone: its name, the number and the time; what does not fit is left out. */
+function zoneHead(k: number, list: Dot[], room: number) {
+  const full = tx(LAB[k]);
+  // a narrow zone keeps only the first word: "Large" of "Large · over 5h"
+  const name = textPx(full, "400 10.5px") <= room ? full : full.split(" · ")[0];
+  const n = tn(`apps.nItems.${props.kind}`, list.length);
+  const sum = tx("apps.swarm.sum", { dur: durShort(sumSec(list)) });
+  const toN = textPx(name, "400 10.5px") + 8 + textPx(n, "600 11px");
+  return { name, n: toN <= room ? n : "", sum: toN + 4 + textPx(sum, "400 10.5px") <= room ? sum : "" };
+}
 function layout(pw: number, ph: number) {
   const { all, L0, L1, plotW, xl } = scale(pw);
   const base = ph - AXH - 3;
@@ -136,7 +146,7 @@ function layout(pw: number, ph: number) {
     [L0, CUT[0]],
     [CUT[0], CUT[1]],
     [CUT[1], L1],
-  ].map(([a, b], k) => ({ k, xa: xl(a), xb: xl(b), list: zones.value[k] }));
+  ].map(([a, b], k) => ({ k, xa: xl(a), xb: xl(b), list: zones.value[k], head: zoneHead(k, zones.value[k], xl(b) - xl(a) - (k === 0 ? 4 : 8)) }));
   const draw = folded.value ? all.filter((d) => d.m >= CUT[0]) : all;
   const maxlvl = Math.max(0, Math.floor((base - TOPZ - IS) / 2 / ST));
   const lvls = [0];
@@ -201,9 +211,9 @@ const open = (it: Item) => openItem(router, it.kind, it.id, props.sel);
               <rect v-if="z.k === 0" :x="z.xa - 6" :y="TOPZ - 6" :width="z.xb - z.xa + 6" :height="L.base - TOPZ + 6" rx="5" class="zone" />
               <line v-else :x1="z.xa" :x2="z.xa" y1="0" :y2="L.base" class="zl" />
               <text class="rv" :x="z.xa + (z.k === 0 ? 0 : 6)" y="11">
-                <tspan class="m">{{ tx(LAB[z.k]) }}</tspan>
-                <tspan dx="8" class="b">{{ tn(`apps.nItems.${kind}`, z.list.length) }}</tspan>
-                <tspan dx="4" class="m">{{ tx("apps.swarm.sum", { dur: durShort(sumSec(z.list)) }) }}</tspan>
+                <tspan class="m">{{ z.head.name }}</tspan>
+                <tspan v-if="z.head.n" dx="8" class="b">{{ z.head.n }}</tspan>
+                <tspan v-if="z.head.sum" dx="4" class="m">{{ z.head.sum }}</tspan>
               </text>
             </template>
             <template v-for="t in L.ticks" :key="t.t">

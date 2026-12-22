@@ -70,7 +70,7 @@ const closeTip = computed(() => (state.config?.General.ShowTrayIcon === false ? 
       <span class="brand" data-tauri-drag-region>Tai</span>
       <div class="ltools">
         <RecordToggle />
-        <ThemeToggle />
+        <ThemeToggle class="theme" />
       </div>
       <div id="tb-title" class="tb-title" data-tauri-drag-region />
     </div>
@@ -147,17 +147,15 @@ const closeTip = computed(() => (state.config?.General.ShowTrayIcon === false ? 
 .tb-title:empty {
   display: none;
 }
-.tb-title::before {
-  content: "";
-  flex: none;
-  width: 1px;
-  height: 14px;
-  background: var(--border);
-}
 .tb-title > :deep(*) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* the line before the title: part of it, so it goes when a page hides its title */
+.tb-title > :deep(:first-child) {
+  padding-left: 9px;
+  background: linear-gradient(var(--border), var(--border)) 0 50% / 1px 14px no-repeat;
 }
 /* narrow windows: the page title is worth more than the wordmark next to the logo */
 @media (max-width: 1279px) {
@@ -258,12 +256,28 @@ html.dark .ind {
   outline-offset: -1px;
   border-radius: var(--radius-md);
 }
+/* the words of other languages are longer */
+@media (max-width: 1160px) {
+  html:not(:lang(zh)) .nav-ic {
+    display: none;
+  }
+}
 @media (max-width: 1000px) {
   .nav-ic {
     display: none;
   }
   .nav-item {
     padding: 0 10px;
+  }
+  html:not(:lang(zh)) .nav-item {
+    padding: 0 6px;
+  }
+  html:not(:lang(zh)) .topbar {
+    gap: 8px;
+  }
+  /* also in the settings */
+  html:not(:lang(zh)) .theme {
+    display: none;
   }
 }
 

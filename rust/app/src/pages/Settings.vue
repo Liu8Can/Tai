@@ -574,7 +574,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           </SettingRow>
           <SettingRow icon="home" :label="t('set.startPage')" :description="t('set.startPage.d')" :keywords="t('set.startPage.kw')">
             <template #control>
-              <Select v-model="cfg.General.StartPage" :options="pages" size="sm" :width="104" placement="bottom-end" />
+              <Select v-model="cfg.General.StartPage" :options="pages" size="sm" placement="bottom-end" />
             </template>
           </SettingRow>
           <SettingRow icon="max" :label="t('set.winSize')" :description="t('set.winSize.d')" :keywords="t('set.winSize.kw')">
@@ -1264,6 +1264,12 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
     background: var(--muted);
   }
   .ni-d {
+    display: none;
+  }
+  html:not(:lang(zh)) .ni {
+    padding: 0 8px;
+  }
+  html:not(:lang(zh)) .ni-i {
     display: none;
   }
 }

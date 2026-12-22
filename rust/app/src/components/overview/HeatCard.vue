@@ -26,7 +26,7 @@ import { dateRange, dateText } from "../../i18n/fmt";
 import { api, type App, type HourTops, type HourTopsBucket, type TopCell, type WebSite } from "../../lib/api";
 import { displayName } from "../../lib/actions";
 import { state } from "../../lib/store";
-import { accentText, cssColor, hideTip, mixColor, showTip, tip, tipRow, tipSub, tipTitle, tokens } from "../../lib/charts";
+import { accentText, cssColor, hideTip, mixColor, showTip, textPx as textW, tip, tipRow, tipSub, tipTitle, tokens } from "../../lib/charts";
 import { isMono, itemColor } from "../../lib/iconColor";
 import { addDays, bucketsOf, parseYmd, rangeShort, spanDays, weekStart, ymd, type Unit } from "../../lib/time";
 import AppIcon from "../AppIcon.vue";
@@ -210,7 +210,11 @@ function rowTitle(x: HeatRow, b = view.value.bucket): string {
   if (b === "day") return dateText("date.mdNumW", x.from);
   return x.from === x.to ? dateText("date.mdNum", x.from) : dateRange(x.from, x.to, "days");
 }
-const labelW = computed(() => ({ day: 40, week: 58, month: crossYear.value ? 40 : 28, quarter: 48 })[view.value.bucket]);
+const labelW = computed(() => {
+  const usual = { day: 40, week: 58, month: crossYear.value ? 40 : 28, quarter: 48 }[view.value.bucket];
+  const w = Math.ceil(Math.max(0, ...rows.value.map((x) => textW(rowLabel(x), "600 10px"))));
+  return w > usual + 3 ? w : usual;
+});
 /** a row's capped total (each hour ≤ 1 h per day) */
 const cellCap = (c: TopCell | null, days: number) => (c ? Math.min(3600 * days, c.total) : 0);
 const rowTotal = (x: HeatRow) => x.hours.reduce((s, c) => s + cellCap(c, x.days), 0);
@@ -308,13 +312,6 @@ const fillOf = (color: string, step: number) => `color-mix(in oklab, ${color} ${
  *  hairlined — so touching cells of one item read as one block, never as separate rounded cells */
 interface Piece { key: string; region: number; x: number; y: number; w: number; h: number; bg: string; br: string; bw: string; bc?: string }
 interface Mark { key: string; region: number; id: number; x: number; y: number; size: number; name: string; total: string; nameColor: string; totColor: string; lw: number }
-let ctx: CanvasRenderingContext2D | null = null;
-function textW(t: string, font: string): number {
-  ctx ??= document.createElement("canvas").getContext("2d");
-  if (!ctx) return t.length * 7;
-  ctx.font = `${font} ${getComputedStyle(document.body).fontFamily}`;
-  return ctx.measureText(t).width;
-}
 const draw = computed(() => {
   const g = geo.value;
   const m = model.value;

@@ -71,10 +71,11 @@ function layout(w: number, h: number): L {
   const xh = (i: number) => plotX + (plotW * i) / 24;
   const S: Sh[] = [];
   const AXL: Record<number, string> = { 0: t("clock.h", { h: 6 }), 6: t("clock.h", { h: 12 }), 12: t("clock.h", { h: 18 }), 18: t("detail.axis.nextH"), 24: t("clock.h", { h: 6 }) };
+  const every = Object.values(AXL).reduce((a, s) => a + tw(s, 10) + 5, 0) > plotW ? 12 : 6;
   for (let i = 0; i <= 24; i += 3) {
     const x = xh(i);
     S.push({ t: "l", x1: x, x2: x, y1: 0, y2: h - AXH, cls: i % 6 === 0 ? "vgrid" : "vgrid2" });
-    if (i % 6 === 0) S.push({ t: "x", x, y: h - 3, s: AXL[i], a: i === 0 ? "start" : i === 24 ? "end" : "middle", cls: "ax" });
+    if (i % every === 0) S.push({ t: "x", x, y: h - 3, s: AXL[i], a: i === 0 ? "start" : i === 24 ? "end" : "middle", cls: "ax" });
   }
   const vmax = yearView.value ? Math.max(1, ...rows.flatMap((r) => r.r.hours)) : 3600;
   const thr = yearView.value ? 30 : THR;
@@ -223,7 +224,7 @@ function onTap(L: L, _x: number, y: number) {
 
 <template>
   <DCard :desc="desc" :foot="foot" :busy="busy">
-    <template #title>{{ title }}</template>
+    <template #title><span>{{ title }}</span></template>
     <template #default="{ w, h }">
       <template v-for="L in [layout(w, h)]" :key="'l'">
         <Plot :w="w" :h="h" :shapes="L.shapes" pointer @move="(x, y, ev) => onMove(L, x, y, ev)" @tap="(x, y) => onTap(L, x, y)" />

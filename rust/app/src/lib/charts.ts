@@ -24,6 +24,19 @@ import type { AppCompare, CategoryAppLink, DurationBucket, PunchCell } from "./i
 /** Bumped (after the DOM class flip) whenever dark mode / accent / the random palette changes. */
 export const themeTick = ref(0);
 /** The language of the texts ECharts brings along; it has these two built in. */
+let textCtx: CanvasRenderingContext2D | null = null;
+/** Width of a text in px, `font` = weight and size ("600 10px"). */
+export function textPx(s: string, font: string): number {
+  textCtx ??= document.createElement("canvas").getContext("2d");
+  if (!textCtx) return s.length * 7;
+  textCtx.font = `${font} ${getComputedStyle(document.body).fontFamily}`;
+  return textCtx.measureText(s).width;
+}
+/** Every how many months a name goes under a year of `w` pixels: `least`, or more where the names would touch. */
+export function monthStep(names: string[], w: number, least: number): number {
+  const need = Math.max(...names.map((s) => textPx(s, "10px"))) + 4;
+  return [1, 2, 3, 4].find((n) => n >= least && (w / 12) * n >= need) ?? 6;
+}
 export const chartLocale = (): "ZH" | "EN" => (lang.value.startsWith("zh") ? "ZH" : "EN");
 let cache: ChartTokens | null = null;
 let cacheDark: boolean | null = null;

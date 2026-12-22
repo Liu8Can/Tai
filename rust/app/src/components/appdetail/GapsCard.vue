@@ -69,7 +69,7 @@ function layout(w: number, h: number): L {
     if (x0 >= GL + plotW) return;
     const x1 = Math.min(xl(Math.min(b + 0.5, xmax)), GL + plotW);
     if (i) S.push({ t: "l", x1: x0, x2: x0, y1: top - 16, y2: bot + 4, cls: "vgrid2" });
-    S.push({ t: "x", x: (x0 + x1) / 2, y: top - 6, s: zone(id), a: "middle", cls: "ax b" });
+    if (tw(zone(id), 10) <= x1 - x0 + 8) S.push({ t: "x", x: (x0 + x1) / 2, y: top - 6, s: zone(id), a: "middle", cls: "ax b" });
     const c = bins.value[i];
     if (c) {
       // full label when the zone is wide enough, else just the count
@@ -137,7 +137,7 @@ function onMove(L: L, x: number, _y: number, ev: MouseEvent) {
 
 <template>
   <DCard :desc="t('detail.gaps.desc.app', { period: periodShort(sel) })" :foot="foot" :busy="busy">
-    <template #title>{{ t("detail.gaps.title.app") }}</template>
+    <template #title><span>{{ t("detail.gaps.title.app") }}</span></template>
     <template #default="{ w, h }">
       <template v-for="L in [layout(w, h)]" :key="'l'">
         <Plot :w="w" :h="h" :shapes="L.shapes" @move="(x, y, ev) => onMove(L, x, y, ev)" />

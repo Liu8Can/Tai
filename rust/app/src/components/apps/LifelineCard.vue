@@ -108,11 +108,11 @@ function layout(pw: number, ph: number) {
     }
   }
   // drop year labels that would collide with the previous one
-  let lastX = -1e9;
+  let free = -1e9;
   for (const g of grid) {
     if (!g.label) continue;
-    if (g.x - lastX < textW(g.label, 10) + 6) g.label = undefined;
-    else lastX = g.x;
+    if (g.x < free) g.label = undefined;
+    else free = g.x + textW(g.label, 10) + 6;
   }
   const xn = xt(endD);
   const r = rangeOf(props.sel.period, props.sel.anchor, props.sel.end);

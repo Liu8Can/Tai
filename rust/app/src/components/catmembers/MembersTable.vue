@@ -6,7 +6,7 @@
 // as many rows as the card has room for. Selection turns the footer into 已选 N 个 · 移出 · 移到… · 取消.
 // The whole card is a drop target for rows dragged from 从未分类里加.
 import { computed, ref, watch } from "vue";
-import { lang, t as tx, tn } from "../../i18n";
+import { lang, t as tx } from "../../i18n";
 import type { CatalogKind } from "../../lib/api";
 import { itemNoun, nItems, recentText, type CatWords } from "../../lib/categories";
 import { durShort, normText } from "../../lib/catalog";
@@ -107,7 +107,7 @@ const colorOf = (r: { iconFile: string; name: string }, i: number) => itemColor(
 
 // ------------------------------------------------------------------ near rows: as many as fit
 const body = ref<HTMLElement>();
-const { h: bodyH } = useSize(body);
+const { w: bodyW, h: bodyH } = useSize(body);
 const ROW = 32;
 const nearRoom = computed(() => {
   if (props.isUnc || !props.near.length || q.value) return 0;
@@ -174,9 +174,19 @@ function onDrop(e: DragEvent) {
 
 /** 最近用: "Yesterday" and "Aug 2025" are longer than the Chinese words. */
 const lastW = computed(() => (lang.value.startsWith("zh") ? 0 : 16) + (narrow.value ? 40 : 56));
-const colTpl = computed(() =>
-  narrow.value ? `18px minmax(96px,1fr) 46px 46px 50px 42px ${lastW.value}px 20px` : `18px minmax(160px,1fr) 56px 64px 80px 56px ${lastW.value}px 24px`,
-);
+/** Columns; a card without room for all of them leaves out the bars, then 上期, 一共 and 最近用. */
+const cols = computed(() => {
+  const n = narrow.value;
+  const name = n ? 96 : 120;
+  const w = { box: 18, now: n ? 46 : 56, prev: n ? 46 : 64, bars: n ? 50 : 80, ever: n ? 42 : 56, last: lastW.value, x: n ? 20 : 24 };
+  const out = new Set<string>();
+  const need = () => Object.entries(w).reduce((s, [k, v]) => s + (out.has(k) ? 0 : v + 8), name);
+  for (const k of ["bars", "prev", "ever", "last"]) if (bodyW.value > 0 && need() > bodyW.value - 24) out.add(k);
+  const px = (k: keyof typeof w) => (out.has(k) ? "" : `${w[k]}px`);
+  return { out, tpl: [px("box"), `minmax(${name}px,1fr)`, px("now"), px("prev"), px("bars"), px("ever"), px("last"), px("x")].join(" ") };
+});
+const colTpl = computed(() => cols.value.tpl);
+const has = (k: "prev" | "bars" | "ever" | "last") => !cols.value.out.has(k);
 </script>
 
 <template>
@@ -186,17 +196,17 @@ const colTpl = computed(() =>
         <span>{{ tx("members.title") }}</span><span class="cnt">{{ records }}</span>
       </template>
       <template #tools>
-        <SearchInput v-model="q" size="sm" :width="narrow ? 120 : 150" :placeholder="tx('members.search')" />
+        <SearchInput v-model="q" size="sm" :width="narrow ? (lang.startsWith('zh') ? 120 : 96) : 150" :placeholder="tx('members.search')" />
       </template>
 
       <div class="th" :style="{ gridTemplateColumns: colTpl }">
         <div class="c"><Checkbox :model-value="allOn" :indeterminate="someOn" @change="toggleAll" /></div>
         <div class="c">{{ itemNoun(kind) }}</div>
         <div class="c r">{{ nowHeader(words) }}</div>
-        <div class="c r">{{ prevHeader(words) }}</div>
-        <div class="c">{{ tn("period.lastDays", 30) }}</div>
-        <div class="c r">{{ tx("apps.col.ever") }}</div>
-        <div class="c">{{ tx("members.col.last") }}</div>
+        <div v-if="has('prev')" class="c r">{{ prevHeader(words) }}</div>
+        <div v-if="has('bars')" class="c">{{ tx("members.col.days", { n: 30 }) }}</div>
+        <div v-if="has('ever')" class="c r">{{ tx("apps.col.ever") }}</div>
+        <div v-if="has('last')" class="c">{{ tx("members.col.last") }}</div>
         <div class="c" />
       </div>
       <div ref="body" class="rows" :class="{ busy }" @scroll.passive="onScroll">
@@ -219,8 +229,8 @@ const colTpl = computed(() =>
             <span v-if="added.has(r.key)" class="tagn">{{ tx("members.added") }}</span>
           </div>
           <div class="c r"><b v-if="r.period > 0">{{ durShort(r.period) }}</b><span v-else class="mu">—</span></div>
-          <div class="c r mu">{{ r.prev > 0 ? durShort(r.prev) : "—" }}</div>
-          <div class="c">
+          <div v-if="has('prev')" class="c r mu">{{ r.prev > 0 ? durShort(r.prev) : "—" }}</div>
+          <div v-if="has('bars')" class="c">
             <svg :width="SPW" height="16" class="spk">
               <template v-for="(v, k) in sparkOf(r)" :key="k">
                 <rect
@@ -234,8 +244,8 @@ const colTpl = computed(() =>
               </template>
             </svg>
           </div>
-          <div class="c r">{{ r.total > 0 ? durShort(r.total) : "—" }}</div>
-          <div class="c mu">{{ recentText(r.lastDay) }}</div>
+          <div v-if="has('ever')" class="c r">{{ r.total > 0 ? durShort(r.total) : "—" }}</div>
+          <div v-if="has('last')" class="c mu">{{ recentText(r.lastDay) }}</div>
           <div class="c">
             <button v-if="!isUnc" type="button" class="ib x" :title="tx('members.remove.tip')" @click.stop="emit('remove', r.ids, r.short)">
               <Icon name="x" :size="12" />
@@ -267,10 +277,10 @@ const colTpl = computed(() =>
               <span class="sub">{{ n.sub }}</span>
             </div>
             <div class="c r mu">{{ n.period > 0 ? durShort(n.period) : "—" }}</div>
-            <div class="c r mu">{{ n.prev > 0 ? durShort(n.prev) : "—" }}</div>
-            <div class="c" />
-            <div class="c r mu">{{ n.total > 0 ? durShort(n.total) : "—" }}</div>
-            <div class="c mu">{{ recentText(n.lastDay) }}</div>
+            <div v-if="has('prev')" class="c r mu">{{ n.prev > 0 ? durShort(n.prev) : "—" }}</div>
+            <div v-if="has('bars')" class="c" />
+            <div v-if="has('ever')" class="c r mu">{{ n.total > 0 ? durShort(n.total) : "—" }}</div>
+            <div v-if="has('last')" class="c mu">{{ recentText(n.lastDay) }}</div>
             <div class="c">
               <button type="button" class="ib add" :title="tx('members.near.add', { cat: catName })" @click.stop="emit('add', n.ids, n.short)"><Icon name="plus" :size="12" /></button>
             </div>

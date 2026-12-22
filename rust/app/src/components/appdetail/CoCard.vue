@@ -93,7 +93,7 @@ function hover(ev: MouseEvent, r: Row) {
 
 <template>
   <DCard :desc="desc" :foot="foot" :busy="busy">
-    <template #title>{{ t("detail.co.title.app") }}</template>
+    <template #title><span>{{ t("detail.co.title.app") }}</span></template>
     <template #default="{ w, h }">
       <div v-if="!rows.length" class="empty">{{ t("detail.co.none.app") }}</div>
       <div v-else class="prs">

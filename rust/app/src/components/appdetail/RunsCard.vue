@@ -136,8 +136,12 @@ function layout(w: number, h: number): L {
   // legend
   const ly = h - 4;
   const lstep = plotW / n;
+  const lw = binNames.value.map((nm) => 13 + tw(nm, 10.5));
+  // names wider than their fifth: one after the other over the whole width
+  const pack = lw.some((v) => v + 4 > lstep);
+  const gap = Math.min(12, Math.max(4, (w - lw.reduce((a, b) => a + b, 0)) / (n - 1)));
   binNames.value.forEach((nm, i) => {
-    const x = LBL + lstep * i;
+    const x = pack ? lw.slice(0, i).reduce((a, b) => a + b + gap, 0) : LBL + lstep * i;
     S.push({ t: "r", x, y: ly - 9, w: 9, h: 9, rx: 2, fill: binFill(i) });
     S.push({ t: "x", x: x + 13, y: ly, s: nm, cls: "ax b" });
   });
@@ -191,7 +195,7 @@ function onMove(L: L, x: number, y: number, ev: MouseEvent) {
 
 <template>
   <DCard :desc="desc" :foot="foot" :busy="busy">
-    <template #title>{{ t("detail.runs.title.app") }}</template>
+    <template #title><span>{{ t("detail.runs.title.app") }}</span></template>
     <template #default="{ w, h }">
       <template v-for="L in [layout(w, h)]" :key="'l'">
         <Plot :w="w" :h="h" :shapes="L.shapes" @move="(x, y, ev) => onMove(L, x, y, ev)" />
