@@ -2,6 +2,7 @@
 > **征求意见：极简模式应该保留哪些内容？** 有用户觉得现在的面板内容太多，我们打算加一个只留基本内容的极简模式。想留下什么、怎么切换，欢迎到 [#432](https://github.com/woijfwefw/Tai/issues/432) 里说说。
 
 <div align="center">
+    <p><a href="README.md">English</a> | 简体中文</p>
     <img src="rust/app/public/logo.png" alt="Tai" width="96"/>
     <h1>Tai - Windows 软件与网站使用时长统计</h1>
     <p>在 Windows 上统计软件使用时长和网站浏览时长，数据只存在本地。</p>
@@ -72,6 +73,7 @@
 | 关联进程 | 多屏工作时，让一组软件同步累计时长 |
 | 使用时长提醒 | 给应用、网站或分类设每天的分钟数，当天用到了就弹 Windows 通知 |
 | 数据导出 | 把指定时间段的数据导出为 CSV（UTF-8 带 BOM，Excel 可直接打开），也可以复制成表格直接粘贴 |
+| 语言 | 简体中文和英文。新安装时跟随 Windows，可以在 设置 → 常规 里切换 |
 | 外观 | 浅色 / 深色 / 跟随系统，图表颜色取自各应用和网站的图标；可以调界面缩放和字体 |
 
 ## 快速开始
@@ -213,6 +215,7 @@ cargo tauri build
 | `rust/crates/tai-core` | 核心：前台窗口追踪、SQLite 存储、统计查询、配置、网站扩展的 WebSocket 服务 |
 | `rust/app/src-tauri` | Tauri 外壳：窗口、托盘、单实例、开机自启、命令接口 |
 | `rust/app/src` | 界面：Vue 3 + TypeScript |
+| `rust/app/locales` | 各语言的界面文字 |
 | `rust/app/design` | 各页面的设计说明 |
 | `WebExtensions` | Chrome / Edge 与 Firefox 浏览器扩展 |
 | `bucket`、`packaging` | Scoop 和 winget 的安装清单 |
@@ -240,4 +243,4 @@ cargo tauri build
 
 ## 贡献
 
-欢迎提交 Issue 和 Pull Request 来改进这个项目。
+欢迎提交 Issue 和 Pull Request 来改进这个项目，中文、英文都可以。想增加一种语言，见 [docs/translating.md](docs/translating.md)。
