@@ -2,6 +2,8 @@
 // 设提醒 (#416): pick an app / site / category (skipped when opened from its menu), then the minutes per day. Mounted in
 // App.vue while lib/reminders.ts `reminderReq` is set. One rule per target: saving again changes it.
 import { computed, onMounted, ref, watch } from "vue";
+import { t as tx, tn } from "../i18n";
+import T from "../i18n/T";
 import { api, type App, type Reminder, type WebSite } from "../lib/api";
 import { normText } from "../lib/catalog";
 import { fail, saveConfig, state, toast } from "../lib/store";
@@ -28,11 +30,7 @@ watch(
 
 // ------------------------------------------------------------------ picker
 type Tab = "app" | "site" | "category";
-const TABS: { value: Tab; label: string }[] = [
-  { value: "app", label: "应用" },
-  { value: "site", label: "网站" },
-  { value: "category", label: "分类" },
-];
+const tabs = computed(() => (["app", "site", "category"] as const).map((value) => ({ value, label: tx(`common.${value}`) })));
 const MAX_ROWS = 50;
 const tab = ref<Tab>("app");
 const q = ref("");
@@ -96,7 +94,7 @@ async function save() {
   const m = Number(minutes.value);
   if (!Number.isInteger(m) || m < 1 || m > MINUTES_MAX) {
     invalid.value = true;
-    toast(`请输入 1 到 ${MINUTES_MAX} 之间的整数`, "error");
+    toast(tx("remind.badNumber", { max: MINUTES_MAX }), "error");
     return;
   }
   const off = keepOff && existing.value?.Enabled === false;
@@ -105,11 +103,11 @@ async function save() {
     // Another limit is a new rule (new id), so it can still fire today after the old one did.
     const rule: Reminder = { Id: old?.Minutes === m ? old.Id : Date.now(), Kind: t.kind, TargetId: t.id, Name: t.name, Minutes: m, Enabled: !off };
     return old ? rules.map((r) => (r === old ? rule : r)) : [...rules, rule];
-  }, off ? `已改为每天 ${m} 分钟，这条提醒还关着` : `已设好提醒：每天 ${m} 分钟`);
+  }, tn(off ? "remind.changedOff" : "remind.set", m));
 }
 async function remove() {
   const t = target.value;
-  if (t && !busy.value) await store((rules) => rules.filter((r) => r !== ruleFor(rules, t)), "已删除提醒");
+  if (t && !busy.value) await store((rules) => rules.filter((r) => r !== ruleFor(rules, t)), tx("remind.deleted"));
 }
 function onClosed() {
   // let the leave transition play before App.vue unmounts us
@@ -118,7 +116,7 @@ function onClosed() {
 </script>
 
 <template>
-  <Dialog v-model:open="open" :title="existing ? '改提醒' : target ? '设提醒' : '添加提醒'" :width="360" :busy="busy" @close="onClosed">
+  <Dialog v-model:open="open" :title="tx(existing ? 'remind.title.edit' : target ? 'remind.title.set' : 'remind.title.add')" :width="360" :busy="busy" @close="onClosed">
     <template v-if="target">
       <div class="tg">
         <TargetIcon v-bind="target" :size="22" />
@@ -126,33 +124,35 @@ function onClosed() {
           <span class="nm truncate" :title="target.name">{{ target.name }}</span>
           <span class="sb">{{ kindLabel(target.kind) }}</span>
         </div>
-        <Button v-if="!preset" size="sm" variant="ghost" @click="target = null">换一个</Button>
+        <Button v-if="!preset" size="sm" variant="ghost" @click="target = null">{{ tx('remind.change') }}</Button>
       </div>
       <div class="fr">
-        <label class="fl">每天用到</label>
-        <Input v-model="minutes" type="number" class="min" :invalid="invalid" autofocus select-on-focus @update:model-value="invalid = false" @enter="save">
-          <template #suffix>分钟</template>
-        </Input>
-        <span class="sb">时提醒我</span>
+        <T k="remind.sentence">
+          <template #input>
+            <Input v-model="minutes" type="number" class="min" :invalid="invalid" autofocus select-on-focus @update:model-value="invalid = false" @enter="save">
+              <template #suffix>{{ tx("common.minutes") }}</template>
+            </Input>
+          </template>
+        </T>
       </div>
     </template>
     <template v-else>
-      <Segmented v-model="tab" :options="TABS" size="sm" block />
-      <SearchInput v-model="q" width="100%" placeholder="搜索名称" @enter="pickFirst" />
+      <Segmented v-model="tab" :options="tabs" size="sm" block />
+      <SearchInput v-model="q" width="100%" :placeholder="tx('remind.search')" @enter="pickFirst" />
       <div class="list">
         <button v-for="c in shown" :key="`${c.t.kind}${c.t.id}`" type="button" class="it" @click="target = c.t">
           <TargetIcon v-bind="c.t" />
           <span class="nm truncate">{{ c.t.name }}</span>
           <span class="sb truncate">{{ c.sub }}</span>
         </button>
-        <div v-if="!shown.length" class="none">{{ loading ? "载入中…" : q.trim() ? "没有匹配的" : "还没有可选的" }}</div>
-        <div v-else-if="found.length > MAX_ROWS" class="none">还有 {{ found.length - MAX_ROWS }} 个，输入名称查找</div>
+        <div v-if="!shown.length" class="none">{{ tx(loading ? 'common.loading' : q.trim() ? 'remind.noMatch' : 'remind.noChoice') }}</div>
+        <div v-else-if="found.length > MAX_ROWS" class="none">{{ tx('remind.more', { n: found.length - MAX_ROWS }) }}</div>
       </div>
     </template>
     <template #footer>
-      <Button v-if="existing" variant="ghost" icon="trash" class="del" :disabled="busy" @click="remove">删除</Button>
-      <Button :disabled="busy" @click="open = false">取消</Button>
-      <Button variant="primary" :loading="busy" :disabled="!target" @click="save">保存</Button>
+      <Button v-if="existing" variant="ghost" icon="trash" class="del" :disabled="busy" @click="remove">{{ tx('common.delete') }}</Button>
+      <Button :disabled="busy" @click="open = false">{{ tx('common.cancel') }}</Button>
+      <Button variant="primary" :loading="busy" :disabled="!target" @click="save">{{ tx('common.save') }}</Button>
     </template>
   </Dialog>
 </template>
@@ -176,11 +176,12 @@ function onClosed() {
   font-weight: 500;
   color: var(--foreground);
 }
-.sb {
+.sb,
+.fr :deep(.m) {
   font-size: 11px;
   color: var(--muted-foreground);
 }
-.fl {
+.fr :deep(b) {
   flex: none;
   font-size: 12px;
   font-weight: 500;

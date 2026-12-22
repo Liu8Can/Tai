@@ -31,6 +31,7 @@
 // selFromQuery(route.query, "p", allowed, dflt) / selToQuery(sel, "p", dflt, route.query) for ?p=custom&s=&e=.
 // ====================================================================================================================
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { t as tx, tn } from "../i18n";
 import { dateText } from "../i18n/fmt";
 import { canShift, dayKey, parseYmd, periodLabel, rangeOf, selToToday, shiftSel, spanDays, today, unitName, ymd, type Period, type Sel } from "../lib/time";
 import { dialog, menu } from "../lib/ui";
@@ -60,10 +61,10 @@ const fixed = computed(() => props.periods.filter((p) => p !== "custom"));
 /** periods a picked range may normalise to */
 const allowed = computed<Period[]>(() => [...fixed.value, "custom"]);
 
-const todayTip: Record<Period, string> = { day: "回到今天", week: "回到本周", month: "回到本月", year: "回到今年", custom: "移到今天" };
+const todayTip = computed(() => tx(`period.back.${period.value}`));
 const options = computed(() => {
   const ps: Period[] = customOn.value ? [...fixed.value, "custom"] : fixed.value;
-  return ps.map((p) => ({ value: p, label: unitName(p), title: p === "custom" ? "选择任意日期范围" : undefined }));
+  return ps.map((p) => ({ value: p, label: unitName(p), title: p === "custom" ? tx("period.pickAny") : undefined }));
 });
 const sel = computed<Sel>(() => ({ period: period.value, anchor: anchor.value, end: period.value === "custom" ? end.value : null }));
 // the top-bar form (sm) has little room: short wording (`12月14日 周一`, `本周 · 12/14–12/20`)
@@ -71,8 +72,8 @@ const label = computed(() => periodLabel(period.value, anchor.value, end.value, 
 const range = computed(() => rangeOf(period.value, anchor.value, end.value));
 const rangeTitle = computed(() => {
   const r = range.value;
-  const base = `${ymd(r.start)} ~ ${ymd(r.end)}`;
-  return period.value === "custom" ? `${base} · ${spanDays(r)} 天` : base;
+  const base = tx("period.isoRange", { a: ymd(r.start), b: ymd(r.end) });
+  return period.value === "custom" ? tn("period.rangeDays", spanDays(r), { range: base }) : base;
 });
 const containsToday = computed(() => {
   const t = today();
@@ -195,20 +196,20 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       variant="outline"
       icon="history"
       class="today"
-      :title="todayTip[period] + '（T）'"
+      :title="tx('common.hotkey', { text: todayTip, key: 'T' })"
       @click="goToday"
-      >今天</Button
+      >{{ tx('date.today') }}</Button
     >
     <Segmented v-if="options.length > 1" :model-value="period" :options="options" size="sm" @update:model-value="setPeriod" @reselect="onReselect" />
     <div class="nav">
-      <IconButton icon="left" size="sm" variant="outline" title="上一段" :disabled="!canPrev" @click="go(-1)" />
+      <IconButton icon="left" size="sm" variant="outline" :title="tx('period.goPrev')" :disabled="!canPrev" @click="go(-1)" />
       <Popover v-if="labelMode" v-model:open="pickOpen" :align="pickMode === 'range' ? 'end' : 'center'" padding="md">
         <template #trigger>
           <button
             type="button"
             class="label tnum pick"
             :class="{ open: pickOpen }"
-            :title="`${rangeTitle} · ${labelMode === 'range' ? '选择日期范围' : '选择日期'}`"
+            :title="`${rangeTitle} · ${tx(labelMode === 'range' ? 'period.pickRange' : 'period.pickDay')}`"
             @click="onLabel"
           >
             {{ label }}
@@ -226,9 +227,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           />
           <div v-else class="cal">
             <div class="cal-h">
-              <IconButton icon="left" size="sm" title="上个月" :disabled="!canPrevMonth" @click="moveMonth(-1)" />
+              <IconButton icon="left" size="sm" :title="tx('ui.month.prev')" :disabled="!canPrevMonth" @click="moveMonth(-1)" />
               <span class="cal-t">{{ viewTitle }}</span>
-              <IconButton icon="right" size="sm" title="下个月" :disabled="!canNextMonth" @click="moveMonth(1)" />
+              <IconButton icon="right" size="sm" :title="tx('ui.month.next')" :disabled="!canNextMonth" @click="moveMonth(1)" />
             </div>
             <MonthGrid
               :month="view"
@@ -241,12 +242,12 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               @pick="pickDay($event, close)"
               @update:focus="onCalFocus"
             />
-            <button v-if="!containsToday" type="button" class="cal-today" @click="(goToday(), close())">{{ todayTip[period] }}</button>
+            <button v-if="!containsToday" type="button" class="cal-today" @click="(goToday(), close())">{{ todayTip }}</button>
           </div>
         </template>
       </Popover>
       <span v-else class="label tnum" :title="rangeTitle">{{ label }}</span>
-      <IconButton icon="right" size="sm" variant="outline" title="下一段" :disabled="!canNext" @click="go(1)" />
+      <IconButton icon="right" size="sm" variant="outline" :title="tx('period.goNext')" :disabled="!canNext" @click="go(1)" />
     </div>
   </div>
 </template>

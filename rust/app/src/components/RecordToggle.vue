@@ -6,6 +6,7 @@
 // Hover swaps the word for the action ("停止记录" / "开始记录"). Click → api.setPaused(!paused); the returned status is
 // applied at once; the tai://status event / 3s poll keep it in sync with the tray item 暂停记录 / 继续记录.
 import { computed, ref } from "vue";
+import { t } from "../i18n";
 import { api, isTauri } from "../lib/api";
 import { fail, state } from "../lib/store";
 import { Tooltip } from "./ui";
@@ -13,24 +14,23 @@ import { Tooltip } from "./ui";
 const st = computed(() => state.status.state);
 const paused = computed(() => st.value === "paused");
 const proc = computed(() => state.status.process ?? "");
-const WORD: Record<string, string> = { tracking: "记录中", idle: "记录中", away: "记录中", locked: "记录中", paused: "已停止", error: "出错了" };
-const word = computed(() => WORD[st.value] ?? "记录中");
-const action = computed(() => (paused.value ? "开始记录" : "停止记录"));
+const word = computed(() => t(paused.value ? "rec.off" : st.value === "error" ? "rec.error" : "rec.on"));
+const action = computed(() => t(paused.value ? "rec.start" : "rec.stop"));
 const hover = ref(false);
 const tip = computed(() => {
   switch (st.value) {
     case "paused":
-      return "记录已停止 · 点击开始记录";
+      return t("rec.tip.paused");
     case "tracking":
-      return `${proc.value ? `正在记录：${proc.value}` : "正在记录"} · 点击停止记录`;
+      return proc.value ? t("rec.tip.onApp", { name: proc.value }) : t("rec.tip.on");
     case "away":
-      return "正在记录（你离开了，暂不计时）· 点击停止记录";
+      return t("rec.tip.away");
     case "error":
-      return "记录出错，正在自动重试 · 可在 设置 › 关于 复制诊断信息";
+      return t("rec.tip.error");
     case "locked":
-      return "正在记录（屏幕已锁定，暂不计时）· 点击停止记录";
+      return t("rec.tip.locked");
     default:
-      return "正在记录（没有前台活动）· 点击停止记录";
+      return t("rec.tip.idle");
   }
 });
 

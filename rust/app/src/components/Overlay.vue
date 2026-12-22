@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Global context menu, imperative dialogs and toasts, driven by lib/ui.ts + store.toasts.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { t as tx } from "../i18n";
 import { dialog, menu, closeMenu, resolveDialog, type MenuItem } from "../lib/ui";
 import { runUndo, toasts, undoToast } from "../lib/store";
 import Icon from "./Icon.vue";
@@ -182,8 +183,8 @@ function dismissToast(id: number) {
       >
         <Icon name="check" :size="13" :stroke="2.2" />
         <span class="ut">{{ undoToast.text }}</span>
-        <button type="button" class="ub" @click="runUndo">撤销</button>
-        <button type="button" class="ux" aria-label="关闭" @click="closeUndo"><Icon name="x" :size="12" /></button>
+        <button type="button" class="ub" @click="runUndo">{{ tx('common.undo') }}</button>
+        <button type="button" class="ux" :aria-label="tx('common.close')" @click="closeUndo"><Icon name="x" :size="12" /></button>
       </div>
     </Transition>
   </Teleport>
@@ -206,8 +207,8 @@ function dismissToast(id: number) {
       @enter="resolveDialog(true)"
     />
     <template #footer>
-      <Button @click="resolveDialog(false)">取消</Button>
-      <Button :variant="dialog?.danger ? 'destructive' : 'primary'" @click="resolveDialog(true)">{{ dialog?.ok ?? "确定" }}</Button>
+      <Button @click="resolveDialog(false)">{{ tx('common.cancel') }}</Button>
+      <Button :variant="dialog?.danger ? 'destructive' : 'primary'" @click="resolveDialog(true)">{{ dialog?.ok ?? tx('common.ok') }}</Button>
     </template>
   </Dialog>
 </template>

@@ -12,6 +12,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { t, type Key } from "../i18n";
 import { isTauri } from "../lib/api";
 import { state } from "../lib/store";
 import Icon from "./Icon.vue";
@@ -23,16 +24,16 @@ import { useIndicator } from "./ui/useIndicator";
 
 const route = useRoute();
 
-const nav = [
-  { to: "/", label: "概览", icon: "home", match: (p: string) => p === "/" },
+const nav: { to: string; label: Key; icon: string; match: (p: string) => boolean }[] = [
+  { to: "/", label: "nav.overview", icon: "home", match: (p: string) => p === "/" },
   {
     to: "/apps",
-    label: "明细",
+    label: "nav.apps",
     icon: "list",
     match: (p: string) => p === "/apps" || p === "/web" || p.startsWith("/app/") || p.startsWith("/site/"),
   },
-  { to: "/categories", label: "分类", icon: "layers", match: (p: string) => p.startsWith("/categories") },
-  { to: "/settings", label: "设置", icon: "settings", match: (p: string) => p.startsWith("/settings") },
+  { to: "/categories", label: "nav.categories", icon: "layers", match: (p: string) => p.startsWith("/categories") },
+  { to: "/settings", label: "nav.settings", icon: "settings", match: (p: string) => p.startsWith("/settings") },
 ];
 const activeIdx = computed(() => nav.findIndex((n) => n.match(route.path)));
 const capsule = ref<HTMLElement>();
@@ -58,7 +59,8 @@ const minimize = () => win?.minimize();
 const toggleMax = () => win?.toggleMaximize();
 // A close request: the shell hides the window to the tray, saves its size and tells store.ts to stop refreshing.
 const hide = () => win?.close();
-const closeTip = computed(() => (state.config?.General.ShowTrayIcon === false ? "关闭窗口" : "关闭到托盘"));
+const maxTip = computed(() => t(maximized.value ? "top.restore" : "top.maximize"));
+const closeTip = computed(() => (state.config?.General.ShowTrayIcon === false ? t("top.close") : t("top.closeToTray")));
 </script>
 
 <template>
@@ -82,11 +84,11 @@ const closeTip = computed(() => (state.config?.General.ShowTrayIcon === false ? 
         class="nav-item"
         :data-active="i === activeIdx ? 'true' : undefined"
         :aria-current="i === activeIdx ? 'page' : undefined"
-        :title="n.to === '/settings' && state.update ? `有新版本 ${state.update.version}，在「关于」里` : undefined"
+        :title="n.to === '/settings' && state.update ? t('top.update', { v: state.update.version }) : undefined"
         draggable="false"
       >
         <Icon :name="n.icon" :size="13" class="nav-ic" />
-        <span>{{ n.label }}</span>
+        <span>{{ t(n.label) }}</span>
         <i v-if="n.to === '/settings' && state.update" class="new" />
       </router-link>
     </nav>
@@ -96,8 +98,8 @@ const closeTip = computed(() => (state.config?.General.ShowTrayIcon === false ? 
       <div id="tb-period" class="tb-period" />
       <Divider vertical :height="16" :spacing="2" class="wc-div" />
       <div class="wc">
-        <button type="button" title="最小化" aria-label="最小化" @click="minimize"><Icon name="min" :size="14" :stroke="1.5" /></button>
-        <button type="button" :title="maximized ? '还原' : '最大化'" :aria-label="maximized ? '还原' : '最大化'" @click="toggleMax">
+        <button type="button" :title="t('top.minimize')" :aria-label="t('top.minimize')" @click="minimize"><Icon name="min" :size="14" :stroke="1.5" /></button>
+        <button type="button" :title="maxTip" :aria-label="maxTip" @click="toggleMax">
           <Icon :name="maximized ? 'restore' : 'max'" :size="12" :stroke="1.5" />
         </button>
         <button type="button" class="close" :title="closeTip" :aria-label="closeTip" @click="hide">

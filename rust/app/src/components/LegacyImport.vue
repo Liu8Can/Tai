@@ -7,6 +7,8 @@
 // cached views refetch; the toast survives the reload through sessionStorage.
 import { computed, onMounted, ref, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { t as tx, tn } from "../i18n";
+import { dateText } from "../i18n/fmt";
 import { api, isTauri, type LegacyCandidate } from "../lib/api";
 import { errText } from "../lib/err";
 import { legacyDialog } from "../lib/legacy";
@@ -36,17 +38,13 @@ const current = computed(() => list.value.find((c) => c.dir === selected.value) 
 const usable = (c: LegacyCandidate) => !c.error && c.days > 0;
 const canImport = computed(() => !!current.value && !current.value.running && usable(current.value) && !busy.value);
 const title = computed(() => {
-  if (step.value === "done") return "导入完成";
-  return manual.value || scanning.value || !list.value.length ? "从 1.x 导入" : "发现 1.x 的记录";
+  if (step.value === "done") return tx("legacy.title.done");
+  return tx(manual.value || scanning.value || !list.value.length ? "legacy.title.manual" : "legacy.title.found");
 });
 
 const best = (cs: LegacyCandidate[]) => cs.find(usable) ?? cs[0];
 
-function day(s: string | null) {
-  if (!s) return "";
-  const [y, m, d] = s.split("-").map(Number);
-  return `${y}/${m}/${d}`;
-}
+const day = (s: string | null) => (s ? dateText("date.ymdNum", s) : "");
 function size(b: number) {
   const mb = b / 1024 / 1024;
   if (mb >= 10) return `${Math.round(mb)} MB`;
@@ -54,10 +52,10 @@ function size(b: number) {
   return `${Math.max(1, Math.round(b / 1024))} KB`;
 }
 function facts(c: LegacyCandidate) {
-  if (c.error) return "无法读取这个数据库";
-  if (!c.days) return `没有记录 · ${size(c.dbBytes)}`;
-  const range = c.firstDay === c.lastDay ? day(c.firstDay) : `${day(c.firstDay)} – ${day(c.lastDay)}`;
-  return `${range} · ${c.days} 天 · ${size(c.dbBytes)}`;
+  if (c.error) return tx("legacy.unreadable");
+  if (!c.days) return tx("legacy.empty", { size: size(c.dbBytes) });
+  const range = c.firstDay === c.lastDay ? day(c.firstDay) : tx("date.range.spaced", { a: day(c.firstDay), b: day(c.lastDay) });
+  return `${tn("period.rangeDays", c.days, { range })} · ${size(c.dbBytes)}`;
 }
 /** Truncate in the middle so both the drive and the folder name stay visible. */
 function mid(s: string, max = 52) {
@@ -135,7 +133,7 @@ async function recheck() {
   try {
     const fresh = await api.legacyInspect(c.dir);
     list.value = list.value.map((x) => (x.dir === c.dir ? fresh : x));
-    if (fresh.running) toast("1.x 还在运行", "error");
+    if (fresh.running) toast(tx("legacy.stillRunning"), "error");
   } catch (e) {
     fail(e);
   } finally {
@@ -145,7 +143,7 @@ async function recheck() {
 
 async function pickFolder() {
   pickError.value = "";
-  const dir = await openDialog({ directory: true, title: "选择 1.x 所在的文件夹" });
+  const dir = await openDialog({ directory: true, title: tx("legacy.chooseTitle") });
   if (typeof dir !== "string") return;
   try {
     const c = await api.legacyInspect(dir);
@@ -170,8 +168,7 @@ async function doImport() {
   importError.value = "";
   try {
     const r = await api.legacyImport(c.dir);
-    doneText = `已导入 ${r.days} 天的记录`;
-    if (r.backup) doneText += "，原来的记录已备份到 Data\\backup";
+    doneText = tn(r.backup ? "legacy.doneBackup" : "legacy.done", r.days);
     // The autostart step's lead text confirms success; the toast comes after the reload.
     if (r.autostart) {
       step.value = "done";
@@ -225,10 +222,10 @@ function onClosed() {
     @close="onClosed"
   >
     <template v-if="step === 'pick'">
-      <p class="lead">复制旧版的记录、图标和设置到 2.0，旧版文件不会改动。</p>
+      <p class="lead">{{ tx('legacy.lead') }}</p>
 
-      <div v-if="scanning" class="empty"><span class="spin" />正在查找…</div>
-      <div v-else-if="!list.length" class="empty">没有找到 1.x 的文件夹，可以手动选择。</div>
+      <div v-if="scanning" class="empty"><span class="spin" />{{ tx('legacy.scanning') }}</div>
+      <div v-else-if="!list.length" class="empty">{{ tx('legacy.noFolder') }}</div>
       <div v-else class="list" role="radiogroup">
         <button
           v-for="c in list"
@@ -251,40 +248,40 @@ function onClosed() {
 
       <div v-if="current?.running" class="note warn">
         <Icon name="alert" :size="13" />
-        <span class="grow">1.x 正在运行，请先在托盘里退出它</span>
-        <Button size="sm" variant="outline" icon="refresh" :loading="checking" @click="recheck">重新检查</Button>
+        <span class="grow">{{ tx('legacy.running') }}</span>
+        <Button size="sm" variant="outline" icon="refresh" :loading="checking" @click="recheck">{{ tx('legacy.check') }}</Button>
       </div>
       <div v-if="hasRows && list.length" class="note warn">
         <Icon name="alert" :size="13" />
-        <span>会替换 2.0 现在的记录，导入前会自动备份</span>
+        <span>{{ tx('legacy.replaces') }}</span>
       </div>
       <div v-if="pickError" class="note err"><Icon name="alert" :size="13" /><span>{{ pickError }}</span></div>
       <div v-if="importError" class="note err"><Icon name="alert" :size="13" /><span>{{ importError }}</span></div>
     </template>
 
     <template v-else>
-      <p class="lead">{{ doneText }}。</p>
+      <p class="lead">{{ tx('legacy.doneLead', { text: doneText }) }}</p>
       <div v-if="autostartMsg !== 'off'" class="note warn">
         <Icon name="alert" :size="13" />
-        <span>1.x 的开机自启还开着，两个版本会同时记录</span>
+        <span>{{ tx('legacy.autostartOn') }}</span>
       </div>
-      <div v-if="autostartMsg === 'off'" class="note ok"><Icon name="check" :size="13" /><span>已关掉 1.x 的开机自启</span></div>
+      <div v-if="autostartMsg === 'off'" class="note ok"><Icon name="check" :size="13" /><span>{{ tx('legacy.autostartOff') }}</span></div>
       <div v-if="autostartMsg === 'denied'" class="note err">
-        <Icon name="alert" :size="13" /><span>没有权限，请在 1.x 的设置里关掉开机自启</span>
+        <Icon name="alert" :size="13" /><span>{{ tx('legacy.autostartDenied') }}</span>
       </div>
     </template>
 
     <template #footer>
       <template v-if="step === 'pick'">
-        <Button variant="ghost" :disabled="busy" @click="dismiss">{{ manual ? "取消" : "不用了" }}</Button>
-        <Button icon="folderopen" :disabled="busy" @click="pickFolder">选择文件夹…</Button>
+        <Button variant="ghost" :disabled="busy" @click="dismiss">{{ tx(manual ? 'common.cancel' : 'legacy.noThanks') }}</Button>
+        <Button icon="folderopen" :disabled="busy" @click="pickFolder">{{ tx('legacy.choose') }}</Button>
         <Button variant="primary" icon="download" :loading="busy" :disabled="!canImport" @click="doImport">
-          {{ busy ? "正在导入…" : "导入" }}
+          {{ tx(busy ? 'legacy.importing' : 'legacy.import') }}
         </Button>
       </template>
       <template v-else>
-        <Button v-if="autostartMsg !== 'off'" icon="power" :loading="disabling" @click="disableAutostart">关掉 1.x 自启</Button>
-        <Button variant="primary" @click="finish(doneText)">完成</Button>
+        <Button v-if="autostartMsg !== 'off'" icon="power" :loading="disabling" @click="disableAutostart">{{ tx('legacy.disable') }}</Button>
+        <Button variant="primary" @click="finish(doneText)">{{ tx('common.done') }}</Button>
       </template>
     </template>
   </Dialog>

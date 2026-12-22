@@ -2,6 +2,7 @@
 // Create / edit dialog for app and web categories (built on ui/Dialog).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { t } from "../i18n";
 import { api, emojiIconFile, iconUrl, EMOJI_COUNT, type Category, type WebCategory } from "../lib/api";
 import { fail, loadCategories, state, toast } from "../lib/store";
 import { reminderNote } from "../lib/reminders";
@@ -19,19 +20,19 @@ const emit = defineEmits<{ close: [saved: boolean, id?: number] }>();
  *  design/12 §2) plus a neutral, generated once so a category can keep a stable colour across palette rolls. The
  *  display layer (lib/charts normalizeColor) evens out lightness for both themes. The live palette row (below) is
  *  listed first and is the default for a new category. */
-const HUE_NAMES = ["红", "橙", "琥珀", "黄", "青柠", "绿", "青", "湖蓝", "蓝", "靛", "紫", "品红"];
+const HUES = ["red", "orange", "amber", "yellow", "lime", "green", "teal", "cyan", "blue", "indigo", "purple", "magenta"] as const;
 const SWATCHES = [
-  ...HUE_NAMES.map((n, i) => ({ c: oklch(0.64, 0.17, 25 + i * 30), n })),
-  { c: oklch(0.55, 0.012, 286), n: "锌灰" },
+  ...HUES.map((n, i) => ({ c: oklch(0.64, 0.17, 25 + i * 30), n: `color.${n}` as const })),
+  { c: oklch(0.55, 0.012, 286), n: "color.gray" as const },
 ];
 /** The 8 chart colours of the current (random) palette, resolved to hex so they can be stored in the DB. */
 const toHex = (css: string) => {
   const [r, g, b] = parseRgb(resolveColor(css));
   return "#" + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, "0")).join("");
 };
-const paletteSwatches = ref<{ c: string; n: string }[]>([]);
+const paletteSwatches = ref<{ c: string; n: number }[]>([]);
 const readPalette = () =>
-  (paletteSwatches.value = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ c: toHex(`var(--chart-${i})`), n: `当前配色 ${i}` })));
+  (paletteSwatches.value = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ c: toHex(`var(--chart-${i})`), n: i })));
 /** colours already used by the other categories of this kind (web categories must be unique) */
 const used = () =>
   new Set(
@@ -57,7 +58,7 @@ const form = reactive({
   id: v?.id ?? 0,
   name: v?.name ?? "",
   iconFile: v?.iconFile || emojiIconFile(1 + ((Math.random() * EMOJI_COUNT) | 0)),
-  color: v?.color || SWATCHES[(Math.random() * HUE_NAMES.length) | 0].c,
+  color: v?.color || SWATCHES[(Math.random() * HUES.length) | 0].c,
   isDirectoryMatch: v?.isDirectoryMatch ?? false,
   directories: [...(v?.directories ?? [])],
 });
@@ -73,9 +74,9 @@ let suspended = false;
 const isPreset = computed(() => [...SWATCHES, ...paletteSwatches.value].some((s) => s.c === form.color.toLowerCase()));
 /** what the rest of the app will display (DB colour through lib/charts normalizeColor) */
 const shown = computed(() => (/^#[0-9a-f]{6}$/i.test(form.color) ? normalizeColor(form.color) : form.color));
-const noun = props.kind === "app" ? "应用" : "网站";
-const title = editing ? "编辑分类" : "新建分类";
-const description = editing ? undefined : `新建一个${noun}分类，之后可在分类中添加${noun}`;
+const kind = props.kind === "app" ? "app" : "site";
+const title = computed(() => t(editing ? "catEdit.title.edit" : "catEdit.title.new"));
+const description = computed(() => (editing ? undefined : t(`catEdit.desc.${kind}`)));
 
 function onClosed() {
   if (suspended) return;
@@ -90,7 +91,7 @@ function pickEmoji(i: number) {
 
 async function addDir() {
   try {
-    const d = await openDialog({ directory: true, multiple: false, title: "选择要匹配的目录" });
+    const d = await openDialog({ directory: true, multiple: false, title: t("catEdit.pickFolder") });
     if (typeof d === "string" && d && !form.directories.includes(d)) form.directories.push(d);
   } catch (e) {
     fail(e);
@@ -101,7 +102,7 @@ async function save() {
   const name = form.name.trim();
   if (!name) {
     invalid.value = true;
-    toast("请输入分类名称", "error");
+    toast(t("catEdit.needName"), "error");
     return;
   }
   saving.value = true;
@@ -119,7 +120,7 @@ async function save() {
       savedId = await api.saveWebCategory({ id: form.id, name, iconFile: form.iconFile, color: form.color });
     }
     await loadCategories();
-    toast(editing ? "已保存" : `已创建分类「${name}」`);
+    toast(editing ? t("common.saved") : t("catEdit.created", { name }));
     saved = true;
     open.value = false;
   } catch (e) {
@@ -133,7 +134,7 @@ async function remove() {
   // The imperative confirm dialog is mounted before us and would render underneath; hide ourselves meanwhile.
   suspended = true;
   open.value = false;
-  const ok = await confirm("删除分类", `确定删除「${v?.name ?? form.name}」吗？其中的${noun}将变为未分类${reminderNote(props.kind === "app" ? "app" : "site", form.id)}。`, { ok: "删除", danger: true });
+  const ok = await confirm(t("catEdit.delete.title"), t(`catEdit.delete.${kind}`, { name: v?.name ?? form.name, note: reminderNote(kind, form.id) }), { ok: t("common.delete"), danger: true });
   if (!ok) {
     open.value = true;
     await nextTick();
@@ -146,7 +147,7 @@ async function remove() {
     if (props.kind === "app") await api.deleteCategory(form.id);
     else await api.deleteWebCategory(form.id);
     await loadCategories();
-    toast("已删除");
+    toast(t("common.deleted"));
     saved = true;
   } catch (e) {
     fail(e);
@@ -160,14 +161,14 @@ async function remove() {
     <div class="form">
       <!-- name + icon -->
       <div class="fr">
-        <label class="fl">名称</label>
+        <label class="fl">{{ t('catEdit.name') }}</label>
         <div class="fc row-6">
           <button
             type="button"
             class="emo-btn"
             :class="{ on: pickingIcon }"
             :style="{ '--c': shown }"
-            title="选择图标"
+            :title="t('catEdit.pickIcon')"
             @click="pickingIcon = !pickingIcon"
           >
             <img v-if="iconUrl(form.iconFile)" :src="iconUrl(form.iconFile)" alt="" />
@@ -177,7 +178,7 @@ async function remove() {
           <Input
             v-model="form.name"
             class="grow"
-            placeholder="例如：开发、娱乐、学习"
+            :placeholder="t('catEdit.namePlaceholder')"
             :maxlength="20"
             :invalid="invalid"
             autofocus
@@ -191,7 +192,7 @@ async function remove() {
 
       <!-- emoji grid (inline: a Popover would render under the dialog mask) -->
       <Transition name="grid">
-        <div v-if="pickingIcon" class="emojis" role="listbox" aria-label="图标">
+        <div v-if="pickingIcon" class="emojis" role="listbox" :aria-label="t('catEdit.icon')">
           <button
             v-for="i in EMOJI_COUNT"
             :key="i"
@@ -208,10 +209,10 @@ async function remove() {
 
       <!-- colour -->
       <div class="fr top">
-        <label class="fl">颜色</label>
+        <label class="fl">{{ t('catEdit.color') }}</label>
         <div class="fc">
           <div v-if="paletteSwatches.length" class="swatches">
-            <span class="pl">当前配色</span>
+            <span class="pl">{{ t('catEdit.palette') }}</span>
             <button
               v-for="s in paletteSwatches"
               :key="s.n"
@@ -219,12 +220,12 @@ async function remove() {
               class="sw"
               :class="{ on: form.color.toLowerCase() === s.c }"
               :style="{ background: s.c }"
-              :title="s.n"
+              :title="t('catEdit.paletteN', { n: s.n })"
               @click="form.color = s.c"
             />
           </div>
           <div class="swatches more">
-            <span class="pl">更多</span>
+            <span class="pl">{{ t('catEdit.more') }}</span>
             <button
               v-for="s in SWATCHES"
               :key="s.c"
@@ -232,10 +233,10 @@ async function remove() {
               class="sw"
               :class="{ on: form.color.toLowerCase() === s.c }"
               :style="{ background: s.c }"
-              :title="s.n"
+              :title="t(s.n)"
               @click="form.color = s.c"
             />
-            <label class="sw custom" :class="{ on: !isPreset }" :style="!isPreset ? { background: shown } : undefined" title="自定义颜色">
+            <label class="sw custom" :class="{ on: !isPreset }" :style="!isPreset ? { background: shown } : undefined" :title="t('catEdit.customColor')">
               <Icon v-if="isPreset" name="plus" :size="10" :stroke="2.5" />
               <input v-model="form.color" type="color" />
             </label>
@@ -246,9 +247,9 @@ async function remove() {
       <!-- directory match (apps only) -->
       <template v-if="kind === 'app'">
         <div class="fr">
-          <label class="fl">目录匹配</label>
+          <label class="fl">{{ t('catEdit.folders') }}</label>
           <div class="fc row">
-            <span class="hint">新应用位于以下目录时自动归入此分类</span>
+            <span class="hint">{{ t('catEdit.foldersHint') }}</span>
             <Switch v-model="form.isDirectoryMatch" size="sm" class="ml-auto" />
           </div>
         </div>
@@ -256,18 +257,18 @@ async function remove() {
           <div v-for="(d, i) in form.directories" :key="d" class="dir">
             <Icon name="folder" :size="12" class="dic" />
             <span class="mono truncate" :title="d">{{ d }}</span>
-            <IconButton icon="x" size="sm" title="移除" danger @click="form.directories.splice(i, 1)" />
+            <IconButton icon="x" size="sm" :title="t('common.remove')" danger @click="form.directories.splice(i, 1)" />
           </div>
-          <div v-if="!form.directories.length" class="dempty">还没有目录</div>
-          <Button size="sm" icon="folderopen" class="add-dir" @click="addDir">添加目录</Button>
+          <div v-if="!form.directories.length" class="dempty">{{ t('catEdit.noFolders') }}</div>
+          <Button size="sm" icon="folderopen" class="add-dir" @click="addDir">{{ t('catEdit.addFolder') }}</Button>
         </div>
       </template>
     </div>
 
     <template #footer>
-      <Button v-if="editing" variant="ghost" icon="trash" class="del" :disabled="saving" @click="remove">删除</Button>
-      <Button :disabled="saving" @click="open = false">取消</Button>
-      <Button variant="primary" :loading="saving" @click="save">{{ editing ? "保存" : "创建" }}</Button>
+      <Button v-if="editing" variant="ghost" icon="trash" class="del" :disabled="saving" @click="remove">{{ t('common.delete') }}</Button>
+      <Button :disabled="saving" @click="open = false">{{ t('common.cancel') }}</Button>
+      <Button variant="primary" :loading="saving" @click="save">{{ t(editing ? 'common.save' : 'common.create') }}</Button>
     </template>
   </Dialog>
 </template>
