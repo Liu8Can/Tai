@@ -4,6 +4,7 @@
 import { ALL_COLUMNS, type ColumnKey, type SortKey } from "../../lib/catalog";
 import { normalizeColor, tokens } from "../../lib/charts";
 import { state } from "../../lib/store";
+import { lang, t } from "../../i18n";
 import type { CatalogKind } from "../../lib/api";
 
 /** Layout columns (`sub` is not a column: it toggles the muted process / domain inside the name cell). */
@@ -38,6 +39,8 @@ const ORDER: LayoutKey[] = ["cb", "name", "cat", "last", "t", "cmp", "ever", "sh
 export const WIDE_ONLY: ColumnKey[] = ["share", "first", "nd", "pr"];
 /** `t` when it also shows 日均 under the time (multi-day periods, #185). */
 const T_AVG_WIDTH = 62;
+/** `last` where the words are longer than in Chinese ("2 days ago"). */
+const LAST_WIDTH = 82;
 /** Name column floor (§2.4). */
 export const NAME_MIN = 120;
 const GAP = 6;
@@ -66,7 +69,9 @@ export interface ColLayout {
  *  `avg`: the period column shows 日均 too. */
 export function layoutColumns(chosen: ColumnKey[], rowWidth: number, avg = false): ColLayout {
   const inner = rowWidth - 2 * ROW_PAD;
-  const defs = avg ? { ...DEFS, t: { ...DEFS.t, width: T_AVG_WIDTH } } : DEFS;
+  const defs = { ...DEFS };
+  if (avg) defs.t = { ...DEFS.t, width: T_AVG_WIDTH };
+  if (!lang.value.startsWith("zh")) defs.last = { ...DEFS.last, width: LAST_WIDTH };
   let keys = ORDER.filter((k) => k === "cb" || k === "name" || k === "chev" || (chosen as string[]).includes(k));
   const nameW = () => inner - keys.reduce((s, k) => s + defs[k].width, 0) - GAP * (keys.length - 1);
   const dropped: LayoutKey[] = [];
@@ -111,10 +116,11 @@ export function catList(kind: CatalogKind): CatLook[] {
       name: c.name,
       color: !c.color ? "var(--chart-ink)" : achromatic(c.color) ? "var(--chart-ink)" : normalizeColor(c.color),
     })),
-    { id: 0, name: "未分类", color: null },
+    { id: 0, name: t("cat.uncategorized"), color: null },
   ];
 }
-
+/** The name in a narrow cell. */
+export const cellName = (c: CatLook): string => (c.id === 0 ? t("cat.uncategorizedCell") : c.name);
 
 // ------------------------------------------------------------------ text measuring (process name hide rule, §2.4)
 

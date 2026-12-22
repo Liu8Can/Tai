@@ -4,7 +4,7 @@
 import { computed } from "vue";
 import type { CatalogKind } from "../lib/api";
 import { state } from "../lib/store";
-import { catList } from "./apps/listCols";
+import { catList, cellName } from "./apps/listCols";
 
 const props = defineProps<{ kind: CatalogKind; id: number; compact?: boolean }>();
 const look = computed(() => {
@@ -17,7 +17,7 @@ const look = computed(() => {
 <template>
   <span class="cat" :class="{ compact }" :title="look.name">
     <i class="dot" :class="{ none: look.color === null }" :style="look.color ? { background: look.color } : undefined" />
-    <span v-if="!compact" class="cn" :class="{ unc: look.id === 0 }">{{ look.name }}</span>
+    <span v-if="!compact" class="cn" :class="{ unc: look.id === 0 }">{{ cellName(look) }}</span>
   </span>
 </template>
 

@@ -3,6 +3,7 @@
 // `[−] 已选 3 个 · 改分类 ▾ · 忽略 · 取消 …… 符合 168 个`. The leading box is half-checked (never ✓, so it does not read
 // as "all selected"); the right side only appears when a filter is on.
 import { ref } from "vue";
+import { t, tn } from "../../i18n";
 import Icon from "../Icon.vue";
 import { Popover } from "../ui";
 import CatPicker from "./CatPicker.vue";
@@ -24,21 +25,21 @@ function pick(id: number | null) {
 </script>
 
 <template>
-  <div class="lfoot batch" role="toolbar" aria-label="批量操作">
-    <button type="button" class="half" title="取消选择" aria-label="取消选择" @click="emit('clear')">
+  <div class="lfoot batch" role="toolbar" :aria-label="t('apps.batch')">
+    <button type="button" class="half" :title="t('apps.batch.clear')" :aria-label="t('apps.batch.clear')" @click="emit('clear')">
       <Icon name="minus" :size="10" :stroke="2.8" />
     </button>
-    <b class="tnum">已选 {{ count }} 个</b>
+    <b class="tnum">{{ t("apps.batch.n", { n: count }) }}</b>
     <Popover v-model:open="open" placement="top" align="start" :offset="6">
       <template #trigger="{ toggle }">
-        <button type="button" class="bb" :disabled="busy" @click="toggle">改分类<Icon name="down" :size="10" :stroke="2.2" /></button>
+        <button type="button" class="bb" :disabled="busy" @click="toggle">{{ t("menu.list.category") }}<Icon name="down" :size="10" :stroke="2.2" /></button>
       </template>
       <CatPicker :cats="cats" :current="null" check create @pick="pick" />
     </Popover>
-    <button type="button" class="bb ghost" :disabled="busy" @click="emit('ignore')">忽略</button>
-    <button type="button" class="bb ghost" @click="emit('clear')">取消</button>
+    <button type="button" class="bb ghost" :disabled="busy" @click="emit('ignore')">{{ t("common.ignore") }}</button>
+    <button type="button" class="bb ghost" @click="emit('clear')">{{ t("common.cancel") }}</button>
     <span class="sp" />
-    <span v-if="matched !== null" class="mu tnum">符合 {{ matched }} 个</span>
+    <span v-if="matched !== null" class="mu tnum">{{ tn("apps.batch.match", matched) }}</span>
   </div>
 </template>
 

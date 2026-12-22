@@ -91,13 +91,12 @@ watch([kind, sel], hideTip);
 const ww = useWindowWidth();
 const narrow = computed(() => ww.value < 1200);
 const wide = computed(() => ww.value >= 1800);
-const swarmLabel = computed(() => (kind.value === "site" ? "零碎网站有多少" : "零碎程序有多少"));
 </script>
 
 <template>
   <div class="apps-root">
     <Teleport to="#tb-title" defer>
-      <span class="tb-t" :title="`明细 · ${title}`">明细 · {{ title }}</span>
+      <span class="tb-t" :title="tx('apps.title', { period: title })">{{ tx("apps.title", { period: title }) }}</span>
     </Teleport>
     <Teleport to="#tb-period" defer>
       <PeriodNav v-model:period="period" v-model:anchor="anchor" v-model:end="endD" :periods="PERIODS" hotkeys size="sm" />
@@ -116,13 +115,13 @@ const swarmLabel = computed(() => (kind.value === "site" ? "零碎网站有多�
       </template>
       <template v-else>
         <div class="cell r">
-          <TabbedCard :labels="['一天里几点用', '常一起用的']" :cell="0">
+          <TabbedCard :labels="[tx('apps.ridge.title'), tx('apps.co.title')]" :cell="0">
             <template #a><RidgeCard :kind="kind" :sel="sel" :show-background="showBg" /></template>
             <template #b><CoUseCard :kind="kind" :sel="sel" :show-background="showBg" /></template>
           </TabbedCard>
         </div>
         <div class="cell l">
-          <TabbedCard :labels="['从哪天开始用的', swarmLabel]" :cell="1">
+          <TabbedCard :labels="[tx('apps.life.title'), tx(`apps.swarm.title.${kind}`)]" :cell="1">
             <template #a>
               <LifelineCard :kind="kind" :sel="sel" :show-background="showBg" :list-total="listStats?.total" :list-stale="listStats?.stale" />
             </template>

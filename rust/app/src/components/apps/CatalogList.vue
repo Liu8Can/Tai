@@ -29,6 +29,7 @@
 // ====================================================================================================================
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
+import { t as tx, tn } from "../../i18n";
 import { api, type Spark } from "../../lib/api";
 import { appListMenu, ignoreMany, selectionMenu, siteListMenu, toggleIgnoreSite, type ListMenuCtx } from "../../lib/actions";
 import type { AppHourCell } from "../../lib/api";
@@ -49,7 +50,6 @@ import {
   loadPrefs,
   matchQuery,
   periodHeader,
-  periodWord,
   readListState,
   sameListQuery,
   saveColumns,
@@ -74,7 +74,7 @@ import {
 import { iconColor } from "../../lib/iconColor";
 import { fail, state, toast } from "../../lib/store";
 import { copyText, menu, openMenu } from "../../lib/ui";
-import { vsPrev } from "../../lib/period";
+import { periodIn, periodRef, vsPrev } from "../../lib/period";
 import { addDays, dur, parseYmd, selToQuery, spanDays, today, ymd, type Sel } from "../../lib/time";
 import Icon from "../Icon.vue";
 import { Button, Skeleton } from "../ui";
@@ -310,8 +310,8 @@ const cats = computed<CatLook[]>(() => {
 });
 const lookById = computed(() => new Map(cats.value.map((c) => [c.id, c])));
 const known = computed(() => new Set(cats.value.filter((c) => c.id !== 0).map((c) => c.id)));
-const UNC: CatLook = { id: 0, name: "未分类", color: null };
-const lookOf = (it: CatalogItem) => lookById.value.get(catOf(it, known.value)) ?? UNC;
+/** `catOf` gives a known id or 0, and `cats` has both. */
+const lookOf = (it: CatalogItem) => lookById.value.get(catOf(it, known.value))!;
 // a 分类 id this tab does not know (stale URL, the other tab's numbering) would show 未分类 and match nothing
 watch(
   [known, () => ls.cat],
@@ -340,7 +340,7 @@ const filtered = computed(() => {
 const rows = computed(() => {
   const look = lookById.value;
   const kn = known.value;
-  return sortRows(filtered.value, sortState.value, (r) => look.get(catOf(r, kn))?.name ?? "未分类");
+  return sortRows(filtered.value, sortState.value, (r) => look.get(catOf(r, kn))!.name);
 });
 const filterOn = computed(() => !!ls.q.trim() || ls.scope !== "all" || ls.cat !== null);
 const periodTotal = computed(() => base.value.reduce((s, r) => s + r.period, 0));
@@ -497,7 +497,7 @@ const groupOpt = computed(() => ({
   multiDay: multiDay.value,
   focusDay: focusDay.value || undefined,
   priorBefore: extendBack.value ? rng.value.start : undefined,
-  focusWord: rng.value.live ? "今天" : periodHeader(props.sel),
+  focusWord: rng.value.live ? tx("period.in.today") : periodIn(periodRef(props.sel, "head")),
 }));
 const feedEntries = computed<Entry[]>(() => {
   if (!data.value[ls.tab]) return [];
@@ -652,10 +652,14 @@ const ctxLine = computed(() => {
  *  view, each clock hour capped at 60 m; not per scroll frame: a year holds ~40k rows). */
 const feedMeta = computed(() => {
   const { n, secs } = feedSummary(feedEntries.value, rng.value.start, rng.value.dataEnd);
-  const more = ls.tab === "sites" && pages.value.length < pageTotal.value && !extendBack.value ? "+" : "";
-  return `${n}${more} 个${feedUnit.value} · ${dur(secs, true)}`;
+  const more = ls.tab === "sites" && pages.value.length < pageTotal.value && !extendBack.value;
+  return countText(n, secs, more);
 });
-const feedUnit = computed(() => (ls.tab === "apps" ? "应用" : "网页"));
+/** 3 个应用 · 52m; `more`: further pages are still to come, 400+ 个网页. */
+function countText(n: number, secs: number, more = false): string {
+  const count = tn(ls.tab === "apps" ? "common.nApps" : "common.nPages", more ? 2 : n, { n: more ? `${n}+` : n });
+  return `${count} · ${dur(secs, true)}`;
+}
 const pageTitle = (p: WebHistoryRow) => p.title?.trim() || pathOf(p.url, p.domain);
 /** Grey second text of a page row: the site (alias / domain), unless the title already says just that. */
 function pageSub(p: WebHistoryRow): string {
@@ -664,22 +668,31 @@ function pageSub(p: WebHistoryRow): string {
   return t === sub.toLowerCase() || t === p.domain.toLowerCase() || t === pathOf(p.url, p.domain).toLowerCase() ? "" : sub;
 }
 
-/** 日均 in the tooltip of a feed row (its own time is one hour). `who`: whose average, when the row is something else. */
-const avgTip = (it: CatalogItem, who = "") =>
-  avgDays.value && it.period ? `\n${who}${periodWord(props.sel)}日均 ${durShort(it.period / avgDays.value)}` : "";
+/** The period inside a sentence. */
+const inPeriod = computed(() => periodIn(periodRef(props.sel, "word")));
+/** The second part of a feed row's tooltip: its hour and, over several days, the 日均 of the app (or of the page's site). */
+function hourTip(secs: number, it: CatalogItem | null, k: "apps.tip.avg" | "apps.tip.avgSite"): string {
+  const hour = tx("apps.tip.hour", { dur: dur(secs) });
+  return avgDays.value && it?.period ? `${hour}\n${tx(k, { period: inPeriod.value, dur: durShort(it.period / avgDays.value) })}` : hour;
+}
+function pageTip(e: Extract<Entry, { k: "page" }>): string {
+  const urls = e.urls.slice(0, 6);
+  if (e.urls.length > 6) urls.push(tx("apps.tip.urls", { n: e.urls.length }));
+  return [pageTitle(e.page), ...urls, hourTip(e.secs, e.item, "apps.tip.avgSite")].join("\n");
+}
 
 const headers = computed<Record<LayoutKey, string>>(() => ({
   cb: "",
-  name: ls.tab === "apps" ? "应用" : "网站",
-  cat: "分类",
-  last: "最近使用",
+  name: tx(ls.tab === "apps" ? "common.app" : "common.site"),
+  cat: tx("common.category"),
+  last: tx("list.sort.last"),
   t: periodHeader(props.sel),
   cmp: cmpHeader(props.sel),
-  ever: "一共",
-  share: "占比",
-  first: "第一次用",
-  nd: "用过几天",
-  pr: "常用时段",
+  ever: tx("apps.col.ever"),
+  share: tx("common.share"),
+  first: tx("list.sort.first"),
+  nd: tx("list.sort.nd"),
+  pr: tx("apps.col.pr"),
   tr: trendHeader(props.sel),
   chev: "",
 }));
@@ -913,8 +926,8 @@ async function setCategory(ids: number[], catId: number): Promise<boolean> {
     const next = (data.value[tab] ?? []).map(patch);
     data.value = { ...data.value, [tab]: next };
     for (const [k, v] of cache) if (k.startsWith(tab + "|")) cache.set(k, v.map(patch));
-    const name = lookById.value.get(catId)?.name ?? "未分类";
-    toast(ids.length > 1 ? `已把 ${ids.length} 个改成「${name}」` : `已改成「${name}」`);
+    const cat = lookById.value.get(catId)?.name ?? tx("cat.uncategorized");
+    toast(ids.length > 1 ? tx("apps.movedMany", { n: ids.length, cat }) : tx("apps.moved", { cat }));
     emit("changed");
     return true;
   } catch (e) {
@@ -1075,13 +1088,13 @@ function pageMenu(ev: MouseEvent, p: WebHistoryRow, it: CatalogItem | null, pick
   const ig = !!it?.ignored;
   const cur = it ? catOf(it, known.value) : null;
   openMenu(ev, [
-    { label: "打开网页", icon: "external", run: () => api.openUrl(p.url).catch(fail) },
-    { label: "复制网址", icon: "copy", run: () => copyText(p.url).then(() => toast("已复制"), fail) },
-    { label: "复制标题", icon: "copy", disabled: !p.title, run: () => copyText(p.title).then(() => toast("已复制"), fail) },
+    { label: tx("apps.page.open"), icon: "external", run: () => api.openUrl(p.url).catch(fail) },
+    { label: tx("apps.page.copyUrl"), icon: "copy", run: () => copyText(p.url).then(() => toast(tx("common.copied")), fail) },
+    { label: tx("apps.page.copyTitle"), icon: "copy", disabled: !p.title, run: () => copyText(p.title).then(() => toast(tx("common.copied")), fail) },
     "-",
-    { label: "查看网站", icon: "chart", disabled: !p.siteId, run: () => openPage(p) },
+    { label: tx("apps.page.site"), icon: "chart", disabled: !p.siteId, run: () => openPage(p) },
     {
-      label: "改分类",
+      label: tx("menu.list.category"),
       icon: "tag",
       shortcut: "›",
       disabled: !it,
@@ -1089,11 +1102,11 @@ function pageMenu(ev: MouseEvent, p: WebHistoryRow, it: CatalogItem | null, pick
         openMenu(at, [
           ...pickCats.map((c) => ({ label: c.name, checked: c.id === cur, run: () => it && void setCategory([it.id], c.id) })),
           "-",
-          { label: "新建分类…", icon: "plus", run: () => it && void setCategory([it.id], NEW_CATEGORY) },
+          { label: tx("menu.newCategory"), icon: "plus", run: () => it && void setCategory([it.id], NEW_CATEGORY) },
         ]),
     },
     {
-      label: ig ? "取消忽略" : "忽略这个网站",
+      label: tx(ig ? "menu.unignore" : "menu.list.ignoreSite"),
       icon: ig ? "eye" : "eyeoff",
       disabled: !site,
       run: async () => {
@@ -1120,7 +1133,7 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
 </script>
 
 <template>
-  <section class="clist" :class="{ dark: state.dark }" aria-label="全部应用">
+  <section class="clist" :class="{ dark: state.dark }" :aria-label="tx('apps.list')">
     <CatalogToolbar
       ref="toolbar"
       :tab="ls.tab"
@@ -1168,8 +1181,8 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
                 type="button"
                 class="box"
                 :class="{ on: selected.size > 0, idle: selected.size === 0 }"
-                :title="allSel ? '取消全选' : '全选'"
-                :aria-label="allSel ? '取消全选' : '全选'"
+                :title="tx(allSel ? 'apps.selectNone' : 'apps.selectAll')"
+                :aria-label="tx(allSel ? 'apps.selectNone' : 'apps.selectAll')"
                 @click="headBox"
               >
                 <Icon v-if="allSel" name="check" :size="10" :stroke="2.6" />
@@ -1197,17 +1210,17 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
           <div v-for="i in 14" :key="i" class="skr"><Skeleton :width="16" :height="16" :radius="4" /><Skeleton :width="90 + ((i * 37) % 80)" :height="10" /><span class="sp" /><Skeleton :width="60" :height="10" /></div>
         </div>
         <div v-else-if="failed && !items.length" class="empty">
-          <span>没能读出列表</span>
-          <button type="button" class="lnk" @click="reload">重试</button>
+          <span>{{ tx("apps.failed") }}</span>
+          <button type="button" class="lnk" @click="reload">{{ tx("common.retry") }}</button>
         </div>
         <div v-else-if="noSites" class="empty">
-          <span>还没有网站记录 · 装上浏览器插件后这里会列出每个网站</span>
-          <Button size="sm" @click="router.push('/settings#web')">去设置</Button>
+          <span>{{ tx("apps.noSites") }}</span>
+          <Button size="sm" @click="router.push('/settings#web')">{{ tx("apps.toSettings") }}</Button>
         </div>
         <div v-else-if="!entries.length" class="empty">
-          <span v-if="feedMode && !ls.q.trim() && ls.cat === null">{{ periodWord(sel) }}还没有用过的{{ ls.tab === "apps" ? "应用" : "网页" }}</span>
-          <span v-else>{{ ls.tab === "apps" ? "没有符合的应用" : "没有符合的网站" }}</span>
-          <button v-if="filterOn" type="button" class="lnk" @click="resetFilters">看全部</button>
+          <span v-if="feedMode && !ls.q.trim() && ls.cat === null">{{ tx(`apps.empty.${kind}`, { period: inPeriod }) }}</span>
+          <span v-else>{{ tx(`apps.noMatch.${kind}`) }}</span>
+          <button v-if="filterOn" type="button" class="lnk" @click="resetFilters">{{ tx("apps.showAll") }}</button>
         </div>
         <div v-else class="vbody" :class="{ busy: loading || feedBusy }" :style="{ height: bodyH + 'px' }">
           <div class="vwin" :style="{ transform: `translateY(${geo.off[win.start]}px)` }">
@@ -1215,15 +1228,15 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
               <div v-if="e.k === 'note'" class="g-note">{{ e.label }}</div>
               <div v-else-if="e.k === 'day'" class="g-day" :class="{ prior: e.prior }">
                 <span class="dl">{{ e.label }}</span>
-                <span class="dm tnum">{{ e.n }} 个{{ feedUnit }} · {{ dur(e.secs, true) }}</span>
+                <span class="dm tnum">{{ countText(e.n, e.secs) }}</span>
               </div>
               <div v-else-if="e.k === 'hour'" class="g-hr">
                 <span class="hl tnum">{{ e.label }}</span>
-                <span class="hm tnum">{{ e.n }}{{ e.partial ? "+" : "" }} 个{{ feedUnit }} · {{ dur(e.secs, true) }}</span>
+                <span class="hm tnum">{{ countText(e.n, e.secs, e.partial) }}</span>
               </div>
               <div v-else-if="e.k === 'bucket'" class="g-hr bk">
                 <span class="hl">{{ e.label }}</span>
-                <span class="hm tnum">{{ e.n }} 个</span>
+                <span class="hm tnum">{{ tn(`apps.nItems.${kind}`, e.n) }}</span>
               </div>
               <CatalogRow
                 v-else-if="e.k === 'row'"
@@ -1253,7 +1266,7 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
                 :sub="e.item.sub"
                 :look="lookOf(e.item)"
                 :secs="e.secs"
-                :tip="`${e.item.name} · ${e.item.key}\n这一小时 ${dur(e.secs)}${avgTip(e.item)}`"
+                :tip="`${e.item.name} · ${e.item.key}\n${hourTip(e.secs, e.item, 'apps.tip.avg')}`"
                 :selected="selected.has(e.item.id)"
                 :sel-mode="selected.size > 0"
                 :focused="(focused && kbd && kf === geo.rowOf[win.start + j]) || openedKey === e.key"
@@ -1273,7 +1286,7 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
                 :title="pageTitle(e.page)"
                 :sub="pageSub(e.page)"
                 :secs="e.secs"
-                :tip="`${pageTitle(e.page)}\n${e.urls.slice(0, 6).join('\n')}${e.urls.length > 6 ? `\n… 共 ${e.urls.length} 个网址` : ''}\n这一小时 ${dur(e.secs)}${e.item ? avgTip(e.item, '这个网站') : ''}`"
+                :tip="pageTip(e)"
                 :selected="!!e.page.siteId && selected.has(e.page.siteId)"
                 :sel-mode="selected.size > 0"
                 :focused="(focused && kbd && kf === geo.rowOf[win.start + j]) || openedKey === e.key"
@@ -1286,7 +1299,7 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
             </template>
           </div>
         </div>
-        <div v-if="feedMode && ls.tab === 'sites' && pagesLoading && pages.length" class="more">加载中…</div>
+        <div v-if="feedMode && ls.tab === 'sites' && pagesLoading && pages.length" class="more">{{ tx("apps.loadingMore") }}</div>
       </div>
       <div v-show="!atEnd && entries.length > 0" class="fade" />
     </div>
@@ -1302,9 +1315,9 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
       @clear="clearSelection"
     />
     <div v-else class="lfoot">
-      <span v-if="hiddenN > 0">另有 {{ hiddenN }} 个{{ ls.tab === "apps" ? "后台程序" : "本机地址" }}没显示</span>
+      <span v-if="hiddenN > 0">{{ tn(`apps.hidden.${kind}`, hiddenN) }}</span>
       <span class="sp" />
-      <span class="hint">点一行看详情 · 右键更多</span>
+      <span class="hint">{{ tx("apps.hint") }}</span>
     </div>
 
     <Teleport to="body">

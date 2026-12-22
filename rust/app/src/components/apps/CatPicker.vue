@@ -3,6 +3,7 @@
 // the inline 分类 cell dropdown and the batch bar 改分类 ▾. 7 px colour dot (black / grey categories → neutral ink),
 // 未分类 = hollow ring, always last. Keyboard: ↑/↓ + Enter. `create` adds 新建分类… at the bottom (#160), which emits
 // `pick(NEW_CATEGORY)`; the caller opens the editor and assigns the new category.
+import { t } from "../../i18n";
 import { NEW_CATEGORY } from "../../lib/newCategory";
 import { computed, onMounted, ref } from "vue";
 import Icon from "../Icon.vue";
@@ -78,7 +79,7 @@ function onKey(e: KeyboardEvent) {
         @mousemove="active = 0"
         @click="emit('pick', null)"
       >
-        <span class="nm">全部分类</span>
+        <span class="nm">{{ t("apps.cat.all") }}</span>
         <span class="n tnum">{{ allCount }}</span>
       </button>
       <div class="sep" />
@@ -111,7 +112,7 @@ function onKey(e: KeyboardEvent) {
         @click="emit('pick', NEW_CATEGORY)"
       >
         <Icon name="plus" :size="12" class="pl" />
-        <span class="nm">新建分类…</span>
+        <span class="nm">{{ t("menu.newCategory") }}</span>
       </button>
     </template>
   </div>

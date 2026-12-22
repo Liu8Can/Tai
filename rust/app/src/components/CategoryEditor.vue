@@ -225,7 +225,7 @@ async function remove() {
             />
           </div>
           <div class="swatches more">
-            <span class="pl">{{ t('catEdit.more') }}</span>
+            <span class="pl">{{ t('common.more') }}</span>
             <button
               v-for="s in SWATCHES"
               :key="s.c"
