@@ -7,7 +7,7 @@
 // (`fallback`), plus a warning chip when recording stopped ≥ 2 days ago.
 import { computed, ref } from "vue";
 import { t, tn } from "../../i18n";
-import { catWords, nItems, recordsStopped, type CatMember, type CatPage, type CatRow, type CatalogKind } from "../../lib/categories";
+import { catWords, nRows, recordsStopped, takenText, type CatMember, type CatPage, type CatRow, type CatalogKind } from "../../lib/categories";
 import { tip, tipRow, tipTitle } from "../../lib/charts";
 import type { Sel } from "../../lib/time";
 import type { Sh } from "../appdetail/geo";
@@ -99,10 +99,14 @@ function blockRect(o: Out, x: number, y: number, w: number, h: number, r: CatRow
     ...(r.id === 0 ? { stroke: "var(--chart-uncategorized)", dash: "3 2", sw: 1 } : {}),
   });
 }
+/** A browser: what is counted under websites. */
+function taken(m: CatMember): string {
+  const s = takenText(m.items);
+  return s && tipNote(s, "color:var(--muted-foreground)");
+}
 const shortH = (sec: number) => `${Math.round(sec / 3600)}h`;
 
 function mdraw(o: Out, cols: Col[], ws: number[], x0: number, y0: number, bh: number, tot: number, showPct = true) {
-  const kind = props.kind;
   let x = x0;
   cols.forEach((c, ci) => {
     const cw = ws[ci];
@@ -153,7 +157,7 @@ function mdraw(o: Out, cols: Col[], ws: number[], x0: number, y0: number, bh: nu
         if (bhh >= 20) {
           let ix = x + 6;
           if (b.m) {
-            o.I.push({ key: `b${ci}-${b.m.key}-${x0}`, x: ix, y: yy + 5, size: 14, kind, file: b.m.iconFile, name: b.m.name });
+            o.I.push({ key: `b${ci}-${b.m.key}-${x0}`, x: ix, y: yy + 5, size: 14, kind: b.m.kind, file: b.m.iconFile, name: b.m.name });
             ix += 18;
           }
           const room = cw - (ix - x) - 6;
@@ -186,8 +190,8 @@ function mdraw(o: Out, cols: Col[], ws: number[], x0: number, y0: number, bh: nu
           t: "r", key: `bk${ci}-${yy.toFixed(1)}-${x0}`, x, y: yy, w: cw, h: Math.max(1, bhh - 2),
           tip: () =>
             m
-              ? tip(tipRow(null, m.name, dur(m.period), { icon: m.iconFile, kind, strong: true }), m.ids.length > 1 ? tipNote(tn("cat.hint.versions", m.ids.length), "color:var(--muted-foreground)") : "", tipNote(`${row.info.name} · ${t("cats.tip.details")}`, "margin-top:3px"))
-              : tip(tipTitle(`${row.info.name} · ${b.name} · ${tv0}`), ...restNames.map((r) => tipRow(null, r.short, dur(r.period), { icon: r.iconFile, kind }))),
+              ? tip(tipRow(null, m.name, dur(m.period), { icon: m.iconFile, kind: m.kind, strong: true }), m.ids.length > 1 ? tipNote(tn("cat.hint.versions", m.ids.length), "color:var(--muted-foreground)") : "", taken(m), tipNote(`${row.info.name} · ${t("cats.tip.details")}`, "margin-top:3px"))
+              : tip(tipTitle(`${row.info.name} · ${b.name} · ${tv0}`), ...restNames.map((r) => tipRow(null, r.short, dur(r.period), { icon: r.iconFile, kind: r.kind }))),
           click: m ? () => emit("openItem", m.ids[0]) : () => emit("openCat", cid),
         });
         yy += bhh;
@@ -215,7 +219,7 @@ function mdraw(o: Out, cols: Col[], ws: number[], x0: number, y0: number, bh: nu
         if (cw < 60) o.legend.push(s.row);
         o.H.push({
           t: "r", key: `sb${k}-${x0}`, x, y: yy, w: cw, h: Math.max(1, bhh - 2),
-          tip: () => tip(tipTitle(`${s.row.info.name} · ${dur(s.t)}`), ...s.top.slice(0, 3).map((m) => tipRow(null, m.short, dur(m.period), { icon: m.iconFile, kind }))),
+          tip: () => tip(tipTitle(`${s.row.info.name} · ${dur(s.t)}`), ...s.top.slice(0, 3).map((m) => tipRow(null, m.short, dur(m.period), { icon: m.iconFile, kind: m.kind }))),
           click: () => emit("openCat", s.row.id),
         });
         yy += bhh;
@@ -241,7 +245,8 @@ function mlegend(o: Out, x: number, y: number, maxw: number) {
 function insideFoot(rows: CatRow[], pw: number, frame = (text: string) => text): string {
   const big = rows.filter((r) => r.id !== 0 && r.period > 0 && r.rows.some((m) => m.period > 0)).sort((a, b) => b.period - a.period);
   const parts: string[] = [];
-  const nused = (r: CatRow) => r.rows.filter((m) => m.period > 0).length;
+  const usedOf = (r: CatRow) => r.rows.filter((m) => m.period > 0);
+  const nused = (r: CatRow) => usedOf(r).length;
   if (big.length) {
     const c = big[0];
     const m = c.rows.filter((x) => x.period > 0)[0];
@@ -252,7 +257,7 @@ function insideFoot(rows: CatRow[], pw: number, frame = (text: string) => text):
   if (one) parts.push(t("cats.mekko.only", { cat: one.info.name, name: one.rows.filter((x) => x.period > 0)[0].short }));
   else if (big.length > 1) {
     const c = big.slice(1).reduce((a, b) => (nused(b) > nused(a) ? b : a));
-    parts.push(t("cats.mekko.used", { cat: c.info.name, items: nItems(props.kind, nused(c)) }));
+    parts.push(t("cats.mekko.used", { cat: c.info.name, items: nRows(props.kind, usedOf(c)) }));
   }
   const text = () => frame(parts.join(t("common.semiSep")));
   while (parts.length && tw(text(), 11.5) > pw) parts.pop();

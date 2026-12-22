@@ -164,6 +164,8 @@ const catFallback = computed(() => {
 const color = useIconColor(computed(() => site.value?.iconFile ?? null), catFallback);
 const facts = computed(() => (d.value ? siteFactRows(d.value, narrow.value) : []));
 const domainLine = computed(() => (d.value?.grouped && d.value.members.length > 1 ? d.value.domain : site.value?.domain ?? ""));
+/** Every website the page counts. */
+const group = computed(() => [...new Set([id, ...(d.value?.grouped ? d.value.members.map((m) => m.id) : [])])]);
 const navQuery = computed(() => selToQuery(sel.value, "p", "week"));
 const coWin = computed(() => {
   const x = d.value;
@@ -231,6 +233,7 @@ function afterChange() {
           :ig="ig"
           :rows="facts"
           :domain="domainLine"
+          :group="group"
           :sel="sel"
           :loading="!d"
           @changed="afterChange"

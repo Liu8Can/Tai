@@ -11,6 +11,8 @@ export async function confirmDeleteCategory(kind: CatalogKind, id: number, name:
   const reminder = !!state.config?.Reminders.some((r) => r.Kind === k && r.TargetId === id);
   const parts: string[] = [];
   if (members.length) parts.push(tn(`catDel.${kind}`, members.length));
+  const sites = kind === "app" ? [...state.siteAppCats.values()].filter((c) => c === id).length : 0;
+  if (sites) parts.push(tn("catDel.sitesOut", sites));
   if (rules.length || reminder) parts.push(t(`catDel.with.${rules.length ? (reminder ? "both" : "rules") : "reminder"}`));
   const last = parts.pop();
   const all = last && parts.length ? t("catDel.join", { a: parts.join(t("common.clauseSep")), b: last }) : last;

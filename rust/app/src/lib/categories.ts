@@ -13,20 +13,34 @@ import {
   type CategoryYear,
   type DayTop,
   type ItemLine,
+  type SharedCatalog,
   type UncHint,
   type WebCategory,
 } from "./api";
 import { t as tx, tn } from "../i18n";
 import { dateRange, dateText } from "../i18n/fmt";
 import { siteName } from "./actions";
-import { catalogRange, durShort, loadCatalog, shortName, type CatalogItem, type CatalogRange } from "./catalog";
+import { appItem, catalogRange, durShort, loadCatalog, shortName, siteItem, type CatalogItem, type CatalogRange } from "./catalog";
 import { appCats, webCats } from "./charts";
 import { nonePrev, periodIn, periodName, periodRef, prevName, prevRef } from "./period";
-import { state } from "./store";
+import { loadSiteAppCats, state } from "./store";
 import { addDays, isLiveRange, parseYmd, rangeOf, rangeShort, today, ymd, type Sel } from "./time";
 
 export type { CatalogKind };
 export type AnyCategory = Category | WebCategory;
+
+// ------------------------------------------------------------------ websites in app categories (#400)
+// Among the members of an app category a website goes by a code instead of its id (same as tai-core site_share.rs), so
+// one list of ids can hold both. Only these two functions know what a code looks like.
+const SITE_CODE = 1_000_000_000;
+export const siteCode = (siteId: number) => -(SITE_CODE + siteId);
+/** The website of a code; null for an app id (and everything else). */
+export const codeSite = (id: number): number | null => (id < -SITE_CODE && id > -2 * SITE_CODE ? -id - SITE_CODE : null);
+/** Detail page of a member. */
+export function itemPath(kind: CatalogKind, id: number): string {
+  const site = codeSite(id);
+  return site !== null ? `/site/${site}` : `/${kind}/${id}`;
+}
 
 // ------------------------------------------------------------------ thresholds (16 §5 / §6 / §7)
 
@@ -64,13 +78,47 @@ export function catNamed(items: CatalogItem[]): CatalogItem[] {
 export async function loadCatCatalog(kind: CatalogKind, range: CatalogRange): Promise<CatalogItem[]> {
   return catNamed(await loadCatalog(kind, range));
 }
+/** The members of all categories of a kind. For apps: browsers without the time that websites took to their app
+ *  category, and those websites as rows of their own (`id` = `siteCode`). */
+export async function loadCatItems(kind: CatalogKind, range: CatalogRange, monthsEnd = range.dataEnd): Promise<{ items: CatalogItem[]; shared: SharedCatalog | null }> {
+  if (kind === "site") return { items: await loadCatCatalog(kind, range), shared: null };
+  const { start, end, prevStart, prevEnd, prevCutHour, dataEnd } = range;
+  const shared = await api.appCatalogShared({ start, end, prevStart, prevEnd, prevCutHour, dataEnd, monthsEnd });
+  return { items: sharedItems(shared), shared };
+}
+export function sharedItems(s: SharedCatalog): CatalogItem[] {
+  const gave = new Map(s.browsers.map((b) => [b.id, b]));
+  const apps = s.items.map((r) => {
+    const it = appItem(r);
+    const b = gave.get(it.id);
+    if (!b) return it;
+    const less = (a: number, x: number) => Math.max(0, a - x);
+    return { ...it, period: less(it.period, b.period), prev: less(it.prev, b.prev), total: less(it.total, b.total), taken: { period: b.period, prev: b.prev, total: b.total } };
+  });
+  const sites = s.sites.map((x) => ({ ...siteItem({ ...x, days: 0, local: false, ignored: false, topTitle: "" }), id: siteCode(x.id), categoryId: x.catId }));
+  return [...apps, ...catNamed(sites)];
+}
+/** Daily / monthly seconds per record, moved the same way. */
+export function shareSeries(of: Map<number, number[]>, shared: SharedCatalog | null, what: "d30" | "months") {
+  for (const b of shared?.browsers ?? []) {
+    const own = of.get(b.id);
+    if (own) of.set(b.id, own.map((v, i) => Math.max(0, v - (b[what][i] ?? 0))));
+  }
+  for (const s of shared?.sites ?? []) of.set(siteCode(s.id), s[what]);
+}
+/** `另有 2h 10m 算到了网站上` of a browser in the period, else "". */
+export function takenText(items: CatalogItem[]): string {
+  const s = items.reduce((a, i) => a + (i.taken?.period ?? 0), 0);
+  return s > 0 ? tx("cat.taken", { dur: durShort(s) }) : "";
+}
 /** Items that count in the category totals: with 设置 › 行为 「统计里不算已忽略的应用」 on (default), ignored apps are
  *  left out like tai-core leaves them out of every total (the 明细 list keeps them). Sites are unaffected. */
 export function statsItems(items: CatalogItem[]): CatalogItem[] {
   return state.config?.General.HideIgnoredInStats === false ? items : items.filter((i) => i.kind !== "app" || !i.ignored);
 }
-/** Merge key of a catalogue item: the same display name tai-core merges by (apps: `item.name`; sites: `siteDisplay`). */
-export const itemKey = (it: CatalogItem) => nameKey(it.site ? siteDisplay(it.site) : it.name);
+/** Merge key of a catalogue item: the same display name tai-core merges by (apps: `item.name`; sites: `siteDisplay`).
+ *  A website in an app category never shares a row with an app of the same name. */
+export const itemKey = (it: CatalogItem) => (codeSite(it.id) !== null ? "s:" : "") + nameKey(it.site ? siteDisplay(it.site) : it.name);
 
 // ------------------------------------------------------------------ categories + colours
 
@@ -122,6 +170,14 @@ export function catNameWord(name: string): string {
 export const itemNoun = (k: CatalogKind) => tx(k === "app" ? "common.app" : "common.site");
 /** 3 个应用 / 3 个网站. */
 export const nItems = (k: CatalogKind, n: number) => tn(k === "app" ? "common.nApps" : "common.nSites", n);
+/** `9 个应用 · 3 个网站`: `sites` = websites in an app category, named only when there are some. */
+export const nMembers = (k: CatalogKind, n: number, sites: number, sep = " · ") =>
+  [n || !sites ? nItems(k, n) : "", sites ? nItems("site", sites) : ""].filter(Boolean).join(sep);
+/** The same for a selection of rows. */
+export function nRows(k: CatalogKind, rows: { ids: number[] }[], sep = tx("common.listSep")): string {
+  const sites = rows.filter((r) => codeSite(r.ids[0]) !== null).length;
+  return nMembers(k, rows.length - sites, sites, sep);
+}
 
 // ------------------------------------------------------------------ period wording (§9)
 
@@ -184,6 +240,8 @@ export function hoursText(sec: number): string {
 /** One row of a category: an item merged by display name from catalogue rows (period sums). */
 export interface CatMember {
   key: string;
+  /** "site" also for a website in an app category (its ids are codes then). */
+  kind: CatalogKind;
   /** Biggest record first (all time). */
   ids: number[];
   name: string;
@@ -201,7 +259,8 @@ export interface CatMember {
   items: CatalogItem[];
 }
 /** One ledger row: a category (or 未分类) with its period sums. `members` counts every record filed there (from the
- *  timeline, used or not); `rows` are the merged items with any time ever, biggest in the period first. */
+ *  timeline, used or not), `sites` the websites counted in an app category; `rows` are the merged items with any time
+ *  ever, biggest in the period first. */
 export interface CatRow {
   info: CatInfo;
   id: number;
@@ -209,6 +268,7 @@ export interface CatRow {
   prev: number;
   total: number;
   members: number;
+  sites: number;
   rows: CatMember[];
   used: number;
   /** Last day with any time ("" = never). */
@@ -242,6 +302,7 @@ export function mergeItems(items: CatalogItem[], known: Set<number>): CatMember[
     const big = v[0];
     out.push({
       key,
+      kind: big.kind,
       ids: v.map((x) => x.id),
       name: big.name,
       short: shortName(big.name),
@@ -277,13 +338,15 @@ export function groupCatalog(kind: CatalogKind, items: CatalogItem[], timeline: 
     const merged = mergeItems(its, known).map((m) => ({ ...m, cat: info.id }));
     merged.sort((a, b) => b.period - a.period || b.total - a.total || a.ids[0] - b.ids[0]);
     const line = lines.get(info.id);
+    const sites = its.filter((x) => codeSite(x.id) !== null).length;
     return {
       info,
       id: info.id,
       period: its.reduce((s, x) => s + x.period, 0),
       prev: its.reduce((s, x) => s + x.prev, 0),
       total: its.reduce((s, x) => s + x.total, 0),
-      members: line?.members ?? its.length,
+      members: line?.members ?? its.length - sites,
+      sites: line?.sites ?? sites,
       rows: merged,
       used: merged.filter((m) => m.period > 0).length,
       lastAny: line?.lastAny ?? its.reduce((m, x) => (x.lastDay > m ? x.lastDay : m), ""),
@@ -300,8 +363,8 @@ export function groupCatalog(kind: CatalogKind, items: CatalogItem[], timeline: 
 /** Everything the main page's ledger / mekko / unc card need for one (kind, period). */
 export async function loadCatPage(kind: CatalogKind, sel: Sel): Promise<CatPage> {
   const range = catalogRange(sel);
-  const [all, timeline] = await Promise.all([loadCatCatalog(kind, range), api.categoryTimeline(kind, ymd(today()), 3600)]);
-  const items = statsItems(all);
+  const [all, timeline] = await Promise.all([loadCatItems(kind, range), api.categoryTimeline(kind, ymd(today()), 3600)]);
+  const items = statsItems(all.items);
   const rows = groupCatalog(kind, items, timeline);
   const period = rows.reduce((s, r) => s + r.period, 0);
   return {
@@ -347,6 +410,9 @@ export interface UncRow {
   first: string;
   last: string;
   hint: UncHint;
+  /** 从网站里加: what stands in the place of the hint, and the domain (for the search). */
+  note?: string;
+  domain?: string;
 }
 export interface Backlog {
   /** Used in the period, biggest first. */
@@ -773,11 +839,18 @@ export function hourFoot(cat: number[], all: number[]): { start: number | null; 
 
 /** `[(id, original category)]` of a move; undo = one batch call per original category. */
 export type MoveRecord = [number, number][];
+/** One step, also for apps together with websites. */
+async function assign(kind: CatalogKind, ids: number[], to: number): Promise<void> {
+  const sites = ids.map(codeSite).filter((x) => x !== null);
+  if (!sites.length) return api.setCategory(kind, ids, to);
+  await api.setAppCategoryMembers(ids.filter((id) => codeSite(id) === null), sites, to);
+  await loadSiteAppCats();
+}
 /** Move `ids` to `to` and return the undo record (the ids' categories before the move, from the catalogue rows /
  *  hints the page holds; `before(id)` must return the raw category id). */
 export async function moveTo(kind: CatalogKind, ids: number[], to: number, before: (id: number) => number): Promise<MoveRecord> {
   const rec: MoveRecord = ids.map((id) => [id, before(id)]);
-  await api.setCategory(kind, ids, to);
+  await assign(kind, ids, to);
   return rec;
 }
 export async function undoMove(kind: CatalogKind, rec: MoveRecord): Promise<void> {
@@ -787,5 +860,5 @@ export async function undoMove(kind: CatalogKind, rec: MoveRecord): Promise<void
     if (v) v.push(id);
     else by.set(c, [id]);
   }
-  for (const [c, ids] of by) await api.setCategory(kind, ids, c);
+  for (const [c, ids] of by) await assign(kind, ids, c);
 }

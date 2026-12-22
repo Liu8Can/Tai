@@ -18,6 +18,7 @@ use crate::filter::Filter;
 use crate::ledger::{clear_slots, id_csv, rows_text, Items};
 use crate::models::*;
 use crate::rules::{category_for, RuleKind};
+use crate::site_share::moved;
 use crate::timeutil::{day_floor, split_days, split_hours};
 
 /// `(bucket time, app, seconds)` rows for export.
@@ -524,10 +525,13 @@ impl Db {
                 map.entry(fmt_dt(crate::timeutil::hour_floor(dt))).or_default().push((r.get(1)?, r.get(2)?));
             }
         }
+        let at = |h: u32| date.and_hms_opt(h, 0, 0).expect("hour");
+        let moves = self.hour_moves(&c, at(0), at(23))?;
         Ok((0..24)
             .map(|h| {
-                let key = fmt_dt(date.and_hms_opt(h, 0, 0).expect("hour"));
-                CategoryBucket { values: map.remove(&key).unwrap_or_default(), time: key }
+                let key = fmt_dt(at(h));
+                let own = moves.iter().filter(|m| m.hour == at(h)).map(|m| (m.from, m.to, m.secs));
+                CategoryBucket { values: moved(map.remove(&key).unwrap_or_default(), own), time: key }
             })
             .collect())
     }
@@ -549,11 +553,15 @@ impl Db {
                 map.entry(fmt_dt(day_floor(dt))).or_default().push((r.get(1)?, r.get(2)?));
             }
         }
+        let mut moves: HashMap<NaiveDate, Vec<(i64, i64, i64)>> = HashMap::new();
+        for m in self.day_moves(&c, start, end)? {
+            moves.entry(m.day).or_default().push((m.from, m.to, m.secs));
+        }
         let mut out = Vec::new();
         let mut d = start;
         while d <= end {
             let key = date_start(d);
-            out.push(CategoryBucket { values: map.remove(&key).unwrap_or_default(), time: key });
+            out.push(CategoryBucket { values: moved(map.remove(&key).unwrap_or_default(), moves.remove(&d).unwrap_or_default()), time: key });
             d += Duration::days(1);
         }
         Ok(out)
@@ -591,10 +599,15 @@ impl Db {
             merged_days(&self.stats_excl(&c, "AppModelID")?)
         ))?;
         let v = s
-            .query_map(params![date_start(start), date_end(end)], |r| {
-                Ok(CategoryTotal { category_id: r.get(0)?, seconds: r.get(1)? })
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+            .query_map(params![date_start(start), date_end(end)], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<(i64, i64)>>>()?;
+        let moves = self.day_moves(&c, start, end)?;
+        let any = !moves.is_empty();
+        let mut v: Vec<CategoryTotal> =
+            moved(v, moves.iter().map(|m| (m.from, m.to, m.secs))).into_iter().map(|(category_id, seconds)| CategoryTotal { category_id, seconds }).collect();
+        if any {
+            v.sort_by(|a, b| b.seconds.cmp(&a.seconds).then(a.category_id.cmp(&b.category_id)));
+        }
         Ok(v)
     }
 

@@ -6,11 +6,11 @@
 import { computed, ref } from "vue";
 import { t, tn } from "../../i18n";
 import { cap } from "../../i18n/core";
-import type { AppUsage, CategoryTotal } from "../../lib/api";
+import type { AppUsage, CategoryTotal, SiteAppUsage } from "../../lib/api";
 import { state } from "../../lib/store";
-import { displayName } from "../../lib/actions";
+import { displayName, siteName } from "../../lib/actions";
 import { hexToOklch, oklch } from "../../lib/palette";
-import { esc, hideTip, showTip, textPx, tip, tipAppRow, tipDivider, tipRow } from "../../lib/charts";
+import { esc, hideTip, showTip, textPx, tip, tipDivider, tipRow } from "../../lib/charts";
 import AppIcon from "../AppIcon.vue";
 import { useSize } from "./useSize";
 import { sum } from "./data";
@@ -28,6 +28,8 @@ const props = defineProps<{
   cats: CategoryTotal[];
   /** apps of the period, most used first */
   apps: AppUsage[];
+  /** websites counted in app categories */
+  share: SiteAppUsage | null;
   /** usual values; null while loading */
   norm: CatNorm | null;
   /** the user's categories (without 未分类) */
@@ -77,16 +79,24 @@ const lowData = computed(() => props.live && !props.week && total.value < 30 * M
 /** what "平时" is, inside tooltip sentences */
 const refWord = computed(() => refIn(props.base));
 
+/** An app, or a website counted in an app category. */
+interface Member { kind: "app" | "site"; id: number; name: string; iconFile: string; seconds: number }
 const appsBy = computed(() => {
-  const m = new Map<number, AppUsage[]>();
-  for (const a of props.apps) {
-    if (a.seconds < M) continue;
-    const k = keyOf(a.app.categoryId);
+  const m = new Map<number, Member[]>();
+  const add = (cat: number, x: Member) => {
+    if (x.seconds < M) return;
+    const k = keyOf(cat);
     if (!m.has(k)) m.set(k, []);
-    m.get(k)!.push(a);
-  }
+    m.get(k)!.push(x);
+  };
+  const gave = new Map((props.share?.browsers ?? []).map((b) => [b.id, b.seconds]));
+  for (const { app, seconds } of props.apps)
+    add(app.categoryId, { kind: "app", id: app.id, name: displayName(app), iconFile: app.iconFile, seconds: seconds - (gave.get(app.id) ?? 0) });
+  for (const { site, catId, seconds } of props.share?.sites ?? []) add(catId, { kind: "site", id: site.id, name: siteName(site), iconFile: site.iconFile, seconds });
+  if (props.share) for (const v of m.values()) v.sort((a, b) => b.seconds - a.seconds);
   return m;
 });
+const memberTip = (a: Member) => tipRow(null, a.name, tot(a.seconds), { icon: a.iconFile ?? "", kind: a.kind });
 
 // ------------------------------------------------------------------ layout (§9.4.6)
 const compact = computed(() => H.value < 190);
@@ -109,7 +119,7 @@ interface Row {
   ids: number[];
   x: number;
   u: number;
-  apps: AppUsage[];
+  apps: Member[];
   unused: boolean;
 }
 const named = computed<Row[]>(() => {
@@ -282,8 +292,9 @@ function rowTip(r: Row): string {
   const top = r.apps.slice(0, 5);
   if (top.length) {
     lines.push(tipDivider());
-    for (const a of top) lines.push(tipAppRow(a.app, tot(a.seconds)));
-    if (r.apps.length > 5) lines.push(`<div style="font-size:11px;color:var(--muted-foreground)">${esc(tn("ov.cats.tip.more", r.apps.length - 5))}</div>`);
+    for (const a of top) lines.push(memberTip(a));
+    const rest = r.apps.slice(5);
+    if (rest.length) lines.push(`<div style="font-size:11px;color:var(--muted-foreground)">${esc(tn(rest.some((a) => a.kind === "site") ? "cats.otherItems" : "ov.cats.tip.more", rest.length))}</div>`);
   }
   if (r.key === UNCAT) lines.push(`<div style="font-size:11px;color:var(--muted-foreground);margin-top:3px">${esc(t("ov.cats.tip.go"))}</div>`);
   return tip(head, ...lines);
@@ -299,7 +310,7 @@ function segTip(id: number): string {
     tipRow(colorOf(id), nameOf(id), tot(x), { strong: true }),
     props.norm && u > 0 ? `<div style="font-size:11px;line-height:16px;color:var(--popover-foreground);margin-top:2px">${esc(cap(t("cmp.total", { ref: refWord.value, dur: tot(u) })))}</div>` : "",
     T > 0 ? `<div style="font-size:11px;line-height:16px;color:var(--muted-foreground)">${esc(shareWords(x / T))}</div>` : "",
-    ...(appsBy.value.get(id) ?? []).slice(0, 5).flatMap((a, i) => (i === 0 ? [tipDivider(), tipAppRow(a.app, tot(a.seconds))] : [tipAppRow(a.app, tot(a.seconds))])),
+    ...(appsBy.value.get(id) ?? []).slice(0, 5).flatMap((a, i) => (i === 0 ? [tipDivider(), memberTip(a)] : [memberTip(a)])),
   );
 }
 function onRowMove(ev: MouseEvent, r: Row) {
@@ -381,7 +392,7 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
                 <i v-for="(c, i) in restColors(r)" :key="i" class="cs-sq" :style="{ background: c }" />
               </template>
               <template v-else>
-                <AppIcon v-for="a in r.apps.slice(0, nIcons(r))" :key="a.app.id" :file="a.app.iconFile" :name="displayName(a.app)" :size="iconSize" />
+                <AppIcon v-for="a in r.apps.slice(0, nIcons(r))" :key="a.kind + a.id" :file="a.iconFile" :name="a.name" :size="iconSize" />
                 <span v-if="r.apps.length > nIcons(r)" class="cs-more tnum">+{{ r.apps.length - nIcons(r) }}</span>
               </template>
             </span>

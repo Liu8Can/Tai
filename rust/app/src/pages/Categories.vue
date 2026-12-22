@@ -17,8 +17,9 @@ import {
   fallbackRange,
   groupCatalog,
   isLowData,
+  itemPath,
   knownCats,
-  loadCatCatalog,
+  loadCatItems,
   loadCatPage,
   statsItems,
   loadShareMonths,
@@ -119,7 +120,7 @@ async function load(withHints = true) {
     // 数据太少 (§4): the last 30 days for the mekko's right side
     if (isLowData(s, p.period)) {
       const r = fallbackRange(p.range);
-      const items = statsItems(await loadCatCatalog(k, r));
+      const items = statsItems((await loadCatItems(k, r)).items);
       if (my !== seq) return;
       const rows = groupCatalog(k, items, p.timeline);
       const days = await recordedDays(k, r.start, r.end);
@@ -196,11 +197,11 @@ function openCat(id: number) {
 }
 function openItem(id: number) {
   hideTip();
-  router.push({ path: `/${kind.value === "app" ? "app" : "site"}/${id}`, query: periodQuery() });
+  router.push({ path: itemPath(kind.value, id), query: periodQuery() });
 }
 function openItemMonth(p: { id: number; month: string }) {
   hideTip();
-  router.push({ path: `/${kind.value === "app" ? "app" : "site"}/${p.id}`, query: { p: "month", d: `${p.month}-01` } });
+  router.push({ path: itemPath(kind.value, p.id), query: { p: "month", d: `${p.month}-01` } });
 }
 function openDay(day: string) {
   hideTip();

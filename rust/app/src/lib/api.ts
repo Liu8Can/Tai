@@ -286,7 +286,8 @@ export interface Lifelines { month0: string; rows: Lifeline[] }
 /** One category over all time up to `end`. `first` / `last` = first / last day with >= 60 s ("" = never);
  *  `lastAny` = last day with any time (the unused grid's 上次 M/D). `members` = records filed there now (used or not).
  *  `months[i]` = seconds in month `month0 + i` (through the month of `end`). `topFirst` / `topLast` = the record with the
- *  most seconds in the category on `first` / `last` (0 = none). */
+ *  most seconds in the category on `first` / `last` (0 = none; a website in an app category as its `siteCode`).
+ *  `sites` = websites counted in an app category (left out when there are none). */
 export interface CatLine {
   id: number;
   first: string;
@@ -294,6 +295,7 @@ export interface CatLine {
   lastAny: string;
   total: number;
   members: number;
+  sites?: number;
   months: number[];
   topFirst: number;
   topLast: number;
@@ -352,6 +354,26 @@ export interface NearItem { id: number; ids: number[]; name: string; catId: numb
 /** 成员的变化: "first" = 开始用 (`day` = first day), "last" = 之后没再用 (last day), "swap" = `id` 接替了 `oldId`
  *  (`day` = the new one's first day). Newest first, at most 6. */
 export interface MemberChange { kind: "first" | "last" | "swap"; id: number; oldId?: number; day: string }
+
+// ------------------------------------------------------------------ websites in app categories (tai-core site_share.rs)
+// Their time is taken out of the browsers it was seen in, so the categories still add up to the screen time.
+/** Seconds that moved, in the periods of a catalogue row. `d30` ends at `dataEnd`; `months` from `SharedCatalog.month0`. */
+export interface ShareSums { period: number; prev: number; total: number; d30: number[]; months: number[] }
+export interface SiteShare extends ShareSums { id: number; catId: number; site: WebSite; firstDay: string; lastDay: string; lastUsed: string }
+/** What a browser gave. */
+export interface BrowserGave extends ShareSums { id: number }
+/** `items` = appCatalog, untouched; `sites` = every website in an app category, also without any time. */
+export interface SharedCatalog { items: CatalogRow[]; month0: string; sites: SiteShare[]; browsers: BrowserGave[] }
+export interface ShareArgs {
+  start: string;
+  end: string;
+  prevStart: string;
+  prevEnd: string;
+  prevCutHour: number | null;
+  dataEnd: string;
+  monthsEnd: string;
+}
+export interface SiteAppUsage { sites: { site: WebSite; catId: number; seconds: number }[]; browsers: { id: number; seconds: number }[] }
 
 // ------------------------------------------------------------------ Detail pages (round-2 design A; tai-core detail.rs)
 // Seconds everywhere; dates "yyyy-MM-dd"; hours "yyyy-MM-dd HH" (the data is hour-granular only).
@@ -594,6 +616,14 @@ export const api = {
   saveCategory: (category: Category, rules: string[] | null, apply: number[]) =>
     (apply.length ? change : call)<SavedCategory>("save_category", { category, rules, apply }),
   deleteCategory: (id: number) => change<void>("delete_category", { id }),
+  /** `[website, app category]` of the websites counted in an app category. */
+  siteAppCategories: () => call<[number, number][]>("site_app_categories"),
+  /** Apps and websites into an app category in one step. 0 = out of it: apps are uncategorized, websites in none. */
+  setAppCategoryMembers: (appIds: number[], siteIds: number[], categoryId: number) =>
+    change<void>("set_app_category_members", { appIds, siteIds, categoryId }),
+  /** appCatalog with the websites counted in app categories. */
+  appCatalogShared: (args: ShareArgs) => call<SharedCatalog>("app_catalog_shared", { args }),
+  siteAppUsage: (start: string, end: string) => call<SiteAppUsage>("site_app_usage", { start, end }),
 
   siteUsage: (start: string, end: string, take?: number, skip?: number) =>
     call<SiteUsage[]>("site_usage", { start, end, take, skip }),

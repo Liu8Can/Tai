@@ -8,7 +8,7 @@
 import { computed, ref, watch } from "vue";
 import { lang, t as tx } from "../../i18n";
 import type { CatalogKind } from "../../lib/api";
-import { itemNoun, nItems, recentText, type CatWords } from "../../lib/categories";
+import { codeSite, itemNoun, nItems, nRows, recentText, takenText, type CatWords } from "../../lib/categories";
 import { durShort, normText } from "../../lib/catalog";
 import { itemColor } from "../../lib/iconColor";
 import AppIcon from "../AppIcon.vue";
@@ -67,7 +67,7 @@ function toggle(key: string, on: boolean) {
 }
 const picked = computed(() => props.rows.filter((r) => sel.value.has(r.key)));
 const pickedIds = computed(() => picked.value.flatMap((r) => r.ids));
-const pickedLabel = computed(() => (picked.value.length === 1 ? picked.value[0].short : nItems(props.kind, picked.value.length)));
+const pickedLabel = computed(() => (picked.value.length === 1 ? picked.value[0].short : nRows(props.kind, picked.value)));
 const pickedSecs = computed(() => picked.value.reduce((s, r) => s + r.period, 0));
 const allOn = computed(() => shown.value.length > 0 && shown.value.every((r) => sel.value.has(r.key)));
 const someOn = computed(() => !allOn.value && shown.value.some((r) => sel.value.has(r.key)));
@@ -103,6 +103,10 @@ const sparkMax = computed(() => {
   return m;
 });
 const sparkOf = sparkSum;
+/** Everything a merged row stands for; of a browser also what is counted under websites. */
+const rowTitle = (r: MRow) =>
+  [r.ids.length > 1 ? r.items.map((x) => x.name + (x.sub ? " · " + x.sub : "")).join("\n") : r.name, takenText(r.items)].filter(Boolean).join("\n");
+const removeTip = (r: MRow) => tx(codeSite(r.ids[0]) !== null ? "members.remove.tipSite" : "members.remove.tip");
 const colorOf = (r: { iconFile: string; name: string }, i: number) => itemColor(r.iconFile, null, i, r.name);
 
 // ------------------------------------------------------------------ near rows: as many as fit
@@ -217,7 +221,7 @@ const has = (k: "prev" | "bars" | "ever" | "last") => !cols.value.out.has(k);
           class="tr"
           :class="{ on: sel.has(r.key), idle: r.period <= 0, new: added.has(r.key) }"
           :style="{ gridTemplateColumns: colTpl }"
-          :title="r.ids.length > 1 ? r.items.map((x) => x.name + (x.sub ? ' · ' + x.sub : '')).join('\n') : r.name"
+          :title="rowTitle(r)"
           @click="emit('open', r.ids[0])"
           @contextmenu.prevent="emit('menu', $event, r.ids[0])"
         >
@@ -247,7 +251,7 @@ const has = (k: "prev" | "bars" | "ever" | "last") => !cols.value.out.has(k);
           <div v-if="has('ever')" class="c r">{{ r.total > 0 ? durShort(r.total) : "—" }}</div>
           <div v-if="has('last')" class="c mu">{{ recentText(r.lastDay) }}</div>
           <div class="c">
-            <button v-if="!isUnc" type="button" class="ib x" :title="tx('members.remove.tip')" @click.stop="emit('remove', r.ids, r.short)">
+            <button v-if="!isUnc" type="button" class="ib x" :title="removeTip(r)" @click.stop="emit('remove', r.ids, r.short)">
               <Icon name="x" :size="12" />
             </button>
           </div>

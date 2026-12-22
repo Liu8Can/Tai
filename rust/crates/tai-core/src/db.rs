@@ -117,6 +117,8 @@ pub struct Db {
     conn: Mutex<Connection>,
     /// Memo of the all-time site day rows (categories.rs), keyed by the data version; see `categories::site_days_memo`.
     pub(crate) site_days: Mutex<Option<crate::categories::SiteDaysMemo>>,
+    /// Memo of the hours with websites in app categories ([`crate::site_share`]); its key says when it is out of date.
+    pub(crate) share_web: Mutex<Option<crate::site_share::ShareMemo>>,
     /// Bumped by every write to the browse log on this connection (the `site_days` key; app writes leave it alone).
     pub(crate) web_gen: std::sync::atomic::AtomicU64,
     /// Bumped when the whole content is replaced ([`Db::replace_from`]) and when browse rows are deleted; part of every
@@ -197,6 +199,7 @@ impl Db {
             path,
             conn: Mutex::new(conn),
             site_days: Mutex::new(None),
+            share_web: Mutex::new(None),
             web_gen: Default::default(),
             epoch: Default::default(),
             stats_rule: Default::default(),
@@ -327,6 +330,7 @@ impl Db {
         })();
         // Whatever happened, cached results may describe the old content.
         *self.site_days.lock() = None;
+        *self.share_web.lock() = None;
         *self.stats_memo.lock() = None;
         self.web_changed();
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

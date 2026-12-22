@@ -4,7 +4,7 @@ import { t, tn } from "../i18n";
 import { dateRange } from "../i18n/fmt";
 import { api, type App, type ClearScope, type WebSite } from "./api";
 import { periodShort } from "./detail";
-import { state, toast, fail, saveConfig } from "./store";
+import { state, toast, fail, loadSiteAppCats, saveConfig } from "./store";
 import { confirm, copyText, openMenu, prompt, type MenuEntry } from "./ui";
 import { NEW_CATEGORY } from "./newCategory";
 import { appTarget, reminderItem, siteTarget } from "./reminders";
@@ -79,6 +79,38 @@ export function whiteSiteEntries(s: WebSite, listed: boolean | undefined, after?
     after?.();
   };
   return [{ label: t(listed ? "menu.whiteRemove" : "menu.whiteAdd"), icon: "shield", run }];
+}
+
+// ------------------------------------------------------------------ websites in app categories (#400)
+
+/** Count websites in an app category (0 = in none) and say so. True when it is done. */
+export async function setSiteAppCategory(siteIds: number[], categoryId: number): Promise<boolean> {
+  try {
+    await api.setAppCategoryMembers([], siteIds, categoryId);
+    await loadSiteAppCats();
+    const cat = state.categories.find((c) => c.id === categoryId)?.name;
+    toast(cat === undefined ? t("toast.countsOut") : t("toast.countsIn", { cat }));
+    return true;
+  } catch (e) {
+    fail(e);
+    return false;
+  }
+}
+/** 算进应用分类 › of one or more websites; nothing while there are no app categories. */
+export function siteAppEntries(ev: MouseEvent, siteIds: number[], after?: () => void): MenuEntry[] {
+  if (!state.categories.length || !siteIds.length) return [];
+  const at = { clientX: ev.clientX, clientY: ev.clientY } as MouseEvent;
+  const now = new Set(siteIds.map((id) => state.siteAppCats.get(id) ?? 0));
+  const current = now.size === 1 ? [...now][0] : null;
+  const pick = (id: number) => async () => {
+    if (id !== current && (await setSiteAppCategory(siteIds, id))) after?.();
+  };
+  const choose = () =>
+    openMenu(at, [
+      ...state.categories.map((c) => ({ label: c.name, checked: c.id === current, run: pick(c.id) })),
+      ...(current === 0 ? [] : ["-" as const, { label: t("apps.pick.none"), run: pick(0) }]),
+    ]);
+  return [{ label: t("menu.countIn"), icon: "layers", shortcut: "›", run: choose }];
 }
 
 // ------------------------------------------------------------------ 清空
@@ -191,13 +223,14 @@ export async function appMenu(ev: MouseEvent, a: App, router: Router, after?: ()
   ]);
 }
 
-/** `sel`: on the website's own page, with its period. */
-export async function siteMenu(ev: MouseEvent, s: WebSite, router: Router, after?: () => void, sel?: Sel) {
+/** `own`: on the website's own page, with its period and every website the page counts. */
+export async function siteMenu(ev: MouseEvent, s: WebSite, router: Router, after?: () => void, own?: { sel: Sel; group: number[] }) {
   const ig = await api.urlIgnoreState(s.domain);
   openMenu(ev, [
     { label: t("menu.view"), icon: "chart", run: () => router.push(`/site/${s.id}`) },
     { label: t("menu.openSite"), icon: "external", run: () => api.openUrl(s.domain).catch(fail) },
     "-",
+    ...siteAppEntries(ev, own?.group ?? [s.id], after),
     { label: t("menu.alias"), icon: "edit", run: async () => (await editSiteAlias(s)) && after?.() },
     reminderItem(siteTarget(s)),
     { label: t("menu.copyDomain"), icon: "copy", run: () => copyText(s.domain).then(() => toast(t("common.copied"))) },
@@ -206,8 +239,8 @@ export async function siteMenu(ev: MouseEvent, s: WebSite, router: Router, after
       ? { label: t("menu.byRule"), icon: "eyeoff", disabled: true, run: () => {} }
       : { label: t(ig.ignored ? "menu.unignore" : "menu.ignoreSite"), icon: ig.ignored ? "eye" : "eyeoff", run: () => toggleIgnoreSite(s, !ig.ignored) },
     ...whiteSiteEntries(s, ig.whiteListed),
-    ...(sel
-      ? clearEntries(sel, (p) => clearSiteData(s, { group: true, sel: p }), after)
+    ...(own
+      ? clearEntries(own.sel, (p) => clearSiteData(s, { group: true, sel: p }), after)
       : [{ label: t("menu.clear"), icon: "trash", danger: true, run: async () => (await clearSiteData(s)) && after?.() }]),
   ]);
 }
@@ -277,7 +310,7 @@ export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
   ]);
 }
 
-/** 网站 row: 打开详情 · 改分类 › · 设置别名… · 设提醒… · 在浏览器里打开 · 复制域名 · ─ · 忽略这个网站 / 取消忽略 ·
+/** 网站 row: 打开详情 · 改分类 › · 算进应用分类 › · 设置别名… · 设提醒… · 在浏览器里打开 · 复制域名 · ─ · 忽略这个网站 / 取消忽略 ·
  *  加入白名单 / 移出白名单 (with the website allowlist on). */
 export async function siteListMenu(ev: MouseEvent, s: WebSite, c: ListMenuCtx) {
   const { clientX: x, clientY: y } = ev;
@@ -285,6 +318,7 @@ export async function siteListMenu(ev: MouseEvent, s: WebSite, c: ListMenuCtx) {
   openMenu(ev, [
     { label: t("menu.list.open"), icon: "chart", shortcut: "Enter", run: c.open },
     { label: t("menu.list.category"), icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, c.categories, c.current, (id) => void c.setCategory(id)) },
+    ...siteAppEntries(ev, [s.id], c.after),
     { label: t("menu.list.alias"), icon: "edit", run: async () => (await editSiteAlias(s)) && c.after?.() },
     reminderItem(siteTarget(s)),
     { label: t("menu.list.browser"), icon: "external", run: () => api.openUrl(s.domain).catch(fail) },
@@ -304,17 +338,19 @@ export async function siteListMenu(ev: MouseEvent, s: WebSite, c: ListMenuCtx) {
   ]);
 }
 
-/** Right-click on a selected row: the menu acts on the whole selection (改分类 › / 忽略 only). */
+/** Right-click on a selected row: the menu acts on the whole selection (改分类 › / 忽略; `more` between them). */
 export function selectionMenu(
   ev: MouseEvent,
   n: number,
   categories: { id: number; name: string }[],
   setCategory: (id: number) => void,
   ignore: () => void,
+  more: MenuEntry[] = [],
 ) {
   const { clientX: x, clientY: y } = ev;
   openMenu(ev, [
     { label: t("menu.list.categoryMany", { n }), icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, categories, null, setCategory) },
+    ...more,
     { label: tn("menu.list.ignoreMany", n), icon: "eyeoff", run: ignore },
   ]);
 }

@@ -224,6 +224,18 @@ pub fn set_app_category(st: State<AppState>, app_ids: Vec<i64>, category_id: i64
     shared(&st).db.set_app_category(&app_ids, category_id).map_err(e("set_app_category"))
 }
 
+/// `(website, app category)` of the websites counted in an app category (#400).
+#[tauri::command]
+pub fn site_app_categories(st: State<AppState>) -> R<Vec<(i64, i64)>> {
+    shared(&st).db.site_app_categories().map_err(e("site_app_categories"))
+}
+
+/// Apps and websites into an app category in one step; 0 = out of it.
+#[tauri::command]
+pub fn set_app_category_members(st: State<AppState>, app_ids: Vec<i64>, site_ids: Vec<i64>, category_id: i64) -> R<()> {
+    shared(&st).db.set_app_category_members(&app_ids, &site_ids, category_id).map_err(e("set_app_category_members"))
+}
+
 #[tauri::command]
 pub fn set_app_alias(st: State<AppState>, app_id: i64, alias: String) -> R<()> {
     let alias: String = alias.trim().chars().take(15).collect();

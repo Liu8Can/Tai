@@ -22,6 +22,7 @@ import {
   nameKey,
   sinceText,
   staircase,
+  takenText,
   type Backlog,
   type CatPage,
   type CatalogKind,
@@ -232,12 +233,14 @@ function rowMenu(ev: MouseEvent, r: Row) {
   emit("itemMenu", { ev, id: r.ids[0] });
 }
 function rowTip(ev: MouseEvent, r: Row) {
+  const taken = takenText(r.ids.flatMap((id) => itemById.value.get(id) ?? []));
   const extra = r.ids.length > 1 ? r.ids.slice(0, 5).map((id) => tipRow(null, nameOf(id) || `#${id}`, "", { icon: iconOf(id), kind: props.kind, muted: true })) : [];
   showTip(
     ev,
     tip(
       tipTitle(r.name),
       r.period > 0 && tipRow(null, W.value.pw, dur(r.period)),
+      taken && tipNote(taken, "color:var(--muted-foreground)"),
       r.recent > 0 && tipRow(null, tn("period.lastDays", 30), dur(r.recent)),
       r.total > 0 && tipRow(null, tx("detail.allRecords"), dur(r.total)),
       r.first && tipRow(null, tx("cats.unc.first"), dateText("date.iso", r.first)),

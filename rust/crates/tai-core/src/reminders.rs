@@ -451,6 +451,22 @@ mod tests {
         assert_eq!(sec(ReminderKind::App, 1), 86_400);
     }
 
+    /// A website counted in an app category brings its time along; the browser's category has that much less.
+    #[test]
+    fn category_rules_count_websites() {
+        let f = fixture(vec![]);
+        let db = &f.shared.db;
+        db.ensure_app("chrome", "", "", "").unwrap();
+        db.record_app_duration("chrome", 3000, at(5, 12)).unwrap();
+        db.record_web_duration("https://video.example.com/a", "", 1200, at(5, 12)).unwrap();
+        let web = db.create_category(&Category { name: "上网".into(), ..Default::default() }).unwrap();
+        db.set_app_category(&[3], web).unwrap();
+        let sec = |id| Totals::new(db, day(5)).of(&rule(1, ReminderKind::Category, id, 1)).unwrap();
+        assert_eq!((sec(1), sec(web)), (4200, 3000));
+        db.set_app_category_members(&[], &[1], 1).unwrap();
+        assert_eq!((sec(1), sec(web)), (5400, 1800));
+    }
+
     #[test]
     fn check_fires_once_and_survives_a_restart() {
         let rules = vec![

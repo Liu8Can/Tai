@@ -8,7 +8,7 @@
 import { computed, ref } from "vue";
 import { t as tx, tn } from "../../i18n";
 import T from "../../i18n/T";
-import { catWords, cmpWord, lastText, nItems, type CatPage, type CatRow, type CatalogKind } from "../../lib/categories";
+import { catWords, cmpWord, lastText, nMembers, type CatPage, type CatRow, type CatalogKind } from "../../lib/categories";
 import { normText } from "../../lib/catalog";
 import { hideTip, showTip, tip, tipRow, tipTitle, tipDivider } from "../../lib/charts";
 import { categoryTarget, reminderItem } from "../../lib/reminders";
@@ -80,17 +80,16 @@ const HEAD = "color:var(--muted-foreground);margin:2px 0";
 function rowTip(ev: MouseEvent, r: CatRow) {
   const per = r.rows.filter((m) => m.period > 0).slice(0, 3);
   const all = [...r.rows].sort((a, b) => b.total - a.total).slice(0, 3);
-  const kind = props.kind;
   const hits = matchOf.value?.get(r.id) ?? [];
   showTip(
     ev,
     tip(
-      tipTitle(`${r.info.name} · ${nItems(kind, r.members)}`),
+      tipTitle(`${r.info.name} · ${nMembers(props.kind, r.members, r.sites)}`),
       per.length > 0 && tipNote(tx("cats.most", { period: W.value.within }), HEAD),
-      ...per.map((m) => tipRow(null, m.short, dur(m.period), { icon: m.iconFile, kind })),
+      ...per.map((m) => tipRow(null, m.short, dur(m.period), { icon: m.iconFile, kind: m.kind })),
       all.length > 0 && tipDivider(),
       all.length > 0 && tipNote(tx("cats.mostEver"), HEAD),
-      ...all.map((m) => tipRow(null, m.short, dur(m.total), { icon: m.iconFile, kind, muted: true })),
+      ...all.map((m) => tipRow(null, m.short, dur(m.total), { icon: m.iconFile, kind: m.kind, muted: true })),
       hits.length > 0 && tipDivider(),
       hits.length > 0 && tipNote(tx("cats.list.match", { names: hits.slice(0, 6).join(tx("common.listSep")) }), "font-size:11px;color:var(--foreground)"),
       tipNote(tx(r.id ? "cats.list.rowTip" : "cats.tip.members"), "margin-top:4px"),
@@ -168,7 +167,7 @@ const rowStyle = computed(() => ({
         @drop="onDrop($event, r.id)"
       >
         <span class="e"><CatIcon :id="r.id" :icon-file="r.info.iconFile" :color="r.info.color" :size="17" /></span>
-        <span class="n"><b>{{ r.info.name }}</b><em>{{ tx("cats.list.n", { n: r.members }) }}</em></span>
+        <span class="n"><b>{{ r.info.name }}</b><em>{{ tx("cats.list.n", { n: r.members + r.sites }) }}</em></span>
         <span class="tm">{{ dur(r.period) }}</span>
         <span class="sh">{{ share(r) }}</span>
         <span class="cmp" :class="cmp(r).kind">{{ cmp(r).text }}<span v-if="cmp(r).ratio" class="x"> {{ cmp(r).ratio }}</span></span>
@@ -198,7 +197,7 @@ const rowStyle = computed(() => ({
               @drop="onDrop($event, r.id)"
             >
               <CatIcon :id="r.id" :icon-file="r.info.iconFile" :color="r.info.color" :size="15" :op="0.55" />
-              <span class="n">{{ r.info.name }}<em>{{ tx("cats.list.n", { n: r.members }) }}</em></span>
+              <span class="n">{{ r.info.name }}<em>{{ tx("cats.list.n", { n: r.members + r.sites }) }}</em></span>
               <span class="lw">{{ lastText(r.lastAny) }}</span>
             </div>
           </div>
@@ -225,7 +224,7 @@ const rowStyle = computed(() => ({
               @drop="onDrop($event, r.id)"
             >
               <CatIcon :id="r.id" :icon-file="r.info.iconFile" :color="r.info.color" :size="15" :op="0.55" />
-              <span class="n">{{ r.info.name }}<em>{{ tx("cats.list.n", { n: r.members }) }}</em></span>
+              <span class="n">{{ r.info.name }}<em>{{ tx("cats.list.n", { n: r.members + r.sites }) }}</em></span>
               <span class="lw">{{ lastText(r.lastAny) }}</span>
             </div>
           </div>

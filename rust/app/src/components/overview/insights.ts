@@ -346,7 +346,9 @@ function derive(c: InsightCtx) {
     : tn(liveDay ? "ins.basis.usualNow" : "ins.basis.usual", baseDays.length);
   /** the app is ≥ 75% of a named category this period: its row would repeat the 分类 card's row */
   const catSec = new Map<number, number>(b.catTotals.map((t) => [t.categoryId, t.seconds]));
-  const ownsCat = (a: App) => a.categoryId > 0 && (catSec.get(a.categoryId) ?? 0) > 0 && (periodSec.get(a.id) ?? 0) / catSec.get(a.categoryId)! >= 0.75;
+  const gave = new Map((b.siteShare?.browsers ?? []).map((x) => [x.id, x.seconds]));
+  const ownsCat = (a: App) =>
+    a.categoryId > 0 && (catSec.get(a.categoryId) ?? 0) > 0 && ((periodSec.get(a.id) ?? 0) - (gave.get(a.id) ?? 0)) / catSec.get(a.categoryId)! >= 0.75;
   return { range, len, nWin, pnoun, pnounIn, byDate, dayWord, dayIn, ownsCat, day, liveDay, morning, hoursOf, dailyOf, rec, baseDays, cut, frac, trendBy, tIdx, tVal, apps, periodSec, ageOf, profOf, appHours, recordedAll, y1, noun, nounIn, cmp, ref, basisTip };
 }
 type D = ReturnType<typeof derive>;

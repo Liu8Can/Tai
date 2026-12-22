@@ -68,6 +68,11 @@ async function time(ui) {
   for (const s of LENGTHS) put(`time.dur/${s}`, [m.dur(s), m.dur(s, true)]);
 }
 
+/** A website counted in an app category, as the categories pages get it. */
+const siteShare = (id, catId, period) => ({
+  id, catId, site: { id, title: `Site ${id}`, domain: `s${id}.com`, alias: '', iconFile: '', categoryId: 0 }, period, prev: 0, total: 2 * period, d30: Array(30).fill(1), months: [1, 2],
+  firstDay: '2026-12-01', lastDay: '2026-12-16', lastUsed: '2026-12-16 10:00',
+});
 const row = (id, over = {}) => ({
   kind: 'app', id, name: `App ${id}`, sub: '', key: `app${id}`, iconFile: '', categoryId: 0, firstDay: '2024-01-01', lastDay: '2026-12-16', lastUsed: '2026-12-16 10:00',
   days: 5, total: 100 * H, period: 0, prev: 0, hidden: false, ignored: false, ...over,
@@ -144,6 +149,22 @@ async function categories(ui) {
     put(`categories.cmp/${k}`, [[0, 0], [H, 0], [0, H], [H, H + 300], [3 * H, H], [90 * M, H], [H, 2 * H]].map(([a, b]) => m.cmpWord(a, b, s)));
   }
   for (const d of ['', '2026-12-16', '2026-12-15', '2026-12-06', '2025-11-02']) put(`categories.day/${d || 'never'}`, [m.lastText(d), m.sinceText(d), m.recentText(d)]);
+  const app = (id, name, categoryId, period) => ({ app: { id, name, alias: '', description: '', file: '', iconFile: '', categoryId }, firstDay: '2026-12-01', lastDay: '2026-12-16', lastUsed: '2026-12-16 10:00', days: 3, total: 2 * period, period, prev: 0, background: false, ignored: false });
+  const shared = { items: [app(7, 'chrome', 0, 5 * H), app(8, 'Code', 1, H)], month0: '2026-11', sites: [siteShare(12, 1, 2 * H), siteShare(13, 2, 600), siteShare(14, 2, 0)], browsers: [{ id: 7, period: 2 * H + 600, prev: 0, total: 4 * H + 1200, d30: Array(30).fill(2), months: [1, 4] }] };
+  const items = m.sharedItems(shared);
+  const monthly = new Map([[7, [5, 5]], [8, [1, 1]]]);
+  m.shareSeries(monthly, shared, 'months');
+  put('categories.shared', {
+    items: items.map((i) => [i.kind, m.codeSite(i.id) ?? i.id, i.name, i.categoryId, i.period, i.total]),
+    taken: m.takenText(items),
+    none: m.takenText([items[1]]),
+    paths: items.map((i) => m.itemPath('app', i.id)),
+    rows: m.groupCatalog('app', items, { cats: [] }).map((r) => [r.info.name, r.members, r.sites, r.period, r.rows.map((x) => x.key)]),
+    members: [m.nMembers('app', 9, 3), m.nMembers('app', 9, 0), m.nMembers('app', 0, 3), m.nMembers('app', 0, 0), m.nMembers('app', 1, 1)],
+    selected: m.nRows('app', [{ ids: [7] }, { ids: [m.siteCode(12)] }]),
+    series: [...monthly].map(([id, v]) => [m.codeSite(id) ?? id, v]),
+    codes: [m.codeSite(-1), m.codeSite(1), m.codeSite(m.siteCode(1)), m.codeSite(-2_000_000_000)],
+  });
   put('categories.hours', [0, 20, 45 * M, 8.4 * H, 679 * H].map((s) => m.hoursText(s)));
 
   const unc = (over, ids = [1]) => ({ ids, name: 'X', short: 'X', period: 0, total: 0, recent: 0, first: '', last: '', hint: { id: 1, name: 'X', total: 0, recent: 0, first: '', last: '', installer: false, local: false, ...over } });
@@ -285,8 +306,21 @@ async function actions(ui, back) {
   const oneDay = { period: 'day', anchor: D('2026-12-07'), end: null };
   put('actions.clear', [await shown(() => m.clearAppData(app)), await shown(() => m.clearAppData(app, week)), await shown(() => m.clearAppData(app, oneDay))]);
   put('actions.clearSite', [await shown(() => m.clearSiteData(site)), await shown(() => m.clearSiteData(site, { group: true, sel: year }))]);
-  await m.siteMenu(ev, site, router, undefined, week);
+  await m.siteMenu(ev, site, router, undefined, { sel: week, group: [site.id] });
   put('actions.siteMenu/own-page', labels());
+
+  // a website counted in an app category
+  let pairs = [[site.id, 1]];
+  Object.assign(back.commands, { site_app_categories: () => pairs, set_app_category_members: ({ siteIds, categoryId }) => ((pairs = categoryId ? siteIds.map((s) => [s, categoryId]) : []), null) });
+  state.categories = CATS;
+  state.siteAppCats = new Map(pairs);
+  await m.siteListMenu(ev, site, ctx);
+  put('actions.siteListMenu/app categories', labels());
+  menu.value.items.find((i) => i.icon === 'layers').run();
+  put('actions.appCategories', menu.value.items.map((i) => (i === '-' ? '-' : [i.label, !!i.checked])));
+  put('categories.delete/websites', [await shown(() => del('app', 1, '工作')), await shown(() => del('app', 4, '工作'))]);
+  put('actions.setAppCategory', [await shown(() => m.setSiteAppCategory([site.id], 2)), await shown(() => m.setSiteAppCategory([site.id], 0))]);
+  state.categories = [];
   const many = Array.from({ length: 14 }, (_, i) => `App ${i}`);
   put('actions.ignoreMany', [await shown(() => m.ignoreMany('app', many, many)), await shown(() => m.ignoreMany('site', ['a', 'b'], ['a', 'b'])), await shown(() => m.ignoreMany('app', ['a'], ['a']), false)]);
   state.config = null;

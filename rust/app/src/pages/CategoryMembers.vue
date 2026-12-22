@@ -8,25 +8,35 @@
 // Top bar: "‹ 分类 / 社交" in #tb-title, PeriodNav 日/周/月/年/自定义 in #tb-period (URL ?p=&d= · ?p=custom&s=&e=).
 // Data per period: app_catalog / site_catalog (period sums of every record) + all_apps / all_sites (members never used),
 // catalog_sparks (近 30 天), category_hours, category_changes, category_near, uncategorized_hints, insight_lifelines.
+// An app category also lists the websites counted in it (#400): app_catalog_shared has their numbers and what they took
+// out of the browsers.
 // Every move (加入 / 移出 / 移到… / drag) records [(id, old category)] and offers 撤销 (lib/categories moveTo / undoMove).
 import { computed, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t as tx } from "../i18n";
-import { api, dataGen, type App, type CatalogKind, type CategoryHours, type Lifelines, type MemberChange, type NearItem, type WebSite } from "../lib/api";
+import { api, dataGen, type App, type CatalogKind, type CategoryHours, type MemberChange, type NearItem, type WebSite } from "../lib/api";
 import { appMenu, siteMenu } from "../lib/actions";
 import {
   buildBacklog,
   catNamed,
   catInfos,
+  catOfId,
   catWords,
+  codeSite,
+  itemPath,
   knownCats,
   loadCatCatalog,
+  loadCatItems,
   memberMonths,
+  mergeItems,
   moveTo,
+  shareSeries,
+  siteCode,
   sliceMonths,
   undoMove,
   type Backlog,
   type MoveRecord,
+  type UncRow,
 } from "../lib/categories";
 import { appItem, catalogRange, catOf, siteItem, type CatalogItem } from "../lib/catalog";
 import { fail, loadCategories, state, toast } from "../lib/store";
@@ -96,7 +106,8 @@ const hours = shallowRef<CategoryHours | null>(null);
 const changes = shallowRef<MemberChange[]>([]);
 const near = shallowRef<NearItem[]>([]);
 const backlog = shallowRef<Backlog | null>(null);
-const lifelines = shallowRef<Lifelines | null>(null);
+/** Monthly seconds per record from `month0` ("yyyy-MM"). */
+const monthly = shallowRef<{ month0: string; of: Map<number, number[]> }>({ month0: "", of: new Map() });
 const loaded = ref(false);
 const busy = ref(false);
 let seq = 0;
@@ -117,8 +128,8 @@ async function load(silent = false) {
   try {
     const range = catalogRange(sel.value);
     const mm = memberMonths(sel.value);
-    const [cat0, recs, hrs, chg, nr, hints] = await Promise.all([
-      loadCatCatalog(kind, range),
+    const [{ items: cat0, shared }, recs, hrs, chg, nr, hints] = await Promise.all([
+      loadCatItems(kind, range, mm.end),
       loadAllRecords(),
       api.categoryHours(kind, catId, range.start, range.dataEnd),
       api.categoryChanges(kind, catId, range.dataEnd),
@@ -128,13 +139,16 @@ async function load(silent = false) {
     if (my !== seq) return;
     const known = knownCats(kind);
     const ids = new Set(cat0.map((i) => i.id));
-    const mine = [...cat0, ...recs.filter((r) => !ids.has(r.id))].filter((i) => catOf(i, known) === catId).map((i) => i.id);
+    const mine = [...cat0, ...recs.filter((r) => !ids.has(r.id))].filter((i) => catOf(i, known) === catId && codeSite(i.id) === null).map((i) => i.id);
     // one call: tai-core filters the 30-day rows by id in a single pass (the batched loop cost ~120 round trips on
     // the site 未分类 page)
     const sp = new Map<number, number[]>();
     for (const s of mine.length ? await api.catalogSparks(kind, mine, range.dataEnd) : []) sp.set(s.id, s.d30);
     const lf = mine.length ? await api.lifelines(kind, mine, mm.end) : { month0: "", rows: [] };
     if (my !== seq) return;
+    const mo = new Map(lf.rows.map((r) => [r.id, r.months]));
+    shareSeries(sp, shared, "d30");
+    shareSeries(mo, shared, "months");
     items.value = cat0;
     allRecs.value = recs;
     hours.value = hrs;
@@ -142,7 +156,7 @@ async function load(silent = false) {
     near.value = nr;
     backlog.value = buildBacklog(kind, hints, cat0);
     sparks.value = sp;
-    lifelines.value = lf;
+    monthly.value = { month0: lf.month0 || (shared?.month0 ?? ""), of: mo };
     loaded.value = true;
     lastLoad = Date.now();
     loadedLive = range.live;
@@ -159,6 +173,7 @@ watch(sel, () => load());
 watch(dataGen, () => {
   const n = seq;
   setTimeout(() => n === seq && load(true), 200);
+  if (siteRecs.value) void loadSites();
 });
 watch(
   () => state.tick,
@@ -175,9 +190,46 @@ const byId = computed(() => {
   for (const r of items.value) m.set(r.id, r);
   return m;
 });
+// 从网站里加: every website by its code, read when that part is first opened
+const siteRecs = shallowRef<Map<number, CatalogItem> | null>(null);
+async function loadSites() {
+  try {
+    const all = await loadCatCatalog("site", catalogRange(sel.value));
+    siteRecs.value = new Map(all.map((i) => [siteCode(i.id), { ...i, id: siteCode(i.id) }]));
+  } catch (e) {
+    fail(e);
+  }
+}
+const recOf = (id: number) => byId.value.get(id) ?? siteRecs.value?.get(id);
+/** Raw category of a record; of a website: the app category it is counted in. */
+function rawCat(id: number): number {
+  const site = codeSite(id);
+  return site !== null ? (state.siteAppCats.get(site) ?? 0) : (byId.value.get(id)?.categoryId ?? 0);
+}
+const siteChoices = computed<UncRow[] | null>(() => {
+  if (!siteRecs.value) return null;
+  const free = [...siteRecs.value.values()]
+    .filter((i) => !i.hidden && !i.ignored)
+    .map((i) => ({ ...i, categoryId: rawCat(i.id) }))
+    .filter((i) => i.categoryId !== catId);
+  const rows = mergeItems(free, knownCats("app")).map((m) => ({
+    ids: m.ids,
+    name: m.name,
+    short: m.short,
+    period: m.period,
+    total: m.total,
+    recent: 0,
+    first: m.firstDay,
+    last: m.lastDay,
+    hint: { id: m.ids[0], name: m.name, total: m.total, recent: 0, first: m.firstDay, last: m.lastDay, installer: false, local: false },
+    note: m.cat ? tx("members.add.in", { cat: catName(m.cat) }) : m.items[0].sub,
+    domain: m.items.map((i) => i.key).join(" "),
+  }));
+  return rows.sort((a, b) => b.total - a.total || b.ids[0] - a.ids[0]);
+});
 /** Display name + icon of any record id (catalogue, never-used records, or a hint's embedded record). */
 function lookup(id: number): { name: string; iconFile: string } {
-  const it = byId.value.get(id);
+  const it = recOf(id);
   if (it) return { name: it.name, iconFile: it.iconFile };
   return { name: `#${id}`, iconFile: "" };
 }
@@ -191,14 +243,13 @@ const via = computed(() => new Map(near.value.filter((n) => n.catId === 0).flatM
 const allPeriod = computed(() => items.value.reduce((s, i) => s + i.period, 0));
 const months = computed(() => memberMonths(sel.value).months);
 const stack = computed<StackRow[]>(() => {
-  const lf = lifelines.value;
-  if (!lf || !lf.month0) return [];
-  const series = new Map(lf.rows.map((r) => [r.id, r.months]));
+  const { month0, of: series } = monthly.value;
+  if (!month0) return [];
   return rows.value.map((r) => {
     const sum = Array(months.value.length).fill(0);
     for (const id of r.ids) {
       const s = series.get(id);
-      if (s) sliceMonths(s, lf.month0, months.value).forEach((v, i) => (sum[i] += v));
+      if (s) sliceMonths(s, month0, months.value).forEach((v, i) => (sum[i] += v));
     }
     return { key: r.key, id: r.ids[0], name: r.name, short: r.short, iconFile: r.iconFile, months: sum };
   });
@@ -231,7 +282,6 @@ function showUndo(text: string, rec: MoveRecord, added: number[]) {
   undo.value = { id, text, rec, added };
   undoTimer = setTimeout(() => undo.value?.id === id && (undo.value = null), 8000);
 }
-const rawCat = (id: number) => byId.value.get(id)?.categoryId ?? 0;
 async function move(ids: number[], to: number, label: string) {
   if (!ids.length) return;
   try {
@@ -269,12 +319,14 @@ async function doUndo() {
   }
 }
 function pickTarget(ev: MouseEvent, ids: number[], label: string) {
-  const cur = new Set(ids.map((id) => catOf(byId.value.get(id) ?? ({ categoryId: 0 } as CatalogItem), knownCats(kind))));
+  const known = knownCats(kind);
+  const cur = new Set(ids.map((id) => catOfId(rawCat(id), known)));
   const only = cur.size === 1 ? [...cur][0] : null;
   const list: MenuEntry[] = infos.value
     .filter((c) => c.id !== 0)
     .map((c) => ({ label: c.name, checked: c.id === only, run: () => void move(ids, c.id, label) }));
-  list.push("-", { label: tx("cat.uncategorized"), checked: only === 0, run: () => void move(ids, 0, label) });
+  const none = ids.every((id) => codeSite(id) !== null) ? "apps.pick.none" : "cat.uncategorized";
+  list.push("-", { label: tx(none), checked: only === 0, run: () => void move(ids, 0, label) });
   // #160: a new category for these, then the same move (+ undo)
   list.push({
     label: tx("menu.newCategory"),
@@ -293,10 +345,10 @@ const addPanel = ref<InstanceType<typeof AddPanel>>();
 
 // ------------------------------------------------------------------ navigation + menus
 function openItem(id: number) {
-  router.push({ path: kind === "app" ? `/app/${id}` : `/site/${id}`, query: selToQuery(sel.value, "p", "week") });
+  router.push({ path: itemPath(kind, id), query: selToQuery(sel.value, "p", "week") });
 }
 function itemMenu(ev: MouseEvent, id: number) {
-  const it = byId.value.get(id);
+  const it = recOf(id);
   if (!it) return;
   const after = () => load(true);
   if (it.app) appMenu(ev, it.app, router, after).catch(fail);
@@ -422,6 +474,8 @@ async function removeCategory() {
           ref="addPanel"
           :kind="kind"
           :backlog="backlog"
+          :with-sites="kind === 'app' && !isUnc"
+          :sites="siteChoices"
           :target="isUnc ? '' : info.name"
           :within="words.within"
           :cat-name="catName"
@@ -433,6 +487,7 @@ async function removeCategory() {
           @menu="itemMenu"
           @add="onAdd"
           @move-to="pickTarget"
+          @need-sites="loadSites"
         />
         <Skeleton v-else class="grow" :radius="8" />
         <Transition name="ut">

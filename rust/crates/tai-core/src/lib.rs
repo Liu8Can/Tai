@@ -21,6 +21,7 @@ pub mod models;
 pub mod reminders;
 pub mod rules;
 pub mod session;
+pub mod site_share;
 pub mod store;
 pub mod timeutil;
 pub mod tracker;

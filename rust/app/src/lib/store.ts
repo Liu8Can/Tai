@@ -12,6 +12,8 @@ export const state = reactive({
   config: null as Config | null,
   categories: [] as Category[],
   webCategories: [] as WebCategory[],
+  /** Website -> the app category it is counted in. */
+  siteAppCats: new Map<number, number>(),
   status: { state: "idle", process: null } as Status,
   /** Bumped whenever the tracker writes data; pages re-query on change. */
   tick: 0,
@@ -60,8 +62,11 @@ export function fail(e: unknown) {
   toast(errText(e), "error");
 }
 
+export async function loadSiteAppCats() {
+  state.siteAppCats = new Map(await api.siteAppCategories());
+}
 export async function loadCategories() {
-  [state.categories, state.webCategories] = await Promise.all([api.categories(), api.webCategories()]);
+  [state.categories, state.webCategories] = await Promise.all([api.categories(), api.webCategories(), loadSiteAppCats()]);
   // Deleting a category also deletes its reminders: pick that up, or the next save would bring them back.
   if (state.config?.Reminders.length) state.config = await api.config();
 }
@@ -162,6 +167,8 @@ async function loadStatus() {
 /** Pages re-query; the day first, so that they already ask for the new one after midnight. */
 function refresh() {
   refreshDay();
+  // a new sub-domain joins the category of its main domain while recording
+  if (state.siteAppCats.size) loadSiteAppCats().catch((e) => logError("site categories", e));
   state.tick++;
 }
 function setPolling(on: boolean) {

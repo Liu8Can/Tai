@@ -490,7 +490,11 @@ fn get_or_create_site(tx: &Transaction, page_url: &str) -> Result<i64> {
         "INSERT INTO WebSiteModels (Title, Domain, Alias, CategoryID, IconFile, Duration) VALUES (?1,?2,'',?3,'',0)",
         params![url::site_name(page_url), domain, category],
     )?;
-    Ok(tx.last_insert_rowid())
+    let id = tx.last_insert_rowid();
+    if let Some(app_category) = crate::site_share::inherited_category(tx, &domain)? {
+        tx.execute("INSERT OR REPLACE INTO SiteAppCategoryModels (SiteID, CategoryID) VALUES (?1,?2)", params![id, app_category])?;
+    }
+    Ok(id)
 }
 
 fn get_or_create_url(tx: &Transaction, page_url: &str, title: &str) -> Result<i64> {

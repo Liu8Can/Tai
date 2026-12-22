@@ -31,7 +31,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowR
 import { onBeforeRouteLeave, useRoute, useRouter } from "vue-router";
 import { t as tx, tn } from "../../i18n";
 import { api, type Spark } from "../../lib/api";
-import { appListMenu, ignoreMany, selectionMenu, siteListMenu, toggleIgnoreSite, type ListMenuCtx } from "../../lib/actions";
+import { appListMenu, ignoreMany, selectionMenu, setSiteAppCategory, siteAppEntries, siteListMenu, toggleIgnoreSite, type ListMenuCtx } from "../../lib/actions";
 import type { AppHourCell } from "../../lib/api";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
 import { insights, type WebHistoryRow } from "../../lib/insights";
@@ -940,6 +940,22 @@ async function setCategory(ids: number[], catId: number): Promise<boolean> {
 async function batchCategory(catId: number) {
   if (await setCategory([...selected.value], catId)) clearSelection();
 }
+/** 网站 tab: the app categories a website can be counted in (#400). */
+const appCats = computed<CatLook[]>(() => {
+  void state.dark;
+  return kind.value === "site" ? catList("app").filter((c) => c.id !== 0) : [];
+});
+const appCatOf = (siteId: number) => state.siteAppCats.get(siteId) ?? 0;
+async function countIn(ids: number[], catId: number): Promise<boolean> {
+  busy.value = true;
+  const ok = await setSiteAppCategory(ids, catId);
+  busy.value = false;
+  if (ok) emit("changed");
+  return ok;
+}
+async function batchAppCategory(catId: number) {
+  if (await countIn([...selected.value], catId)) clearSelection();
+}
 async function batchIgnore() {
   const chosenRows = items.value.filter((r) => selected.value.has(r.id));
   if (!chosenRows.length) return;
@@ -953,12 +969,16 @@ async function batchIgnore() {
 // inline 分类 dropdown (one at a time)
 const catPop = ref<{ id: number; key: string; left: number; top: number } | null>(null);
 const catPanel = ref<HTMLElement>();
-function openCat(r: CatalogItem, el: HTMLElement, key = r.kind + r.id) {
+async function openCat(r: CatalogItem, el: HTMLElement, key = r.kind + r.id) {
   if (catPop.value?.key === key) return closeCat();
   const b = el.getBoundingClientRect();
-  const H = Math.min(420, 30 * (cats.value.length + 1));
-  const top = b.bottom + 4 + H > window.innerHeight - 6 ? Math.max(6, b.top - 4 - H) : b.bottom + 4;
-  catPop.value = { id: r.id, key, left: Math.min(b.left - 4, window.innerWidth - 186), top };
+  catPop.value = { id: r.id, key, left: -9999, top: -9999 };
+  await nextTick();
+  const p = catPanel.value?.getBoundingClientRect();
+  if (!p || catPop.value?.key !== key) return;
+  const under = b.bottom + 4;
+  const top = under + p.height > window.innerHeight - 6 ? Math.max(6, b.top - 4 - p.height) : under;
+  catPop.value = { id: r.id, key, left: Math.max(6, Math.min(b.left - 4, window.innerWidth - p.width - 6)), top };
 }
 function closeCat() {
   catPop.value = null;
@@ -1048,6 +1068,11 @@ async function pickInline(id: number | null) {
   closeCat();
   if (r && id !== null && id !== catOf(r, known.value)) await setCategory([r.id], id);
 }
+async function pickInlineApp(id: number) {
+  const r = catPopItem.value;
+  closeCat();
+  if (r && id !== appCatOf(r.id)) await countIn([r.id], id);
+}
 
 // ------------------------------------------------------------------ right-click (§2.6)
 /** The row whose context menu is open keeps its hover look (the menu acts on it). */
@@ -1063,7 +1088,8 @@ function onMenu(e: MouseEvent, en: RowEntry, i: number) {
   const pickCats = cats.value.map((c) => ({ id: c.id, name: c.name }));
   if (id && selected.value.has(id) && selected.value.size > 1) {
     const ids = [...selected.value];
-    selectionMenu(e, ids.length, pickCats, (cid) => void setCategory(ids, cid).then((ok) => ok && clearSelection()), () => void batchIgnore());
+    const more = kind.value === "site" ? siteAppEntries(e, ids, () => (clearSelection(), emit("changed"))) : [];
+    selectionMenu(e, ids.length, pickCats, (cid) => void setCategory(ids, cid).then((ok) => ok && clearSelection()), () => void batchIgnore(), more);
     return;
   }
   if (en.k === "page") return pageMenu(e, en.page, en.item, pickCats);
@@ -1081,7 +1107,7 @@ function onMenu(e: MouseEvent, en: RowEntry, i: number) {
   if (r.app) appListMenu(e, r.app, ctx).catch(fail);
   else if (r.site) siteListMenu(e, r.site, ctx).catch(fail);
 }
-/** Page row (14 §13): 打开网页 · 复制网址 · 复制标题 · ─ · 查看网站 · 改分类 › · 忽略这个网站. */
+/** Page row (14 §13): 打开网页 · 复制网址 · 复制标题 · ─ · 查看网站 · 改分类 › · 算进应用分类 › · 忽略这个网站. */
 function pageMenu(ev: MouseEvent, p: WebHistoryRow, it: CatalogItem | null, pickCats: { id: number; name: string }[]) {
   const at = { clientX: ev.clientX, clientY: ev.clientY } as MouseEvent;
   const site = it?.site;
@@ -1105,6 +1131,7 @@ function pageMenu(ev: MouseEvent, p: WebHistoryRow, it: CatalogItem | null, pick
           { label: tx("menu.newCategory"), icon: "plus", run: () => it && void setCategory([it.id], NEW_CATEGORY) },
         ]),
     },
+    ...siteAppEntries(ev, it ? [it.id] : [], () => emit("changed")),
     {
       label: tx(ig ? "menu.unignore" : "menu.list.ignoreSite"),
       icon: ig ? "eye" : "eyeoff",
@@ -1309,8 +1336,11 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
       :count="selected.size"
       :cats="cats"
       :matched="filterCount"
+      :app-cats="appCats"
+      :app-none="[...selected].some((id) => appCatOf(id) > 0)"
       :busy="busy"
       @set-category="batchCategory"
+      @set-app-category="batchAppCategory"
       @ignore="batchIgnore"
       @clear="clearSelection"
     />
@@ -1322,7 +1352,17 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
 
     <Teleport to="body">
       <div v-if="catPop && catPopItem" ref="catPanel" class="catpop" :style="{ left: catPop.left + 'px', top: catPop.top + 'px' }">
-        <CatPicker :cats="cats" :current="catOf(catPopItem, known)" check create @pick="pickInline" />
+        <CatPicker
+          :cats="cats"
+          :current="catOf(catPopItem, known)"
+          check
+          create
+          :app-cats="appCats"
+          :app-current="appCatOf(catPopItem.id)"
+          :app-none="appCatOf(catPopItem.id) > 0"
+          @pick="pickInline"
+          @pick-app="pickInlineApp"
+        />
       </div>
     </Teleport>
   </section>

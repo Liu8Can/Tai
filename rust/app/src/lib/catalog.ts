@@ -53,6 +53,8 @@ export interface CatalogItem {
   site?: WebSite;
   /** Sites: the most-visited page title (all time). */
   topTitle?: string;
+  /** Browsers on the categories pages: what went to websites in app categories (already taken off the seconds above). */
+  taken?: { period: number; prev: number; total: number };
 }
 
 /** Ranges for one catalogue call. Dates are yyyy-MM-dd. */

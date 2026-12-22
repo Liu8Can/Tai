@@ -864,6 +864,7 @@ function openHour(date: string, hour: number) {
           v-else
           :cats="d?.catTotals ?? []"
           :apps="d?.apps ?? []"
+          :share="d?.siteShare ?? null"
           :norm="catNorm"
           :defs="catDefs"
           :label="catLabel"

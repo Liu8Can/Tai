@@ -14,13 +14,20 @@ defineProps<{
   cats: CatLook[];
   /** Rows matching the filters; null = no filter on (right side hidden). */
   matched: number | null;
+  /** Websites: the app categories to count them in, and whether some are in one. */
+  appCats: CatLook[];
+  appNone: boolean;
   busy?: boolean;
 }>();
-const emit = defineEmits<{ setCategory: [id: number]; ignore: []; clear: [] }>();
+const emit = defineEmits<{ setCategory: [id: number]; setAppCategory: [id: number]; ignore: []; clear: [] }>();
 const open = ref(false);
 function pick(id: number | null) {
   open.value = false;
   if (id !== null) emit("setCategory", id);
+}
+function pickApp(id: number) {
+  open.value = false;
+  emit("setAppCategory", id);
 }
 </script>
 
@@ -34,7 +41,7 @@ function pick(id: number | null) {
       <template #trigger="{ toggle }">
         <button type="button" class="bb" :disabled="busy" @click="toggle">{{ t("menu.list.category") }}<Icon name="down" :size="10" :stroke="2.2" /></button>
       </template>
-      <CatPicker :cats="cats" :current="null" check create @pick="pick" />
+      <CatPicker :cats="cats" :current="null" check create :app-cats="appCats" :app-none="appNone" @pick="pick" @pick-app="pickApp" />
     </Popover>
     <button type="button" class="bb ghost" :disabled="busy" @click="emit('ignore')">{{ t("common.ignore") }}</button>
     <button type="button" class="bb ghost" @click="emit('clear')">{{ t("common.cancel") }}</button>
