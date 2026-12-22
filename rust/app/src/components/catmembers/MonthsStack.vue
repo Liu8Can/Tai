@@ -44,7 +44,7 @@ function layout(w: number, h: number): L {
   const n = props.months.length;
   const GL = 32;
   const AXH = 16;
-  const LEGH = 22;
+  const LEGH = 25;
   const plotW = w - GL - 4;
   const plotH = h - AXH - LEGH;
   const ymax = Math.max(...tots.value, 1);
@@ -81,8 +81,8 @@ function layout(w: number, h: number): L {
   for (const r of mem.value.slice(0, 6)) {
     const wd = 16 + tw(r.short, 10.5) + 12;
     if (lx + wd > w) break;
-    I.push({ key: `lg${r.key}`, x: lx, y: 1, size: 13, file: r.iconFile, name: r.name, round: false });
-    S.push({ t: "x", x: lx + 16, y: 11.5, s: r.short, cls: "lg" });
+    I.push({ key: `lg${r.key}`, x: lx, y: 4, size: 13, file: r.iconFile, name: r.name, round: false });
+    S.push({ t: "x", x: lx + 16, y: 14.5, s: r.short, cls: "lg" });
     lx += wd;
   }
   return { shapes: S, icons: I, GL, bw, LEGH };

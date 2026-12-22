@@ -143,7 +143,9 @@ function mdraw(o: Out, cols: Col[], ws: number[], x0: number, y0: number, bh: nu
       o.I.push({ key: `h${ci}-${x0}`, x, y: y0 - 32, size: 14, kind: "cat", file: row.info.iconFile, name: row.info.name, catId: cid, color: row.info.color });
       if (!narrow) o.S.push({ t: "x", x: x + 18, y: y0 - 21, s: clip(row.info.name, cw - 14, 11.5), cls: "hn" });
       else o.legend.push(row);
-      o.S.push({ t: "ts", x, y: y0 - 5, cls: "hv", parts: [{ s: dur(tC), cls: "b" }, ...(!narrow && cw >= 80 && showPct ? [{ s: `${Math.round(pct)}%`, cls: "m", dx: 4 }] : [])] });
+      // a narrow column has no room for hours and minutes: the next one starts right after it
+      const head = tC >= 3600 && tw(dur(tC), 11.5) * 1.1 > cw ? shortH(tC) : dur(tC);
+      o.S.push({ t: "ts", x, y: y0 - 5, cls: "hv", parts: [{ s: head, cls: "b" }, ...(!narrow && cw >= 80 && showPct ? [{ s: `${Math.round(pct)}%`, cls: "m", dx: 4 }] : [])] });
       o.H.push({
         t: "r", key: `ch${ci}-${x0}`, x, y: y0 - 34, w: cw, h: 32,
         tip: () => tip(tipTitle(`${row.info.name} · ${dur(tC)}`), tipNote(t("cats.tip.members"))),

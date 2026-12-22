@@ -193,6 +193,8 @@ async function categories(ui) {
     times: m.trendFoot(months((i) => (i < 6 ? 5 : 40), flat), [1, 2], catName),
     'up-and-down': m.trendFoot(months((i) => (i < 6 ? 30 : 42), (i) => (i < 6 ? 40 : 25)), [1, 2], catName),
     gone: m.trendFoot(months(flat, (i) => (i < 6 ? 40 : 2)), [1, 2], catName),
+    'from-nothing': m.trendFoot(months((i) => (i < 7 ? 0 : 30), flat), [1, 2], catName),
+    'new-user': m.trendFoot(months(flat, flat).map((x, i) => (i < 9 ? { ...x, total: 0, by: new Map() } : x)), [1, 2], catName),
   });
 
   const series = (at, v) => Array.from({ length: 24 }, (_, i) => (at.includes(i) ? v : 0));

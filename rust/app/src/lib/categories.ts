@@ -600,10 +600,12 @@ export function trendMarks(kind: CatalogKind, tl: CategoryTimeline, win: { start
     .sort((a, b) => b.total - a.total);
   return { items, stop: stops[0] ?? null };
 }
-/** 近半年 sentence (§5 foot) as parts; the page joins `lead` and adds ` · 每月已归类 a%→b%` when it fits. */
-export function trendFoot(months: ShareMonth[], keys: number[], catName: (id: number) => string): { lead: string; covered: [number, number] } {
+/** 近半年 sentence (§5 foot) as parts; the page joins `lead` and adds ` · 每月已归类 a%→b%` when it fits.
+ *  Months before the first record say nothing about a change and are left out. */
+export function trendFoot(all: ShareMonth[], keys: number[], catName: (id: number) => string): { lead: string; covered: [number, number] } {
+  const months = all.slice(Math.max(0, all.findIndex((m) => m.total > 0)));
   const n = months.length;
-  const h = Math.max(3, Math.floor(n / 2));
+  const h = Math.max(1, Math.floor(n / 2));
   const share = (m: ShareMonth, k: number) => (m.total ? (m.by.get(k) ?? 0) / m.total : 0);
   const avg = (k: number, a: number, b: number) => months.slice(a, b).reduce((s, m) => s + share(m, k), 0) / Math.max(1, b - a);
   const ch = keys.map((k) => ({ k, a: avg(k, 0, h), b: avg(k, n - h, n) }));
@@ -611,7 +613,8 @@ export function trendFoot(months: ShareMonth[], keys: number[], catName: (id: nu
   const up = [...ch].sort((x, y) => y.b - y.a - (x.b - x.a))[0];
   const dn = [...ch].sort((x, y) => x.b - x.a - (y.b - y.a))[0];
   if (up && up.b - up.a >= 0.04) {
-    const r = up.b / Math.max(1e-6, up.a);
+    // from next to nothing, "n times" is a huge number without a meaning
+    const r = up.a >= 0.02 ? up.b / up.a : 0;
     parts.push(tx(r >= 2.5 ? "cat.trend.times" : r >= 1.8 ? "cat.trend.double" : "cat.trend.up", { name: catName(up.k), n: Math.round(r), a: Math.round(up.a * 100), b: Math.round(up.b * 100) }));
   }
   if (dn && dn.a - dn.b >= 0.04)

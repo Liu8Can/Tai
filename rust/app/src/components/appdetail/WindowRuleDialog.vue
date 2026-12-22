@@ -85,7 +85,7 @@ function onClosed() {
 <template>
   <Dialog v-model:open="open" :title="t('winRule.title')" :description="t('winRule.desc')" :width="380" :busy="busy" @close="onClosed">
     <div>
-      <Input v-model="text" autofocus select-on-focus @enter="save" />
+      <Input v-model="text" class="tx" autofocus select-on-focus @enter="save" />
       <div class="st">{{ !hits ? "" : hits[0] ? tn("winRule.match", hits[0], { dur: dur(hits[1]) }) : t("winRule.none") }}</div>
     </div>
     <div>
@@ -108,6 +108,9 @@ function onClosed() {
 </template>
 
 <style scoped>
+.tx {
+  width: 100%;
+}
 .st {
   min-height: 16px;
   margin-top: 5px;
