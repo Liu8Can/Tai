@@ -66,6 +66,7 @@
 | --- | --- |
 | App time | Records how long each window is in front, added up by hour. It pauses when you leave the PC (you can turn this off or choose after how many minutes). A gamepad counts as using the PC |
 | Website time | With the browser extension (Chrome / Edge / Firefox) it records the time and title of each page |
+| Windows of an app | Shows how long you used each document, mini program or emulator window of an app. Windows can count in another category by their title |
 | Periods | Every page can show a day, week, month, year or your own range, compared with the period before |
 | Insights | Says in plain words what is different today, such as “1.5 hours more than usual” |
 | Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo |
@@ -135,11 +136,11 @@ Both save your present records in `Data\backup` first.
 
 **Back up and restore**
 
-Choose a folder in Settings → Data → Automatic backup, and Tai saves a copy of your records there from time to time. A cloud folder works too. To restore, choose the backup file in Import data, then “Replace”. A backup holds records and categories, not settings and icons.
+Choose a folder in Settings → Data → Automatic backup, and Tai saves a copy of your records there from time to time. A cloud folder works too. To restore, choose the backup file in Import data, then “Replace”. A backup holds records and categories, but no settings, icons or window titles.
 
 **Take only the categories**
 
-Settings → Data → Categories exports the categories, their rules and what is sorted into them as a file for another computer. It contains app names and website domains, but no times.
+Settings → Data → Categories exports the categories, their rules and what is sorted into them as a file for another computer. It contains app names, website domains and window title rules, but no times.
 
 ### 4. Uninstall
 
@@ -235,6 +236,7 @@ The installer is `rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`, 
 ## Data and privacy
 
 - Everything is stored in the program folder on your PC, in `Data\data.db` (SQLite, not encrypted) and `Data\AppConfig.json`
+- Window titles (such as document or chat names) are stored only on this PC. You can turn this off in Settings or exclude single apps. Browsers and password managers are left out by default. Automatic backups contain no window titles; exported CSV and category files may
 - Tai goes online in two cases only: to download website icons when website tracking is on, and to ask GitHub for the latest version number when you click “Check for updates” or turn on “Check on start” (off by default)
 - Tai does not collect or upload anything about you
 - The browser extension talks only to Tai on the same PC
@@ -242,7 +244,7 @@ The installer is `rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`, 
 ## Disclaimer
 
 1. This is an open source tool, provided as is. There is no guarantee that the numbers are accurate or complete.
-2. The data can be private (page titles, which apps you use). Take care of the `Data` folder, and check screenshots and exported files before you share them.
+2. The data can be private (page titles, window titles, which apps you use). Take care of the `Data` folder, and check screenshots and exported files before you share them.
 3. Follow the law and the rules of your workplace when you use it.
 
 ## Thanks to
