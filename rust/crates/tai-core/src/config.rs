@@ -168,6 +168,12 @@ pub struct Behavior {
     /// Extra overlay processes (frame generation, GPU overlays...): while one of them is in front, the time goes to
     /// the window below it. Process names, case-insensitive, `.exe` optional. New in the Rust version.
     pub overlay_process_list: Vec<String>,
+    /// Record window titles. New in the Rust version, like the two below; see [`Behavior::records_titles`].
+    pub is_window_title_enabled: bool,
+    /// Programs without window titles, as process names.
+    pub title_ignore_process_list: Vec<String>,
+    /// The user has been told that titles are recorded.
+    pub is_title_notice_shown: bool,
 }
 
 /// Default and allowed range of `Behavior.AwayMinutes`.
@@ -179,6 +185,20 @@ impl Behavior {
     pub fn away_ms(&self) -> u64 {
         let m = self.away_minutes.clamp(*AWAY_MINUTES_RANGE.start(), *AWAY_MINUTES_RANGE.end());
         m as u64 * 60 * 1000
+    }
+
+    /// Window titles are recorded only once the user knows about it.
+    pub fn records_titles(&self) -> bool {
+        self.is_window_title_enabled && self.is_title_notice_shown
+    }
+
+    /// For the log.
+    fn titles_text(&self) -> &'static str {
+        match (self.is_window_title_enabled, self.is_title_notice_shown) {
+            (false, _) => "off",
+            (true, false) => "on (notice pending)",
+            (true, true) => "on",
+        }
     }
 }
 
@@ -194,6 +214,9 @@ impl Default for Behavior {
             url_white_list: vec![],
             away_minutes: AWAY_MINUTES_DEFAULT,
             overlay_process_list: vec![],
+            is_window_title_enabled: true,
+            title_ignore_process_list: vec![],
+            is_title_notice_shown: false,
         }
     }
 }
@@ -363,7 +386,7 @@ impl Config {
         let (g, b) = (&self.general, &self.behavior);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, autostart {}, tray icon {}, language {}, zoom {}%, font {}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, autostart {}, tray icon {}, language {}, zoom {}%, font {}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -374,6 +397,8 @@ impl Config {
             b.ignore_process_list.len(),
             b.ignore_url_list.len(),
             b.overlay_process_list.len(),
+            b.titles_text(),
+            b.title_ignore_process_list.len(),
             on(g.hide_ignored_in_stats),
             self.links.len(),
             self.links.iter().filter(|l| l.process_list.len() >= 2).count(),
@@ -405,6 +430,7 @@ impl Config {
         flag("sleep watch", ob.is_sleep_watch, nb.is_sleep_watch);
         flag("whitelist", ob.is_white_list, nb.is_white_list);
         flag("url whitelist", ob.is_url_white_list, nb.is_url_white_list);
+        flag("window titles", ob.is_window_title_enabled, nb.is_window_title_enabled);
         flag("hide ignored in stats", og.hide_ignored_in_stats, ng.hide_ignored_in_stats);
         flag("show window at startup", og.is_startup_show_main_window, ng.is_startup_show_main_window);
         flag("tray icon", og.show_tray_icon, ng.show_tray_icon);
@@ -420,6 +446,7 @@ impl Config {
         list("whitelist entries", &ob.process_white_list, &nb.process_white_list);
         list("url whitelist entries", &ob.url_white_list, &nb.url_white_list);
         list("overlay apps", &ob.overlay_process_list, &nb.overlay_process_list);
+        list("apps without titles", &ob.title_ignore_process_list, &nb.title_ignore_process_list);
         if ob.away_ms() != nb.away_ms() {
             out.push(format!("away after {} -> {} min", ob.away_ms() / 60_000, nb.away_ms() / 60_000));
         }
@@ -523,6 +550,24 @@ mod tests {
         let text = format!("{} {:?}", c.summary(), c.switch_diff(&Config::default()));
         assert!(text.contains("auto backup on (every 1 day(s), keep 1)") && text.contains("backup folder changed"), "{text}");
         assert!(!text.contains("Private"), "{text}");
+    }
+
+    #[test]
+    fn window_title_settings() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsSleepWatch":true}}"#).unwrap();
+        assert!(old.behavior.is_window_title_enabled && !old.behavior.records_titles(), "nothing is recorded before the notice");
+        assert!(old.summary().contains("window titles on (notice pending) (0 apps excluded)"), "{}", old.summary());
+        let mut new = old.clone();
+        new.behavior.is_title_notice_shown = true;
+        new.behavior.title_ignore_process_list = vec!["secretapp".into()];
+        assert!(new.behavior.records_titles());
+        let text = serde_json::to_string(&new).unwrap();
+        assert!(text.contains(r#""IsWindowTitleEnabled":true,"TitleIgnoreProcessList":["secretapp"],"IsTitleNoticeShown":true"#), "{text}");
+        assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), new);
+        assert!(new.summary().contains("window titles on (1 apps excluded)"), "{}", new.summary());
+        assert_eq!(new.switch_diff(&old), ["apps without titles 0 -> 1 entries"]);
+        new.behavior.is_window_title_enabled = false;
+        assert!(!new.behavior.records_titles() && new.switch_diff(&old).contains(&"window titles on -> off".to_string()));
     }
 
     #[test]

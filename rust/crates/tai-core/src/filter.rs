@@ -106,8 +106,28 @@ fn regex_matches_app(regs: &[Regex], process: &str, exe_path: &str) -> bool {
 pub const BUILTIN_OVERLAY_PROCESS: &[&str] =
     &["LosslessScaling", "RadeonSoftware", "AMDRSServ", "AMDRSSrcExt", "NVIDIA Overlay", "NVIDIA Share"];
 
-/// Overlay list key: lower-cased, without a trailing `.exe`.
-fn overlay_key(name: &str) -> String {
+/// Programs whose window titles are never recorded, as [`process_key`]s: password managers (titles can be account
+/// names), sign-in windows, and a browser that is not in [`crate::web_insights::BROWSER_PROCESSES`] because its
+/// websites are not known either.
+const TITLE_PRIVATE: &[&str] = &[
+    "sunbrowser",
+    "keepass",
+    "keepassxc",
+    "1password",
+    "bitwarden",
+    "lastpass",
+    "dashlane",
+    "enpass",
+    "roboform",
+    "nordpass",
+    "proton pass",
+    "credentialuibroker",
+    "consent",
+    "logonui",
+];
+
+/// A process name for comparing: lower-cased, without a trailing `.exe`.
+pub fn process_key(name: &str) -> String {
     let n = name.trim().to_lowercase();
     n.strip_suffix(".exe").map(str::to_string).unwrap_or(n)
 }
@@ -127,8 +147,12 @@ pub struct Filter {
     url_white_enabled: bool,
     url_white_domains: HashSet<String>,
     url_white_regs: Vec<Regex>,
-    /// [`BUILTIN_OVERLAY_PROCESS`] plus the user's `OverlayProcessList`, as [`overlay_key`]s.
+    /// [`BUILTIN_OVERLAY_PROCESS`] plus the user's `OverlayProcessList`, as [`process_key`]s.
     overlays: HashSet<String>,
+    /// Window titles are recorded, see [`Behavior::records_titles`].
+    titles: bool,
+    /// The user's `TitleIgnoreProcessList`, as [`process_key`]s.
+    title_ignore: HashSet<String>,
 }
 
 impl Filter {
@@ -156,16 +180,23 @@ impl Filter {
                 .iter()
                 .copied()
                 .chain(b.overlay_process_list.iter().map(String::as_str))
-                .map(overlay_key)
+                .map(process_key)
                 .filter(|k| !k.is_empty())
                 .collect(),
+            titles: b.records_titles(),
+            title_ignore: b.title_ignore_process_list.iter().map(|p| process_key(p)).collect(),
         }
     }
 
     /// Whether `process` (name without `.exe`) is an overlay whose foreground time belongs to the window below it.
     /// Case-insensitive; list entries may carry `.exe`.
     pub fn is_overlay_process(&self, process: &str) -> bool {
-        self.overlays.contains(&overlay_key(process))
+        self.overlays.contains(&process_key(process))
+    }
+
+    /// Whether the window titles of this program are recorded. Browsers never: websites have their own statistics.
+    pub fn records_title(&self, process: &str) -> bool {
+        self.titles && !self.title_ignore.contains(&process_key(process)) && can_record_title(process)
     }
 
     /// Whether this process (by name and executable path) should be tracked. `exe_path` is empty when the process
@@ -232,6 +263,11 @@ impl Filter {
     pub fn is_url_regex_ignored(&self, page_url: &str) -> bool {
         self.url_regs.iter().any(|r| r.is_match(page_url))
     }
+}
+
+/// Whether window titles of this program may be recorded at all, whatever the settings say.
+pub fn can_record_title(process: &str) -> bool {
+    !crate::web_insights::is_browser_process(process) && !TITLE_PRIVATE.contains(&process_key(process).as_str())
 }
 
 // ------------------------------------------------------------- background apps / local sites
@@ -361,6 +397,21 @@ mod tests {
         assert!(f.is_overlay_process("myoverlay"), "user entry, .exe and case dropped");
         assert!(!f.is_overlay_process("") && !f.is_overlay_process("Code"));
         assert!(!Filter::new(&Behavior::default()).is_overlay_process("MyOverlay"));
+    }
+
+    #[test]
+    fn programs_without_window_titles() {
+        let on = Behavior { is_title_notice_shown: true, title_ignore_process_list: vec!["WeChat.exe".into()], ..Default::default() };
+        let f = Filter::new(&on);
+        assert!(f.records_title("WINWORD") && f.records_title("Code"));
+        for p in ["wechat", "WECHAT.EXE", "chrome", "msedge.exe", "KeePass.exe", "1Password", "Proton Pass"] {
+            assert!(!f.records_title(p), "{p}");
+        }
+        assert!(!can_record_title("Bitwarden") && can_record_title("WeChat"));
+        // off, or the user has not been told yet
+        for b in [Behavior { is_window_title_enabled: false, ..on.clone() }, Behavior::default()] {
+            assert!(!Filter::new(&b).records_title("WINWORD"));
+        }
     }
 
     #[test]

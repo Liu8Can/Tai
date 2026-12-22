@@ -23,13 +23,13 @@ use windows::Win32::System::RemoteDesktop::{
 };
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, EnumChildWindows, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow, GetWindowLongW,
-    GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PrivateExtractIconsW,
-    GWL_EXSTYLE, GW_HWNDNEXT, HICON, ICONINFO, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    DestroyIcon, EnumChildWindows, GetAncestor, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow, GetWindowLongW,
+    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
+    PrivateExtractIconsW, GA_ROOTOWNER, GWL_EXSTYLE, GW_HWNDNEXT, HICON, ICONINFO, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 
 use crate::filter::Filter;
@@ -42,8 +42,10 @@ pub struct ForegroundApp {
     /// Process name without `.exe` (C#: `Process.ProcessName`).
     pub process: String,
     pub exe_path: String,
-    /// Shell components (desktop, taskbar, start menu...) are not tracked.
+    /// Shell components (desktop, taskbar, start menu...) and our own windows are not tracked.
     pub is_system: bool,
+    /// The top-level window, for [`window_title`]; of a UWP app its frame.
+    pub hwnd: isize,
 }
 
 const SYS_CLASSES: &[&str] = &[
@@ -160,7 +162,9 @@ unsafe fn app_of_window(hwnd: HWND) -> Option<ForegroundApp> {
         }
     }
 
-    let is_system = if proc_name.eq_ignore_ascii_case("explorer") {
+    let is_system = if pid == GetCurrentProcessId() {
+        true
+    } else if proc_name.eq_ignore_ascii_case("explorer") {
         let class = class_name(hwnd);
         if class.is_empty() {
             GetWindowTextLengthW(hwnd) <= 0
@@ -171,7 +175,86 @@ unsafe fn app_of_window(hwnd: HWND) -> Option<ForegroundApp> {
         SYS_PROCESSES.iter().any(|s| s.eq_ignore_ascii_case(&proc_name))
     };
 
-    Some(ForegroundApp { pid: real_pid, process: proc_name, exe_path: exe, is_system })
+    Some(ForegroundApp { pid: real_pid, process: proc_name, exe_path: exe, is_system, hwnd: hwnd.0 as isize })
+}
+
+/// The title of a window; of a dialog or a window without a title that of the window it belongs to. Empty for our own
+/// windows: reading those sends a message to our own main thread, which may be waiting for this one.
+pub fn window_title(hwnd: isize) -> String {
+    let h = HWND(hwnd as *mut c_void);
+    unsafe {
+        let pid = window_pid(h);
+        if pid == 0 || pid == GetCurrentProcessId() {
+            return String::new();
+        }
+        let title = window_text(h);
+        if !title.is_empty() && class_name(h) != "#32770" {
+            return title;
+        }
+        let owner = GetAncestor(h, GA_ROOTOWNER);
+        if owner == h || !IsWindowVisible(owner).as_bool() || window_pid(owner) != pid {
+            return title;
+        }
+        let above = window_text(owner);
+        if above.trim().is_empty() { title } else { above }
+    }
+}
+
+/// `GetWindowTextW` takes the text of other programs' windows from Windows itself, so a program that hangs does not
+/// hold us up (`WM_GETTEXT` would).
+fn window_text(hwnd: HWND) -> String {
+    let mut buf = [0u16; 512];
+    let n = unsafe { GetWindowTextW(hwnd, &mut buf) };
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
+fn window_pid(hwnd: HWND) -> u32 {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    pid
+}
+
+/// The browsers installed on this PC, as [`crate::filter::process_key`]s: those Windows can offer as the default one.
+pub fn registered_browsers() -> std::collections::HashSet<String> {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Registry::{
+        RegCloseKey, RegEnumKeyW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ,
+    };
+    let mut out = std::collections::HashSet::new();
+    for root in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+        let mut key = HKEY::default();
+        unsafe {
+            if RegOpenKeyExW(root, &HSTRING::from(r"SOFTWARE\Clients\StartMenuInternet"), None, KEY_READ, &mut key).is_err() {
+                continue;
+            }
+            for i in 0..100 {
+                let mut name = [0u16; 256];
+                if RegEnumKeyW(key, i, Some(&mut name)).is_err() {
+                    break;
+                }
+                let name = String::from_utf16_lossy(&name);
+                let command = HSTRING::from(format!(r"{}\shell\open\command", name.trim_end_matches('\0')));
+                let mut buf = [0u16; 1024];
+                let mut size = std::mem::size_of_val(&buf) as u32;
+                if RegGetValueW(key, &command, None, RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut size)).is_ok() {
+                    let text = String::from_utf16_lossy(&buf[..(size as usize / 2).min(buf.len())]);
+                    out.extend(program_of(text.trim_end_matches('\0')));
+                }
+            }
+            let _ = RegCloseKey(key);
+        }
+    }
+    out
+}
+
+/// The program a command line starts, as a [`crate::filter::process_key`].
+fn program_of(command: &str) -> Option<String> {
+    let c = command.trim();
+    let path = match c.strip_prefix('"') {
+        Some(rest) => rest.split('"').next()?,
+        None => c.split(" -").next()?.split(" /").next()?.trim(),
+    };
+    Some(crate::filter::process_key(&stem(path))).filter(|k| !k.is_empty())
 }
 
 /// `(name without .exe, full path)` of a process. When the process cannot be opened (elevated or anti-cheat
@@ -793,6 +876,31 @@ mod tests {
         assert_eq!(process_name_by_pid(u32::MAX - 2), None);
         // the probes never panic
         let _ = (is_d3d_fullscreen(), gamepad_state(0), gamepad_state(9));
+    }
+
+    #[test]
+    fn programs_of_command_lines() {
+        for (command, want) in [
+            (r#""C:\Program Files\Google\Chrome\Application\chrome.exe""#, Some("chrome")),
+            (r#""C:\Program Files (x86)\My Browser\Browser.EXE" --start "x""#, Some("browser")),
+            (r"C:\Program Files\Some Browser\some.exe -url", Some("some")),
+            (r"C:\b\some.exe", Some("some")),
+            ("", None),
+            (r#""""#, None),
+        ] {
+            assert_eq!(program_of(command).as_deref(), want, "{command}");
+        }
+        assert!(registered_browsers().iter().all(|b| !b.is_empty() && *b == b.to_lowercase() && !b.ends_with(".exe")));
+    }
+
+    /// Any window of another program will do; its title is not looked at.
+    #[test]
+    fn reading_titles_never_fails() {
+        assert_eq!(window_title(0), "");
+        if let Some(f) = foreground_app(&Filter::new(&Default::default())) {
+            assert_ne!(f.hwnd, 0);
+            let _ = window_title(f.hwnd);
+        }
     }
 
     /// Discussions #368 / #410: which foreground windows pass their time on, and which windows can take it.

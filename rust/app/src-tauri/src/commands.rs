@@ -50,8 +50,10 @@ pub fn get_config(st: State<AppState>) -> Config {
 }
 
 #[tauri::command]
-pub fn save_config(app: AppHandle, st: State<AppState>, config: Config) -> R<()> {
+pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R<()> {
     let old = st.shared.config.read().clone();
+    // The page saves the copy it holds, which may be older than the notice.
+    config.behavior.is_title_notice_shown |= old.behavior.is_title_notice_shown;
     config.save(&st.config_path).map_err(e("save_config"))?;
     let diff = config.switch_diff(&old);
     if !diff.is_empty() {
