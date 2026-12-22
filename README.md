@@ -1,7 +1,10 @@
+> [!IMPORTANT]
+> **征求意见：极简模式应该保留哪些内容？** 有用户觉得现在的面板内容太多，我们打算加一个只留基本内容的极简模式。想留下什么、怎么切换，欢迎到 [#432](https://github.com/woijfwefw/Tai/issues/432) 里说说。
+
 <div align="center">
     <img src="rust/app/public/logo.png" alt="Tai" width="96"/>
     <h1>Tai - Windows 软件与网站使用时长统计</h1>
-    <p>👻 在 Windows 上统计软件使用时长和网站浏览时长，数据只存在本地。</p>
+    <p>在 Windows 上统计软件使用时长和网站浏览时长，数据只存在本地。</p>
     <p>2.0 用 Rust + Tauri 重写：更轻、更快，换上了全新的界面，可以直接读取 1.x 的数据。</p>
 </div>
 
