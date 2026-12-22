@@ -1,5 +1,6 @@
 // The Chinese texts the UI's modules build, compared with the ones from before the texts moved to language files.
-//   node rust/scripts/i18n-golden.mjs compare   every text must be the same (CI)
+//   node rust/scripts/i18n-golden.mjs compare   every text must be the same (CI); then the English sentences of 洞察 must
+//                                               have no Chinese and nothing left unfilled
 //   node rust/scripts/i18n-golden.mjs write     take the present texts as right: only for a wanted change of wording
 //   node rust/scripts/i18n-golden.mjs print en  show the same texts in another language, to read them through
 // Cases have fixed names. When a function changes its parameters, its line here changes and the texts do not.
@@ -15,7 +16,7 @@ const M = 60;
 const H = 3600;
 const D = (s) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
 
-const out = {};
+let out = {};
 function put(name, value) {
   if (name in out) throw new Error(`two cases are called ${name}`);
   out[name] = JSON.parse(JSON.stringify(value ?? null));
@@ -369,12 +370,25 @@ async function insights(ui, back) {
   back.view.cut = back.view.hole = null;
 }
 
+/** What is wrong with the sentences of 洞察 in English: they are put together from more parts than any other text. */
+let english = [];
+async function checkEnglish(ui, back) {
+  const kept = out;
+  out = {};
+  await ui.setLang('en');
+  await insights(ui, back);
+  const own = [...back.apps, ...back.sites].flatMap((x) => [x.alias, x.description, x.title]).filter((s) => /\p{Script=Han}/u.test(s ?? ''));
+  english = Object.entries(out).filter(([, v]) => /[\p{Script=Han}\u3000-\u303f\uff00-\uffef]|undefined|NaN|\{\w+\}/u.test(own.reduce((s, n) => s.replaceAll(n, ''), JSON.stringify(v))));
+  out = kept;
+}
+
 async function collect() {
   const back = backend();
   const ui = await openUi({ invoke: back.invoke });
   if (mode === 'print') await ui.setLang(process.argv[3] ?? 'en');
   try {
     for (const f of [time, catalog, detail, categories, charts, actions, overview, insights]) await f(ui, back);
+    if (mode === 'compare') await checkEnglish(ui, back);
   } finally {
     await ui.close();
   }
@@ -412,6 +426,11 @@ if (mode === 'print') {
     console.error(`${bad.length} of ${all.length} cases differ`);
     process.exit(1);
   }
-  console.log(`${names.length} cases, all the same`);
+  if (english.length) {
+    for (const [k, v] of english.slice(0, 20)) console.error(`${k}\n  ${JSON.stringify(v)}`);
+    console.error(`${english.length} sentences have Chinese or an unfilled part in English`);
+    process.exit(1);
+  }
+  console.log(`${names.length} cases, all the same; the English sentences are complete`);
 }
 process.exit(0);

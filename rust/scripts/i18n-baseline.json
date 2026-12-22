@@ -2,7 +2,6 @@
   "app/src-tauri/src/diagnostics.rs": 2,
   "app/src-tauri/src/lib.rs": 6,
   "app/src-tauri/src/tray.rs": 2,
-  "app/src/components/overview/insights.ts": 299,
   "crates/tai-core/src/detail.rs": 24,
   "crates/tai-core/src/export.rs": 25,
   "crates/tai-core/src/models.rs": 1,
