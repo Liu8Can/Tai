@@ -149,6 +149,58 @@ fn target(db: &Db, r: &Reminder) -> Result<Option<(String, String, String)>> {
     })
 }
 
+/// What a rule's target is called in the database. Ids change when the content is replaced, this does not.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TargetKey {
+    /// Process name.
+    App(String),
+    /// Domain.
+    Site(String),
+    /// Name without spaces around it.
+    Category(String),
+    SiteCategory(String),
+}
+
+/// The targets of `rules` before the content is replaced; None = the target no longer exists.
+pub fn target_keys(db: &Db, rules: &[Reminder]) -> Result<Vec<Option<TargetKey>>> {
+    let (cats, web) = (db.categories()?, db.web_categories()?);
+    rules
+        .iter()
+        .map(|r| {
+            let id = r.target_id;
+            Ok(match r.kind {
+                ReminderKind::App => db.app_by_id(id)?.map(|a| TargetKey::App(a.name)),
+                ReminderKind::Site => db.site_by_id(id)?.map(|s| TargetKey::Site(s.domain)),
+                ReminderKind::Category => cats.iter().find(|c| c.id == id).map(|c| TargetKey::Category(c.name.trim().into())),
+                ReminderKind::SiteCategory => web.iter().find(|c| c.id == id).map(|c| TargetKey::SiteCategory(c.name.trim().into())),
+            })
+        })
+        .collect()
+}
+
+/// Point `rules` at the same targets ([`target_keys`]) in the new content. Returns them without the ones whose target
+/// is not there, and how many those were.
+pub fn remap(db: &Db, rules: Vec<Reminder>, keys: &[Option<TargetKey>]) -> Result<(Vec<Reminder>, usize)> {
+    let (cats, web) = (db.categories()?, db.web_categories()?);
+    let n = rules.len();
+    let mut out = Vec::new();
+    for (mut r, key) in rules.into_iter().zip(keys) {
+        let id = match key {
+            Some(TargetKey::App(name)) => db.app_by_name(name)?.map(|a| a.id),
+            Some(TargetKey::Site(domain)) => db.site_id_by_domain(domain)?,
+            Some(TargetKey::Category(name)) => cats.iter().find(|c| c.name.trim() == name).map(|c| c.id),
+            Some(TargetKey::SiteCategory(name)) => web.iter().find(|c| c.name.trim() == name).map(|c| c.id),
+            None => None,
+        };
+        if let Some(id) = id {
+            r.target_id = id;
+            out.push(r);
+        }
+    }
+    let lost = n - out.len();
+    Ok((out, lost))
+}
+
 /// A rule that fired, ready to show.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Notice {
@@ -301,6 +353,41 @@ mod tests {
         let en = |minutes| crate::i18n::with_lang("en", || notice("Chrome", &rule(1, ReminderKind::App, 1, minutes), 3725));
         assert_eq!(en(60), Notice { title: "Chrome: 1h 2m today".into(), body: "Your reminder: 60 minutes a day".into() });
         assert_eq!(en(1).body, "Your reminder: 1 minute a day");
+    }
+
+    /// Replacing the content gives everything new ids: rules follow the name, those without a target are dropped.
+    #[test]
+    fn rules_follow_their_target_into_other_content() {
+        let cat = |n: &str| Category { name: n.into(), ..Default::default() };
+        let old = Db::open_in_memory().unwrap();
+        for a in ["x", "y", "code"] {
+            old.ensure_app(a, "", "", "").unwrap();
+        }
+        old.create_category(&cat("工作")).unwrap();
+        old.create_category(&cat(" 学习 ")).unwrap();
+        old.record_web_duration("https://a.com/x", "", 5, at(5, 10)).unwrap();
+        let rules = vec![
+            rule(1, ReminderKind::App, 3, 60),
+            rule(2, ReminderKind::Category, 1, 60),
+            rule(3, ReminderKind::Category, 2, 60),
+            rule(4, ReminderKind::Site, 1, 60),
+            rule(5, ReminderKind::App, 77, 60),
+            rule(6, ReminderKind::SiteCategory, 1, 60),
+        ];
+        let keys = target_keys(&old, &rules).unwrap();
+        assert_eq!(keys[0], Some(TargetKey::App("code".into())));
+        assert_eq!((&keys[4], &keys[5]), (&None, &None));
+
+        let new = Db::open_in_memory().unwrap();
+        for a in ["a", "b", "c", "d", "e", "f", "code"] {
+            new.ensure_app(a, "", "", "").unwrap();
+        }
+        new.create_category(&cat("学习")).unwrap();
+        new.record_web_duration("https://b.com/", "", 5, at(5, 10)).unwrap();
+        new.record_web_duration("https://a.com/y", "", 5, at(5, 10)).unwrap();
+        let (kept, lost) = remap(&new, rules, &keys).unwrap();
+        assert_eq!(kept.iter().map(|r| (r.id, r.target_id)).collect::<Vec<_>>(), [(1, 7), (3, 1), (4, 2)]);
+        assert_eq!(lost, 3);
     }
 
     struct Fixture {

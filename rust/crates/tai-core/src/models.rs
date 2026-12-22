@@ -132,6 +132,28 @@ pub struct IgnoredData {
     pub url_rules: bool,
 }
 
+/// First and last day, both included; None = all time.
+pub type DateRange = Option<(chrono::NaiveDate, chrono::NaiveDate)>;
+
+/// What [`crate::Db::clear_app`] removed, counted like on the app's page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppClear {
+    pub seconds: i64,
+    /// Time credited through a 关联 group.
+    pub link_seconds: i64,
+    /// Days with time.
+    pub days: i64,
+}
+
+/// What [`crate::Db::clear_site`] removed, counted like on the website's page.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteClear {
+    pub seconds: i64,
+    pub site_ids: Vec<i64>,
+}
+
 /// A website with its total seconds in some range.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

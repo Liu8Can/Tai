@@ -13,6 +13,7 @@ pub mod categories;
 pub mod detail;
 pub mod i18n;
 pub mod insights;
+pub mod ledger;
 pub mod legacy;
 pub mod web_insights;
 pub mod models;

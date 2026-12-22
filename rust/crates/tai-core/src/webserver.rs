@@ -6,10 +6,10 @@
 //! - Tai -> extension: `sleep` / `wake`
 
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Local};
 use parking_lot::Mutex;
@@ -46,9 +46,26 @@ struct Client {
 
 type Clients = Arc<Mutex<Vec<Arc<Client>>>>;
 
+/// One running client thread, counted from before it starts (handshake included) until it is gone.
+struct Live(Arc<AtomicUsize>);
+
+impl Live {
+    fn new(n: &Arc<AtomicUsize>) -> Self {
+        n.fetch_add(1, Ordering::SeqCst);
+        Self(n.clone())
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 pub struct WebServer {
     stop: Arc<AtomicBool>,
     clients: Clients,
+    live: Arc<AtomicUsize>,
     handle: Option<JoinHandle<()>>,
     port: u16,
 }
@@ -66,12 +83,13 @@ impl WebServer {
         listener.set_nonblocking(true)?;
         let stop = Arc::new(AtomicBool::new(false));
         let clients: Clients = Arc::default();
-        let (s2, c2) = (stop.clone(), clients.clone());
+        let live = Arc::new(AtomicUsize::new(0));
+        let (s2, c2, l2) = (stop.clone(), clients.clone(), live.clone());
         let handle = std::thread::Builder::new()
             .name("tai-websocket".into())
-            .spawn(move || accept_loop(listener, shared, s2, c2))?;
+            .spawn(move || accept_loop(listener, shared, s2, c2, l2))?;
         log::info!("websocket server listening on 127.0.0.1:{port}");
-        Ok(Self { stop, clients, handle: Some(handle), port })
+        Ok(Self { stop, clients, live, handle: Some(handle), port })
     }
 
     /// The bound port.
@@ -97,6 +115,20 @@ impl WebServer {
         }
     }
 
+    /// Stop, and wait until every client thread is gone, so nothing is recorded any more (before an import). They
+    /// notice within half a second; false when one is still busy after `max`.
+    pub fn stop_and_wait(&mut self, max: Duration) -> bool {
+        self.stop();
+        let t0 = Instant::now();
+        while self.live.load(Ordering::SeqCst) > 0 {
+            if t0.elapsed() > max {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        true
+    }
+
     /// Number of connected extensions.
     pub fn client_count(&self) -> usize {
         self.clients.lock().len()
@@ -109,14 +141,16 @@ impl Drop for WebServer {
     }
 }
 
-fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>, clients: Clients) {
+fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>, clients: Clients, live: Arc<AtomicUsize>) {
     while !stop.load(Ordering::SeqCst) {
         match listener.accept() {
             Ok((stream, _)) => {
                 let (shared, stop, clients) = (shared.clone(), stop.clone(), clients.clone());
-                let _ = std::thread::Builder::new()
-                    .name("tai-ws-client".into())
-                    .spawn(move || handle_client(stream, shared, stop, clients));
+                let live = Live::new(&live);
+                let _ = std::thread::Builder::new().name("tai-ws-client".into()).spawn(move || {
+                    let _live = live;
+                    handle_client(stream, shared, stop, clients)
+                });
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(200)),
             Err(e) => {
@@ -352,6 +386,32 @@ mod tests {
         assert_eq!(db.web_totals(today, today).unwrap().0, 7);
         drop(ws);
         server.stop();
+    }
+
+    /// An import must not lose records: once this returns, a client that keeps sending changes nothing any more.
+    #[test]
+    fn nothing_is_written_after_stop_and_wait() {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let shared = Shared::new(db.clone(), std::env::temp_dir(), Config::default());
+        let mut server = WebServer::start_on(shared, 0).unwrap();
+        let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{}{PATH}", server.port())).unwrap();
+        let now = Local::now().timestamp();
+        let sender = std::thread::spawn(move || {
+            for i in 0..400 {
+                let m = format!(r#"{{"Url":"https://docs.rs/{i}","Title":"A","Icon":"","Duration":1,"ActiveTime":{now}}}"#);
+                if ws.send(Message::text(m)).is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(3));
+            }
+        });
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(server.stop_and_wait(Duration::from_secs(5)));
+        let n = db.conn().total_changes();
+        assert!(n > 0);
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(db.conn().total_changes(), n);
+        sender.join().unwrap();
     }
 
     /// A client connecting while the user is away gets `sleep` right away.

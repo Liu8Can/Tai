@@ -9,7 +9,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t, tn } from "../i18n";
-import { api, type UncHint } from "../lib/api";
+import { api, dataGen, type UncHint } from "../lib/api";
 import {
   catInfos,
   catOfId,
@@ -158,6 +158,15 @@ watch(
   () => JSON.stringify([state.config?.General.HideIgnoredInStats, state.config?.Behavior.IgnoreProcessList]),
   () => void load(false),
 );
+// Records deleted or moved by something that does not reload this page itself (撤销 clicked after coming back here)
+watch(dataGen, () => {
+  const n = seq;
+  setTimeout(() => {
+    if (n !== seq) return;
+    heatTick.value++;
+    void load(true);
+  }, 200);
+});
 onMounted(() => void load(true));
 
 // ------------------------------------------------------------------ layout

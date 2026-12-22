@@ -424,6 +424,7 @@ pub fn import_data(db: &Db, root: &Path, src_dir: &Path) -> Result<ImportReport,
     }
     // Open and validate the source before anything is touched.
     let source = crate::db::open_tai_source(&src_db).map_err(ImportError::Unchanged)?;
+    let hold = db.begin_import();
     let backup = (|| -> Result<Option<PathBuf>> {
         if !db.has_rows()? {
             return Ok(None);
@@ -433,8 +434,14 @@ pub fn import_data(db: &Db, root: &Path, src_dir: &Path) -> Result<ImportReport,
         Ok(Some(p))
     })()
     .map_err(ImportError::Unchanged)?;
-    let s = match db.replace_from_conn(&source).and_then(|()| stats(&db.conn())) {
+    let s = match db.replace_from_conn(&source, Some(hold.changes)).and_then(|()| stats(&db.conn())) {
         Ok(s) => s,
+        Err(e) if e.is::<crate::db::Written>() => {
+            if let Some(p) = &backup {
+                let _ = std::fs::remove_file(p);
+            }
+            return Err(ImportError::Unchanged(e));
+        }
         Err(e) => {
             return Err(match restore(db, backup.as_deref()) {
                 Ok(()) => ImportError::Restored(e),
@@ -442,6 +449,7 @@ pub fn import_data(db: &Db, root: &Path, src_dir: &Path) -> Result<ImportReport,
             });
         }
     };
+    own_stretch(db, true);
     let mut icons_copied = 0;
     for sub in ["AppIcons", "WebFavicons"] {
         icons_copied += copy_missing(&src_dir.join(sub), &root.join(sub));
@@ -465,6 +473,16 @@ pub fn restore(db: &Db, backup: Option<&Path>) -> Result<()> {
     match backup {
         Some(p) => db.replace_from(p),
         None => db.replace_with_empty(),
+    }?;
+    own_stretch(db, false);
+    Ok(())
+}
+
+/// [`Db::ensure_segment`] after the content was replaced. A failure is no reason to undo the import: the next start
+/// tries again.
+fn own_stretch(db: &Db, force: bool) {
+    if let Err(e) = db.ensure_segment(chrono::Local::now().date_naive(), force) {
+        log::error!("record sources: {e:#}");
     }
 }
 
@@ -502,7 +520,7 @@ fn copy_missing(src: &Path, dst: &Path) -> usize {
 
 /// The settings in use with everything 1.x also has taken from its file, except 2.0's own autostart choice. Read-only: a
 /// missing or unreadable file gives None (unlike [`Config::load`], which would write defaults into the 1.x folder).
-/// Reminders are dropped: they name their targets by database id, and the import replaces the database.
+/// Reminders name their targets by database id: the caller maps them to the new content (`reminders::remap`).
 pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
     let text = std::fs::read_to_string(src_dir.join("Data").join("AppConfig.json")).ok()?;
     let old: Config = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
@@ -536,7 +554,7 @@ pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
             process_white_list: b.process_white_list,
             ..current.behavior.clone()
         },
-        reminders: vec![],
+        reminders: current.reminders.clone(),
     })
 }
 
@@ -735,6 +753,14 @@ mod tests {
         assert!(db.site_days.lock().is_none());
         assert!(db.web_gen.load(std::sync::atomic::Ordering::Relaxed) > gen0);
         assert!(db.cache_key().1 > epoch0);
+        // what came from 1.x and what is recorded from now on are told apart (only with a host set)
+        assert_eq!(rows(&db, "ImportSourceModels"), 0);
+        db.set_host("aaaa");
+        import_data(&db, &root, &src).unwrap();
+        assert_eq!(rows(&db, "ImportSourceModels"), 2);
+        restore(&db, Some(&backup)).unwrap();
+        assert_eq!(rows(&db, "ImportSourceModels"), 2, "the backup is from before sources were kept");
+        import_data(&db, &root, &src).unwrap();
         // still a working database: tracking writes go on
         rec(&db, "after", 5, crate::db::parse_dt("2026-12-02 10:00:00").unwrap());
         assert_eq!(rows(&db, "AppModels"), 3);
@@ -856,7 +882,7 @@ mod tests {
         cur.behavior.overlay_process_list = vec!["MyOverlay".into()];
         cur.reminders = vec![crate::config::Reminder::default()];
         let c = merged_config(&src, &cur).unwrap();
-        assert!(c.reminders.is_empty(), "their ids belong to the replaced database");
+        assert_eq!(c.reminders, cur.reminders, "2.0's reminders are kept");
         assert!(!c.general.is_startatboot, "2.0's autostart choice is kept");
         assert_eq!(c.general.log_level, "debug", "2.0's log level is kept");
         assert_eq!(c.general.language, "en", "2.0's language is kept");

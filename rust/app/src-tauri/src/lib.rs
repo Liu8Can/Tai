@@ -421,6 +421,11 @@ pub fn run() {
             *shared.on_reminder.lock() = Some(Box::new(move |n| notify::show(&h5, n)));
 
             let cfg = shared.config.read().clone();
+            // Before anything is recorded.
+            shared.db.set_host(&tai_core::ledger::host_id(&shared.data_dir));
+            if let Err(e) = shared.db.ensure_segment(chrono::Local::now().date_naive(), false) {
+                log::error!("record sources: {e:#}");
+            }
             *app.state::<AppState>().tracker.lock() = Some(Tracker::start(shared.clone()));
             apply_web_server(&handle, cfg.general.is_web_enabled && !is_sandbox());
 

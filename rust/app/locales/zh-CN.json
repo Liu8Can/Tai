@@ -1059,6 +1059,7 @@
   "legacy.lead": "复制旧版的记录、图标和设置到 2.0，旧版文件不会改动。",
   "legacy.noFolder": "没有找到 1.x 的文件夹，可以手动选择。",
   "legacy.noThanks": "不用了",
+  "legacy.remindersLost_other": "有 {n} 条提醒找不到对应的应用、网站或分类，已删除",
   "legacy.replaces": "会替换 2.0 现在的记录，导入前会自动备份",
   "legacy.running": "1.x 正在运行，请先在托盘里退出它",
   "legacy.scanning": "正在查找…",

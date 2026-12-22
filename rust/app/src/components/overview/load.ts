@@ -9,7 +9,7 @@
 // totals, rolling 7-day app totals (live morning), site trends, per-app hour profiles — everything the 洞察 templates need
 // and no card shows. Results for ranges that end before today are cached.
 import { shallowReactive } from "vue";
-import { api, type AppUsage, type Bucket, type CategoryTotal, type SiteUsage, type Summary, type WebSummary } from "../../lib/api";
+import { api, dataGen, type AppUsage, type Bucket, type CategoryTotal, type SiteUsage, type Summary, type WebSummary } from "../../lib/api";
 import { insights, type AppTrend, type NewApp, type SiteHourRow, type SiteTrend, type WebHour } from "../../lib/insights";
 import { state } from "../../lib/store";
 import { lang } from "../../i18n";
@@ -40,12 +40,12 @@ export function registerCacheClear(f: () => void) {
 let statsKey = "";
 /**
  * Past-day caches hold numbers computed with the statistics rule (「统计里不算已忽略的应用」 + the ignore list), and a few
- * names in the language of the time. When either changes anywhere (Settings, 明细 …), drop them all before the next
- * lookup. Call at the top of every cached lookup.
+ * names in the language of the time. When either changes anywhere (Settings, 明细 …), or records were deleted or moved to
+ * another category, drop them all before the next lookup. Call at the top of every cached lookup.
  */
 export function checkStatsKey() {
   const c = state.config;
-  const k = JSON.stringify([lang.value, c?.General.HideIgnoredInStats, c?.Behavior.IgnoreProcessList]);
+  const k = JSON.stringify([lang.value, dataGen.value, c?.General.HideIgnoredInStats, c?.Behavior.IgnoreProcessList]);
   if (k !== statsKey) {
     statsKey = k;
     clearCaches();

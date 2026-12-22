@@ -231,14 +231,14 @@ pub fn set_app_alias(st: State<AppState>, app_id: i64, alias: String) -> R<()> {
 /// Clear an app's stats; `month` = "yyyy-MM" for one month, None for everything.
 #[tauri::command]
 pub fn clear_app(st: State<AppState>, app_id: i64, month: Option<String>) -> R<()> {
-    let m = match month {
+    let range = match month {
         Some(m) => {
             let dd = d(&format!("{m}-01"))?;
-            Some((chrono::Datelike::year(&dd), chrono::Datelike::month(&dd)))
+            Some(tai_core::timeutil::month_range(chrono::Datelike::year(&dd), chrono::Datelike::month(&dd)))
         }
         None => None,
     };
-    shared(&st).db.clear_app(app_id, m).map_err(e("clear_app"))
+    shared(&st).db.clear_app(app_id, range).map(|_| ()).map_err(e("clear_app"))
 }
 
 #[derive(Serialize)]
@@ -426,7 +426,7 @@ pub fn set_site_alias(st: State<AppState>, site_id: i64, alias: String) -> R<()>
 
 #[tauri::command]
 pub fn clear_site(st: State<AppState>, site_id: i64) -> R<()> {
-    shared(&st).db.clear_site(site_id).map_err(e("clear_site"))
+    shared(&st).db.clear_site(&[site_id], None).map(|_| ()).map_err(e("clear_site"))
 }
 
 #[tauri::command]

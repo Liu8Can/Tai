@@ -52,10 +52,31 @@ CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvar
 /// (same shape as `HoursLogModels`, one row per app per clock hour, capped at 3600 s). It is kept out of
 /// `HoursLogModels` / `DailyLogModels` so it never adds to screen time, hourly / daily bars, category totals or
 /// rankings; only the linked app's own detail page shows it (issues #323 / #407).
+///
+/// `CategoryRuleModels`: rules that put a new app (`Kind` 'app') or website ('site') into a category.
+/// `SiteAppCategoryModels`: websites whose time counts for an app category.
+/// `ImportSourceModels`, `ImportSlotModels`: where recorded time comes from, see `ledger.rs`.
+///
+/// The names end in `s` like all others: 1.x derives table names from its class names that way.
 const RUST_SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS "LinkLogModels" ([ID] INTEGER PRIMARY KEY,[DataTime] datetime NULL DEFAULT '',[Time] int NULL DEFAULT 0,[AppModelID] int NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_link_app_time ON LinkLogModels(AppModelID, DataTime, Time);
+CREATE TABLE IF NOT EXISTS "CategoryRuleModels" ([ID] INTEGER PRIMARY KEY,[Kind] nvarchar NOT NULL DEFAULT 'app',[CategoryID] int NOT NULL DEFAULT 0,[Pattern] nvarchar NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS "SiteAppCategoryModels" ([SiteID] INTEGER PRIMARY KEY,[CategoryID] int NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS "ImportSourceModels" ([ID] INTEGER PRIMARY KEY,[Key] nvarchar NOT NULL,[SinceDay] INTEGER NULL,[Host] nvarchar NOT NULL DEFAULT '',[SharedUntil] INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS "ImportSlotModels" ([Kind] INTEGER NOT NULL,[ItemID] INTEGER NOT NULL,[Slot] INTEGER NOT NULL,[SourceID] INTEGER NOT NULL,[Seen] INTEGER NOT NULL DEFAULT 0,[Given] INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (Kind,ItemID,Slot,SourceID)) WITHOUT ROWID;
 "#;
+
+/// The tables of [`RUST_SCHEMA`].
+pub const RUST_TABLES: &[&str] = &["LinkLogModels", "CategoryRuleModels", "SiteAppCategoryModels", "ImportSourceModels", "ImportSlotModels"];
+
+/// Rules and websites of categories that are gone (deleted by 1.x, which does not know these tables). Rules of a kind
+/// this version does not know are left alone.
+const DROP_OWNERLESS: &str = "
+DELETE FROM CategoryRuleModels WHERE (Kind='app' AND CategoryID NOT IN (SELECT ID FROM CategoryModels))
+  OR (Kind='site' AND CategoryID NOT IN (SELECT ID FROM WebSiteCategoryModels));
+DELETE FROM SiteAppCategoryModels WHERE CategoryID NOT IN (SELECT ID FROM CategoryModels) OR SiteID NOT IN (SELECT ID FROM WebSiteModels);
+";
 
 /// Indexes the C# version never had. Plain indexes are invisible to the old app,
 /// so adding them keeps the file backward compatible while making range queries fast.
@@ -107,6 +128,29 @@ pub struct Db {
     pub(crate) stats_gen: std::sync::atomic::AtomicU64,
     /// `((stats_gen, epoch), hidden app ids)`, see `store.rs` `stats_hidden`.
     pub(crate) stats_memo: Mutex<Option<crate::store::StatsMemo>>,
+    /// See [`Db::set_host`].
+    pub(crate) host: std::sync::OnceLock<String>,
+    /// An import is running ([`Db::begin_import`]). Only changed while the connection is locked.
+    importing: std::sync::atomic::AtomicBool,
+}
+
+/// Something was written between [`Db::begin_import`] and the replacement of the content, which was not started.
+#[derive(Debug, thiserror::Error)]
+#[error("records were written while the import was prepared")]
+pub(crate) struct Written;
+
+/// See [`Db::begin_import`].
+pub(crate) struct ImportHold<'a> {
+    db: &'a Db,
+    /// Rows changed on the connection so far.
+    pub changes: u64,
+}
+
+impl Drop for ImportHold<'_> {
+    fn drop(&mut self) {
+        let _c = self.db.conn();
+        self.db.importing.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 impl Db {
@@ -155,6 +199,8 @@ impl Db {
             stats_rule: Default::default(),
             stats_gen: Default::default(),
             stats_memo: Mutex::new(None),
+            host: Default::default(),
+            importing: Default::default(),
         }
     }
 
@@ -186,11 +232,25 @@ impl Db {
         (self.path.clone(), self.epoch.load(std::sync::atomic::Ordering::Relaxed))
     }
 
-    /// True when any app, daily or browse row exists.
+    /// An import begins: until the returned value is dropped, late writers that nobody can stop (website icons) stay
+    /// away. Its `changes` go to [`Db::replace_from_conn`], which refuses when anything was written since.
+    pub(crate) fn begin_import(&self) -> ImportHold<'_> {
+        let c = self.conn();
+        self.importing.store(true, std::sync::atomic::Ordering::Relaxed);
+        ImportHold { db: self, changes: c.total_changes() }
+    }
+
+    /// Ask with the connection locked.
+    pub(crate) fn is_importing(&self) -> bool {
+        self.importing.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// True when any app, daily or browse row or a category exists.
     pub fn has_rows(&self) -> Result<bool> {
         let c = self.conn();
         Ok(c.query_row(
-            "SELECT EXISTS(SELECT 1 FROM AppModels) OR EXISTS(SELECT 1 FROM DailyLogModels) OR EXISTS(SELECT 1 FROM WebBrowseLogModels)",
+            "SELECT EXISTS(SELECT 1 FROM AppModels) OR EXISTS(SELECT 1 FROM DailyLogModels) OR EXISTS(SELECT 1 FROM WebBrowseLogModels) \
+             OR EXISTS(SELECT 1 FROM CategoryModels) OR EXISTS(SELECT 1 FROM WebSiteCategoryModels)",
             [],
             |r| r.get::<_, bool>(0),
         )?)
@@ -211,21 +271,25 @@ impl Db {
     /// held, then the schema/indexes are re-applied and checked. Nothing is renamed and no restart is needed.
     /// The source must look like a Tai database (`AppModels` + `DailyLogModels`).
     pub fn replace_from(&self, src: &Path) -> Result<()> {
-        self.replace_from_conn(&open_tai_source(src)?)
+        self.replace_from_conn(&open_tai_source(src)?, None)
     }
 
     /// Replace the content with an empty Tai database (schema only).
     pub fn replace_with_empty(&self) -> Result<()> {
         let empty = Connection::open_in_memory()?;
         empty.execute_batch(SCHEMA)?;
-        self.replace_from_conn(&empty)
+        self.replace_from_conn(&empty, None)
     }
 
-    /// [`Db::replace_from`] with an already opened source (see [`open_tai_source`]).
-    pub(crate) fn replace_from_conn(&self, source: &Connection) -> Result<()> {
+    /// [`Db::replace_from`] with an already opened source (see [`open_tai_source`]). With `expect`, the row changes
+    /// counted by [`Db::begin_import`], it fails with [`Written`] before touching anything when there were more.
+    pub(crate) fn replace_from_conn(&self, source: &Connection, expect: Option<u64>) -> Result<()> {
         use rusqlite::backup::{Backup, StepResult};
         let result = (|| -> Result<()> {
             let mut c = self.conn();
+            if expect.is_some_and(|n| n != c.total_changes()) {
+                return Err(Written.into());
+            }
             {
                 let b = Backup::new(source, &mut c)?;
                 let mut waits = 0;
@@ -312,7 +376,7 @@ fn names_of(conn: &Connection, kind: &str) -> Result<std::collections::HashSet<S
 }
 
 /// Create missing tables, late columns and indexes (keeps existing data).
-fn migrate(conn: &Connection) -> Result<MigrateReport> {
+pub(crate) fn migrate(conn: &Connection) -> Result<MigrateReport> {
     let mut rep = MigrateReport::default();
     let t0 = Instant::now();
     let (tables0, indexes0) = (names_of(conn, "table")?, names_of(conn, "index")?);
@@ -327,6 +391,7 @@ fn migrate(conn: &Connection) -> Result<MigrateReport> {
     let t1 = Instant::now();
     conn.execute_batch(INDEXES).context("create indexes")?;
     conn.execute_batch(RUST_SCHEMA).context("create 2.0 tables")?;
+    conn.execute_batch(DROP_OWNERLESS).context("drop rules without a category")?;
     rep.indexes_ms = t1.elapsed().as_millis();
     let (tables1, indexes1) = (names_of(conn, "table")?, names_of(conn, "index")?);
     rep.new_tables = tables1.difference(&tables0).cloned().collect();
@@ -384,12 +449,89 @@ mod tests {
         .unwrap();
         let r = migrate(&c).unwrap();
         assert_eq!(r.new_columns, ["AppModels.Alias"]);
-        assert!(r.new_tables.contains(&"LinkLogModels".to_string()) && !r.new_tables.contains(&"AppModels".to_string()));
+        assert!(RUST_TABLES.iter().all(|t| r.new_tables.contains(&t.to_string())) && !r.new_tables.contains(&"AppModels".to_string()));
         assert!(r.new_indexes.contains(&"idx_hours_app_time".to_string()));
         let text = r.to_string();
         assert!(text.contains("new columns: AppModels.Alias"), "{text}");
         let again = migrate(&c).unwrap();
         assert!(again.new_tables.is_empty() && again.new_columns.is_empty() && again.new_indexes.is_empty());
         assert!(again.to_string().contains("new tables: none"));
+    }
+
+    /// 1.x must be able to open the file afterwards: its eight tables keep their definition and rows, and the only
+    /// new tables are the ones it never looks at.
+    #[test]
+    fn a_1x_database_keeps_its_tables() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(SCHEMA).unwrap();
+        let tables = |c: &Connection| -> Vec<(String, String)> {
+            let mut s = c.prepare("SELECT name, sql FROM sqlite_master WHERE type='table' ORDER BY name").unwrap();
+            s.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
+        };
+        let before = tables(&c);
+        assert_eq!(before.len(), 8);
+        for (t, _) in &before {
+            c.execute_batch(&format!("INSERT INTO {t} DEFAULT VALUES")).unwrap();
+        }
+        migrate(&c).unwrap();
+        let (kept, new): (Vec<_>, Vec<_>) = tables(&c).into_iter().partition(|t| before.contains(t));
+        assert_eq!(kept, before);
+        let mut new: Vec<String> = new.into_iter().map(|t| t.0).collect();
+        let mut ours: Vec<String> = RUST_TABLES.iter().map(|t| t.to_string()).collect();
+        (new.sort(), ours.sort());
+        assert_eq!(new, ours);
+        for (t, _) in &before {
+            assert_eq!(c.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get::<_, i64>(0)).unwrap(), 1, "{t}");
+        }
+    }
+
+    #[test]
+    fn drops_rules_and_websites_without_a_category() {
+        let c = Connection::open_in_memory().unwrap();
+        migrate(&c).unwrap();
+        c.execute_batch(
+            "INSERT INTO CategoryModels (ID, Name) VALUES (1,'a'); INSERT INTO WebSiteCategoryModels (ID, Name) VALUES (2,'w');
+             INSERT INTO WebSiteModels (ID, Domain) VALUES (1,'a.com'),(2,'b.com');
+             INSERT INTO CategoryRuleModels (ID, Kind, CategoryID, Pattern) VALUES (1,'app',1,'x'),(2,'app',2,'x'),(3,'site',2,'x'),(4,'site',1,'x'),(5,'title',9,'x');
+             INSERT INTO SiteAppCategoryModels VALUES (1,1),(2,7),(3,1);",
+        )
+        .unwrap();
+        migrate(&c).unwrap();
+        let list = |sql: &str| c.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
+        assert_eq!(list("SELECT group_concat(ID) FROM CategoryRuleModels"), "1,3,5");
+        assert_eq!(list("SELECT group_concat(SiteID) FROM SiteAppCategoryModels"), "1");
+    }
+
+    /// Something written after an import began must not be lost: the content is not replaced.
+    #[test]
+    fn a_write_during_the_preparation_stops_the_replacement() {
+        let db = Db::open_in_memory().unwrap();
+        let empty = Connection::open_in_memory().unwrap();
+        empty.execute_batch(SCHEMA).unwrap();
+        db.ensure_app("one", "", "", "").unwrap();
+        db.record_web_duration("https://a.com/x", "", 5, parse_dt("2026-01-05 10:00:00").unwrap()).unwrap();
+        let hold = db.begin_import();
+        db.set_web_icon("https://a.com/x", "late.ico").unwrap();
+        assert_eq!(db.conn().total_changes(), hold.changes, "a late website icon is not written");
+        db.ensure_app("two", "", "", "").unwrap();
+        let e = db.replace_from_conn(&empty, Some(hold.changes)).unwrap_err();
+        assert!(e.is::<Written>());
+        assert_eq!(db.all_apps().unwrap().len(), 2);
+        drop(hold);
+        db.set_web_icon("https://a.com/x", "now.ico").unwrap();
+        assert_eq!(db.site_by_id(1).unwrap().unwrap().icon_file, "now.ico");
+        let hold = db.begin_import();
+        db.replace_from_conn(&empty, Some(hold.changes)).unwrap();
+        drop(hold);
+        assert!(!db.has_rows().unwrap());
+    }
+
+    /// Only categories so far: an import still makes a backup first.
+    #[test]
+    fn categories_alone_count_as_content() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(!db.has_rows().unwrap());
+        db.create_category(&Default::default()).unwrap();
+        assert!(db.has_rows().unwrap());
     }
 }

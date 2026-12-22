@@ -501,8 +501,29 @@ impl Default for AudioMeter {
 
 /// A `REG_SZ` / `REG_DWORD` value under `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion`.
 fn nt_version_value(name: &str) -> Option<String> {
+    machine_value("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", name)
+}
+
+/// The id Windows got when it was installed; "" when it cannot be read.
+pub fn machine_guid() -> String {
+    machine_value("SOFTWARE\\Microsoft\\Cryptography", "MachineGuid").unwrap_or_default()
+}
+
+/// The name of this computer; "" when Windows does not tell.
+pub fn computer_name() -> String {
+    use windows::Win32::System::SystemInformation::{ComputerNamePhysicalDnsHostname, GetComputerNameExW};
+    let mut buf = [0u16; 256];
+    let mut len = buf.len() as u32;
+    match unsafe { GetComputerNameExW(ComputerNamePhysicalDnsHostname, Some(PWSTR(buf.as_mut_ptr())), &mut len) } {
+        Ok(()) => String::from_utf16_lossy(&buf[..(len as usize).min(buf.len())]),
+        Err(_) => String::new(),
+    }
+}
+
+/// A `REG_SZ` / `REG_DWORD` value under `HKEY_LOCAL_MACHINE`.
+fn machine_value(key: &str, name: &str) -> Option<String> {
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
-    let key: Vec<u16> = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\0".encode_utf16().collect();
+    let key: Vec<u16> = format!("{key}\0").encode_utf16().collect();
     let val: Vec<u16> = format!("{name}\0").encode_utf16().collect();
     unsafe {
         let mut buf = [0u16; 256];

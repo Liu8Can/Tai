@@ -1182,6 +1182,8 @@
   "legacy.lead": "Copies records, icons and settings to 2.0. The old files stay as they are.",
   "legacy.noFolder": "No 1.x folder found. You can choose it yourself.",
   "legacy.noThanks": "No thanks",
+  "legacy.remindersLost_one": "{n} reminder was removed because its app, website or category is no longer there",
+  "legacy.remindersLost_other": "{n} reminders were removed because their app, website or category is no longer there",
   "legacy.replaces": "Replaces the current 2.0 records. A backup is made first",
   "legacy.running": "1.x is running. Quit it from the tray first",
   "legacy.scanning": "Looking…",

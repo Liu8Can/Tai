@@ -23,7 +23,7 @@
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from "vue";
 import { t as tx, tn } from "../../i18n";
 import { dateRange, dateText } from "../../i18n/fmt";
-import { api, type App, type HourTops, type HourTopsBucket, type TopCell, type WebSite } from "../../lib/api";
+import { api, dataGen, type App, type HourTops, type HourTopsBucket, type TopCell, type WebSite } from "../../lib/api";
 import { displayName } from "../../lib/actions";
 import { state } from "../../lib/store";
 import { accentText, cssColor, hideTip, mixColor, showTip, textPx as textW, tip, tipRow, tipSub, tipTitle, tokens } from "../../lib/charts";
@@ -159,6 +159,10 @@ async function load() {
 }
 watch(() => [view.value.s, view.value.e, view.value.bucket, kind.value, props.r.today], load, { immediate: true });
 watch(() => props.tick, () => view.value.e >= props.r.today && load());
+watch(dataGen, () => {
+  cache.clear();
+  void load();
+});
 
 /** web data in the view (网站 is offered only then): one cheap summary call per view */
 const hasWeb = ref(true);

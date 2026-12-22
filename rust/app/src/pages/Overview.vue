@@ -18,7 +18,7 @@ import { useRoute, useRouter } from "vue-router";
 import { t as tx, tn } from "../i18n";
 import { cap } from "../i18n/core";
 import { clockWord, dateRange, dateText } from "../i18n/fmt";
-import { api, type App, type WebSite } from "../lib/api";
+import { api, dataGen, type App, type WebSite } from "../lib/api";
 import { state, fail } from "../lib/store";
 import { appMenu, displayName, siteMenu } from "../lib/actions";
 import { parseYmd, rangeOf, selFromQuery, selToQuery, sameSelQuery, today, ymd, type Period } from "../lib/time";
@@ -210,6 +210,11 @@ function reload() {
   clearCaches();
   load(true);
 }
+// Records deleted or moved by something that does not reload this page itself (撤销 clicked after coming here)
+watch(dataGen, () => {
+  const n = ticket;
+  setTimeout(() => n === ticket && load(true), 200);
+});
 // 「统计里不算已忽略的应用」 or the ignore list changed: every total / ranking / chart changes (tai-core recomputes)
 watch(
   () => JSON.stringify([state.config?.General.HideIgnoredInStats, state.config?.Behavior.IgnoreProcessList]),

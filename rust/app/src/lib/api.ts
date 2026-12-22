@@ -1,4 +1,5 @@
 // Typed wrappers over the Rust IPC commands (see src-tauri/src/commands.rs).
+import { ref } from "vue";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 
 export interface App {
@@ -118,6 +119,8 @@ export interface LegacyImportResult {
   /** The 1.x autostart task still starts the imported folder. */
   autostart: boolean;
   configImported: boolean;
+  /** Reminders removed because their app, website or category is not in the imported records. */
+  remindersLost: number;
 }
 
 /** A published version newer than the running one, and its download page (检查更新). */
@@ -525,6 +528,15 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
 }
 
+/** Bumped when records were deleted or apps / websites moved to another category: numbers of past days change then,
+ *  which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
+export const dataGen = ref(0);
+async function change<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  const r = await call<T>(cmd, args);
+  dataGen.value++;
+  return r;
+}
+
 export const api = {
   status: () => call<Status>("get_status"),
   /** Pause (true) / resume (false) recording; resolves with the status after the tracker applied it. */
@@ -550,9 +562,9 @@ export const api = {
   allApps: () => call<App[]>("all_apps"),
   app: (id: number) => call<App | null>("get_app", { id }),
   appsByCategory: (categoryId: number) => call<App[]>("apps_by_category", { categoryId }),
-  setAppCategory: (appIds: number[], categoryId: number) => call<void>("set_app_category", { appIds, categoryId }),
+  setAppCategory: (appIds: number[], categoryId: number) => change<void>("set_app_category", { appIds, categoryId }),
   setAppAlias: (appId: number, alias: string) => call<void>("set_app_alias", { appId, alias }),
-  clearApp: (appId: number, month?: string) => call<void>("clear_app", { appId, month }),
+  clearApp: (appId: number, month?: string) => change<void>("clear_app", { appId, month }),
   appIgnoreState: (process: string, exePath: string) => call<IgnoreState>("app_ignore_state", { process, exePath }),
   appsIgnored: (apps: [string, string][]) => call<boolean[]>("apps_ignored", { apps }),
   setListEntry: (list: ListName, value: string, on: boolean) => call<void>("set_list_entry", { list, value, on }),
@@ -560,7 +572,7 @@ export const api = {
 
   categories: () => call<Category[]>("categories"),
   saveCategory: (category: Category) => call<number>("save_category", { category }),
-  deleteCategory: (id: number) => call<void>("delete_category", { id }),
+  deleteCategory: (id: number) => change<void>("delete_category", { id }),
 
   siteUsage: (start: string, end: string, take?: number, skip?: number) =>
     call<SiteUsage[]>("site_usage", { start, end, take, skip }),
@@ -579,13 +591,13 @@ export const api = {
   pageVisits: (start: string, end: string, siteId: number) => call<PageVisit[]>("page_visits", { start, end, siteId }),
   allSites: () => call<WebSite[]>("all_sites"),
   sitesByCategory: (categoryId: number) => call<WebSite[]>("sites_by_category", { categoryId }),
-  setSiteCategory: (siteIds: number[], categoryId: number) => call<void>("set_site_category", { siteIds, categoryId }),
+  setSiteCategory: (siteIds: number[], categoryId: number) => change<void>("set_site_category", { siteIds, categoryId }),
   setSiteAlias: (siteId: number, alias: string) => call<void>("set_site_alias", { siteId, alias }),
-  clearSite: (siteId: number) => call<void>("clear_site", { siteId }),
+  clearSite: (siteId: number) => change<void>("clear_site", { siteId }),
   urlIgnoreState: (domain: string) => call<IgnoreState>("url_ignore_state", { domain }),
   webCategories: () => call<WebCategory[]>("web_categories"),
   saveWebCategory: (category: WebCategory) => call<number>("save_web_category", { category }),
-  deleteWebCategory: (id: number) => call<void>("delete_web_category", { id }),
+  deleteWebCategory: (id: number) => change<void>("delete_web_category", { id }),
 
   // ---- Apps page (design 14). Dates yyyy-MM-dd, inclusive.
   /** Every app ever recorded, newest `lastUsed` first. `prevCutHour` only for a live period (hours < cut of prevEnd). */
@@ -626,7 +638,7 @@ export const api = {
     call<MemberChange[]>("category_changes", { kind, catId, end }),
   /** Batch move for either kind (undo = call again per original category). */
   setCategory: (kind: CatalogKind, ids: number[], categoryId: number) =>
-    kind === "app" ? call<void>("set_app_category", { appIds: ids, categoryId }) : call<void>("set_site_category", { siteIds: ids, categoryId }),
+    kind === "app" ? change<void>("set_app_category", { appIds: ids, categoryId }) : change<void>("set_site_category", { siteIds: ids, categoryId }),
 
   // ---- 从 1.x 导入 (components/LegacyImport.vue)
   legacyStatus: () => call<LegacyStatus>("legacy_status"),
@@ -639,9 +651,9 @@ export const api = {
   /** false = Windows refused (no admin rights) or sandbox. */
   legacyDisableAutostart: () => call<boolean>("legacy_disable_autostart"),
 
-  clearRange: (start: string, end: string) => call<void>("clear_range", { start, end }),
+  clearRange: (start: string, end: string) => change<void>("clear_range", { start, end }),
   ignoredData: () => call<IgnoredData>("ignored_data"),
-  clearIgnored: () => call<IgnoredData>("clear_ignored"),
+  clearIgnored: () => change<IgnoredData>("clear_ignored"),
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),
   /** Tab-separated text for the clipboard: a header line, then one row per app / site (`daily`: per day too). */
   usageTable: (start: string, end: string, daily: boolean) => call<string>("usage_table", { start, end, daily }),

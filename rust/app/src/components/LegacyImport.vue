@@ -120,7 +120,7 @@ onMounted(() => {
   const t = sessionStorage.getItem(TOAST_KEY);
   if (t) {
     sessionStorage.removeItem(TOAST_KEY);
-    toast(t);
+    t.split("\n").forEach((line) => toast(line));
   }
   if (isTauri) autoCheck();
 });
@@ -155,12 +155,14 @@ async function pickFolder() {
   }
 }
 
-function finish(text: string) {
-  sessionStorage.setItem(TOAST_KEY, text);
+let doneText = "";
+/** A second toast: reminders whose target is gone. */
+let lostText = "";
+function finish() {
+  sessionStorage.setItem(TOAST_KEY, [doneText, lostText].filter(Boolean).join("\n"));
   location.reload();
 }
 
-let doneText = "";
 async function doImport() {
   const c = current.value;
   if (!c || !canImport.value) return;
@@ -169,11 +171,12 @@ async function doImport() {
   try {
     const r = await api.legacyImport(c.dir);
     doneText = tn(r.backup ? "legacy.doneBackup" : "legacy.done", r.days);
+    lostText = r.remindersLost ? tn("legacy.remindersLost", r.remindersLost) : "";
     // The autostart step's lead text confirms success; the toast comes after the reload.
     if (r.autostart) {
       step.value = "done";
     } else {
-      finish(doneText);
+      finish();
     }
   } catch (e) {
     importError.value = errText(e);
@@ -208,7 +211,7 @@ async function dismiss() {
 
 function onClosed() {
   // Closing the second step still has to show the imported data.
-  if (step.value === "done") finish(doneText);
+  if (step.value === "done") finish();
 }
 </script>
 
@@ -281,7 +284,7 @@ function onClosed() {
       </template>
       <template v-else>
         <Button v-if="autostartMsg !== 'off'" icon="power" :loading="disabling" @click="disableAutostart">{{ tx('legacy.disable') }}</Button>
-        <Button variant="primary" @click="finish(doneText)">{{ tx('common.done') }}</Button>
+        <Button variant="primary" @click="finish">{{ tx('common.done') }}</Button>
       </template>
     </template>
   </Dialog>

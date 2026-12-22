@@ -7,8 +7,9 @@ use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{params, OptionalExtension, Row, Transaction};
 
 use crate::db::{fmt_dt, parse_dt, Db};
+use crate::ledger::{clear_ledger, id_csv, range_sql, Items};
 use crate::models::*;
-use crate::store::HOUR_CAP;
+use crate::store::{range_text, HOUR_CAP};
 use crate::timeutil::{day_floor, hour_floor, split_hours};
 use crate::url;
 
@@ -97,6 +98,10 @@ impl Db {
             return Ok(());
         }
         let c = self.conn();
+        // The only writer an import cannot stop: icons are downloaded on threads of their own.
+        if self.is_importing() {
+            return Ok(());
+        }
         c.execute("UPDATE WebUrlModels SET IconFile=?2 WHERE Url=?1", params![page_url, icon_file])?;
         let domain = url::domain(page_url);
         if url::is_index_url(page_url) {
@@ -108,6 +113,11 @@ impl Db {
             )?;
         }
         Ok(())
+    }
+
+    pub fn site_id_by_domain(&self, domain: &str) -> Result<Option<i64>> {
+        let c = self.conn();
+        Ok(c.query_row("SELECT ID FROM WebSiteModels WHERE Domain=?1 ORDER BY ID LIMIT 1", [domain], |r| r.get(0)).optional()?)
     }
 
     pub fn site_by_id(&self, id: i64) -> Result<Option<WebSite>> {
@@ -154,12 +164,17 @@ impl Db {
     }
 
     pub fn create_web_category(&self, cat: &WebCategory) -> Result<i64> {
-        let c = self.conn();
-        c.execute(
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        tx.execute(
             "INSERT INTO WebSiteCategoryModels (Name, IconFile, Color) VALUES (?1,?2,?3)",
             params![cat.name, cat.icon_file, cat.color],
         )?;
-        Ok(c.last_insert_rowid())
+        let id = tx.last_insert_rowid();
+        // Like `create_category`: the id may have belonged to a deleted category.
+        forget_web_category(&tx, id)?;
+        tx.commit()?;
+        Ok(id)
     }
 
     pub fn update_web_category(&self, cat: &WebCategory) -> Result<()> {
@@ -173,7 +188,7 @@ impl Db {
     pub fn delete_web_category(&self, id: i64) -> Result<()> {
         let mut c = self.conn();
         let tx = c.transaction()?;
-        let moved = tx.execute("UPDATE WebSiteModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
+        let moved = forget_web_category(&tx, id)?;
         let n = tx.execute("DELETE FROM WebSiteCategoryModels WHERE ID=?1", [id])?;
         tx.commit()?;
         log::info!("delete site category {id}: {n} deleted, {moved} site(s) moved to uncategorized");
@@ -340,17 +355,41 @@ impl Db {
         Ok(v)
     }
 
-    pub fn clear_site(&self, site_id: i64) -> Result<()> {
+    /// Delete the time of these websites in `r` and fix their totals. Returns what was removed: like on the website's
+    /// page, all of them together have at most an hour per clock hour.
+    pub fn clear_site(&self, site_ids: &[i64], r: DateRange) -> Result<SiteClear> {
+        if site_ids.is_empty() {
+            return Ok(SiteClear::default());
+        }
         let mut c = self.conn();
         let tx = c.transaction()?;
-        let domain: String = tx.query_row("SELECT Domain FROM WebSiteModels WHERE ID=?1", [site_id], |r| r.get(0)).unwrap_or_default();
-        let n = tx.execute("DELETE FROM WebBrowseLogModels WHERE SiteId=?1", [site_id])?;
-        tx.execute("UPDATE WebSiteModels SET Duration=0 WHERE ID=?1", [site_id])?;
+        let ids = id_csv(site_ids);
+        let cond = format!("SiteId IN ({ids}){}", range_sql("LogTime", r));
+        let seconds = tx.query_row(
+            &format!(
+                "SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) x FROM WebBrowseLogModels WHERE {cond} GROUP BY LogTime)"
+            ),
+            [],
+            |r| r.get(0),
+        )?;
+        let urls: Vec<i64> = {
+            let mut s = tx.prepare(&format!("SELECT DISTINCT UrlId FROM WebBrowseLogModels WHERE {cond} AND UrlId IS NOT NULL"))?;
+            let v = s.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            v
+        };
+        let n = tx.execute(&format!("DELETE FROM WebBrowseLogModels WHERE {cond}"), [])?;
+        clear_ledger(&tx, Items::Urls(&urls), r)?;
+        tx.execute(
+            &format!(
+                "UPDATE WebSiteModels SET Duration=(SELECT COALESCE(SUM(Duration),0) FROM WebBrowseLogModels WHERE SiteId=WebSiteModels.ID) WHERE ID IN ({ids})"
+            ),
+            [],
+        )?;
         tx.commit()?;
-        log::info!("clear site {site_id} ({domain}): {n} browse row(s) deleted");
+        log::info!("clear site(s) {ids}, {}: {n} browse row(s) deleted", range_text(r));
         drop(c);
         self.web_changed();
-        Ok(())
+        Ok(SiteClear { seconds, site_ids: site_ids.to_vec() })
     }
 
     /// Rows for web export: `(log time, title, url, seconds)`.
@@ -387,6 +426,13 @@ impl Db {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
     }
+}
+
+/// Nothing belongs to the website category `id` any more. Returns the number of websites it had.
+fn forget_web_category(tx: &Transaction, id: i64) -> Result<usize> {
+    let sites = tx.execute("UPDATE WebSiteModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
+    tx.execute("DELETE FROM CategoryRuleModels WHERE Kind='site' AND CategoryID=?1", [id])?;
+    Ok(sites)
 }
 
 fn fill_series(start: NaiveDate, end: NaiveDate, hourly: bool, get: impl Fn(&str) -> i64) -> Vec<Bucket> {

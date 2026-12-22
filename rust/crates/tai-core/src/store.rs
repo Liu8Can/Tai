@@ -14,6 +14,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::Filter;
+use crate::ledger::{clear_slots, id_csv, rows_text, Items};
 use crate::models::*;
 use crate::timeutil::{day_floor, split_days, split_hours};
 
@@ -246,8 +247,9 @@ impl Db {
     }
 
     pub fn create_category(&self, cat: &Category) -> Result<i64> {
-        let c = self.conn();
-        c.execute(
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        tx.execute(
             "INSERT INTO CategoryModels (Name, IconFile, Color, IsDirectoryMath, Directories) VALUES (?1,?2,?3,?4,?5)",
             params![
                 cat.name,
@@ -257,7 +259,11 @@ impl Db {
                 serde_json::to_string(&cat.directories)?
             ],
         )?;
-        Ok(c.last_insert_rowid())
+        let id = tx.last_insert_rowid();
+        // SQLite gives the id of a deleted category out again: nothing may still point at it.
+        forget_category(&tx, id)?;
+        tx.commit()?;
+        Ok(id)
     }
 
     pub fn update_category(&self, cat: &Category) -> Result<()> {
@@ -275,11 +281,11 @@ impl Db {
         Ok(())
     }
 
-    /// Delete a category and move its apps back to "uncategorized".
+    /// Delete a category with its rules and websites and move its apps back to "uncategorized".
     pub fn delete_category(&self, id: i64) -> Result<()> {
         let mut c = self.conn();
         let tx = c.transaction()?;
-        let moved = tx.execute("UPDATE AppModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
+        let moved = forget_category(&tx, id)?;
         let n = tx.execute("DELETE FROM CategoryModels WHERE ID=?1", [id])?;
         tx.commit()?;
         log::info!("delete app category {id}: {n} deleted, {moved} app(s) moved to uncategorized");
@@ -603,52 +609,48 @@ impl Db {
 
     // ---------------------------------------------------------- clearing
 
-    /// Delete all statistics of one app (optionally only one month) and fix its total.
-    pub fn clear_app(&self, app_id: i64, month: Option<(i32, u32)>) -> Result<()> {
+    /// Delete the time of one app in `r` and fix its total. Returns what was removed.
+    pub fn clear_app(&self, app_id: i64, r: DateRange) -> Result<AppClear> {
         let mut c = self.conn();
         let tx = c.transaction()?;
         let name: String = tx.query_row("SELECT Name FROM AppModels WHERE ID=?1", [app_id], |r| r.get(0)).unwrap_or_default();
-        let (days, hours, links) = match month {
-            Some((y, m)) => {
-                let (s, e) = crate::timeutil::month_range(y, m);
-                (
-                    tx.execute("DELETE FROM DailyLogModels WHERE AppModelID=?1 AND Date>=?2 AND Date<=?3", params![app_id, date_start(s), date_end(e)])?,
-                    tx.execute("DELETE FROM HoursLogModels WHERE AppModelID=?1 AND DataTime>=?2 AND DataTime<=?3", params![app_id, date_start(s), date_end(e)])?,
-                    tx.execute("DELETE FROM LinkLogModels WHERE AppModelID=?1 AND DataTime>=?2 AND DataTime<=?3", params![app_id, date_start(s), date_end(e)])?,
-                )
-            }
-            None => (
-                tx.execute("DELETE FROM DailyLogModels WHERE AppModelID=?1", [app_id])?,
-                tx.execute("DELETE FROM HoursLogModels WHERE AppModelID=?1", [app_id])?,
-                tx.execute("DELETE FROM LinkLogModels WHERE AppModelID=?1", [app_id])?,
+        let (lo, hi) = r.map_or_else(|| (ALL_LO.to_string(), ALL_HI.to_string()), |(a, b)| (date_start(a), date_end(b)));
+        let (seconds, days) = tx.query_row(
+            &format!("SELECT COALESCE(SUM(Time),0), COUNT(*) FROM ({}) WHERE Time>0", merged_days("AND AppModelID=?3")),
+            params![lo, hi, app_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        let link_seconds = tx.query_row(
+            &format!(
+                "SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) x FROM LinkLogModels
+                 WHERE DataTime>=?1 AND DataTime<=?2 AND AppModelID=?3 GROUP BY DataTime)"
             ),
-        };
-        let scope = month.map(|(y, m)| format!("{y}-{m:02}")).unwrap_or_else(|| "all time".into());
-        log::info!("clear app {app_id} ({name}), {scope}: {days} day row(s), {hours} hour row(s), {links} linked row(s) deleted");
+            params![lo, hi, app_id],
+            |r| r.get(0),
+        )?;
+        let rows = clear_slots(&tx, Items::Apps(&[app_id]), r)?;
         tx.execute(
             "UPDATE AppModels SET TotalTime=(SELECT COALESCE(SUM(Time),0) FROM DailyLogModels WHERE AppModelID=?1) WHERE ID=?1",
             [app_id],
         )?;
         tx.commit()?;
-        Ok(())
+        log::info!("clear app {app_id} ({name}), {}: rows deleted: {}", range_text(r), rows_text(&rows));
+        Ok(AppClear { seconds, link_seconds, days })
     }
 
     /// Delete all app and web statistics between two dates (inclusive).
     pub fn clear_range(&self, start: NaiveDate, end: NaiveDate) -> Result<()> {
         let mut c = self.conn();
         let tx = c.transaction()?;
-        let (s, e) = (date_start(start), date_end(end));
-        let days = tx.execute("DELETE FROM DailyLogModels WHERE Date>=?1 AND Date<=?2", params![s, e])?;
-        let hours = tx.execute("DELETE FROM HoursLogModels WHERE DataTime>=?1 AND DataTime<=?2", params![s, e])?;
-        let links = tx.execute("DELETE FROM LinkLogModels WHERE DataTime>=?1 AND DataTime<=?2", params![s, e])?;
-        let web = tx.execute("DELETE FROM WebBrowseLogModels WHERE LogTime>=?1 AND LogTime<=?2", params![s, e])?;
-        log::info!("clear range {start}..{end}: {days} day, {hours} hour, {links} linked, {web} web row(s) deleted");
+        let r = Some((start, end));
+        let rows = clear_slots(&tx, Items::All, r)?;
         tx.execute_batch(
             "UPDATE AppModels SET TotalTime=(SELECT COALESCE(SUM(Time),0) FROM DailyLogModels WHERE AppModelID=AppModels.ID);
              UPDATE WebSiteModels SET Duration=(SELECT COALESCE(SUM(Duration),0) FROM WebBrowseLogModels WHERE SiteId=WebSiteModels.ID);",
         )?;
         tx.commit()?;
         drop(c);
+        log::info!("clear {}: rows deleted: {}", range_text(r), rows_text(&rows));
         self.web_changed();
         Ok(())
     }
@@ -733,17 +735,12 @@ impl Db {
         let apps = Self::ignored_app_ids(&tx, rule)?;
         let urls = Self::ignored_url_ids(&tx, rule)?;
         let before = Self::ignored_counts(&tx, rule, &apps, &urls)?;
-        let (mut days, mut hours, mut links, mut web) = (0, 0, 0, 0);
+        let app_rows = clear_slots(&tx, Items::Apps(&apps), None)?;
+        let web_rows = clear_slots(&tx, Items::Urls(&urls), None)?;
         if !apps.is_empty() {
-            let list = id_csv(&apps);
-            days = tx.execute(&format!("DELETE FROM DailyLogModels WHERE AppModelID IN ({list})"), [])?;
-            hours = tx.execute(&format!("DELETE FROM HoursLogModels WHERE AppModelID IN ({list})"), [])?;
-            links = tx.execute(&format!("DELETE FROM LinkLogModels WHERE AppModelID IN ({list})"), [])?;
-            tx.execute(&format!("UPDATE AppModels SET TotalTime=0 WHERE ID IN ({list})"), [])?;
+            tx.execute(&format!("UPDATE AppModels SET TotalTime=0 WHERE ID IN ({})", id_csv(&apps)), [])?;
         }
         if !urls.is_empty() {
-            let list = id_csv(&urls);
-            web = tx.execute(&format!("DELETE FROM WebBrowseLogModels WHERE UrlId IN ({list})"), [])?;
             tx.execute(
                 "UPDATE WebSiteModels SET Duration=(SELECT COALESCE(SUM(Duration),0) FROM WebBrowseLogModels WHERE SiteId=WebSiteModels.ID)",
                 [],
@@ -752,16 +749,17 @@ impl Db {
         tx.commit()?;
         drop(c);
         log::info!(
-            "clear ignored: {} app(s) matched ({} with time, {} s): {days} day, {hours} hour, {links} linked row(s) deleted; \
-             {} url(s) matched ({} site(s), {} s): {web} browse row(s) deleted",
+            "clear ignored: {} app(s) matched ({} with time, {} s), rows deleted: {}; {} url(s) matched ({} site(s), {} s), rows deleted: {}",
             apps.len(),
             before.apps,
             before.app_seconds,
+            rows_text(&app_rows),
             urls.len(),
             before.sites,
-            before.site_seconds
+            before.site_seconds,
+            rows_text(&web_rows)
         );
-        if web > 0 {
+        if !urls.is_empty() {
             self.web_changed();
         }
         Ok(before)
@@ -817,9 +815,17 @@ pub(crate) fn link_hour_rows(c: &Connection, app_id: i64, lo: &str, hi: &str) ->
     Ok(out)
 }
 
-/// `1,2,3` for an `IN (...)` clause (integers only, so no injection risk).
-fn id_csv(ids: &[i64]) -> String {
-    ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
+/// For the log.
+pub(crate) fn range_text(r: DateRange) -> String {
+    r.map_or_else(|| "all time".into(), |(a, b)| format!("{a}..{b}"))
+}
+
+/// Nothing belongs to the app category `id` any more. Returns the number of apps it had.
+fn forget_category(tx: &Connection, id: i64) -> Result<usize> {
+    let apps = tx.execute("UPDATE AppModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
+    tx.execute("DELETE FROM CategoryRuleModels WHERE Kind='app' AND CategoryID=?1", [id])?;
+    tx.execute("DELETE FROM SiteAppCategoryModels WHERE CategoryID=?1", [id])?;
+    Ok(apps)
 }
 
 fn app_by_name(c: &Connection, name: &str) -> rusqlite::Result<Option<App>> {
@@ -1133,7 +1139,7 @@ mod tests {
         let db = db_with_app();
         db.record_app_duration("testproc", 100, dt("2026-01-05 08:00:00")).unwrap();
         db.record_app_duration("testproc", 50, dt("2026-02-05 08:00:00")).unwrap();
-        db.clear_app(1, Some((2026, 1))).unwrap();
+        db.clear_app(1, Some(crate::timeutil::month_range(2026, 1))).unwrap();
         assert_eq!(db.app_by_id(1).unwrap().unwrap().total_time, 50);
     }
 

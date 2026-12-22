@@ -2,12 +2,13 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::json;
 use tai_core::legacy::{self, Env, ImportError, LegacyCandidate, LegacyStatus};
+use tai_core::reminders;
 use tai_core::tracker::Tracker;
-use tai_core::Config;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::err::coded;
@@ -77,6 +78,8 @@ pub struct ImportSummary {
     /// The 1.x autostart task still starts the imported folder.
     autostart: bool,
     config_imported: bool,
+    /// Reminders removed because their app, website or category is not in the new content.
+    reminders_lost: usize,
 }
 
 /// Import the 1.x folder `dir`: database content (in place), missing icons, settings. Runs off the main thread.
@@ -116,13 +119,27 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
     log::info!("legacy import started");
 
     // Stop writers: the web server first, then the tracker (flushes the open session).
-    crate::apply_web_server(app, false);
+    let web = st.web.lock().take();
+    if web.is_some_and(|mut w| !w.stop_and_wait(Duration::from_secs(3))) {
+        log::warn!("legacy import: a browser extension is still connected");
+    }
     if let Some(mut t) = st.tracker.lock().take() {
         t.stop();
     }
     let restart = |web: bool| {
         *st.tracker.lock() = Some(Tracker::start(shared.clone()));
         crate::apply_web_server(app, web && !is_sandbox());
+    };
+
+    // Reminders name their targets by id: remember what those are called.
+    let current = shared.config.read().clone();
+    let targets = match reminders::target_keys(&shared.db, &current.reminders) {
+        Ok(k) => k,
+        Err(e) => {
+            log::error!("legacy import: reminders: {e:#}");
+            restart(current.general.is_web_enabled);
+            return Err(coded(CMD, "importUnchanged", json!({})));
+        }
     };
 
     let report = match legacy::import_data(&shared.db, &root, &dir) {
@@ -138,14 +155,16 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
         }
     };
 
-    // Settings: the 1.x config, with 2.0's own autostart choice kept.
-    let current = shared.config.read().clone();
-    let mut config_imported = false;
+    // Settings: what 1.x has comes from its file, everything else stays; the reminders follow their targets.
     let old_config = legacy::merged_config(&dir, &current);
-    let has_config = old_config.is_some();
-    // No usable 1.x settings: keep 2.0's, but not the reminders, whose ids belong to the replaced database.
-    let old_config = old_config.or_else(|| (!current.reminders.is_empty()).then(|| Config { reminders: vec![], ..current.clone() }));
-    if let Some(cfg) = old_config {
+    let config_imported = old_config.is_some();
+    let mut cfg = old_config.unwrap_or_else(|| current.clone());
+    let (kept, reminders_lost) = reminders::remap(&shared.db, current.reminders.clone(), &targets).unwrap_or_else(|e| {
+        log::error!("legacy import: reminders: {e:#}");
+        (vec![], current.reminders.len())
+    });
+    cfg.reminders = kept;
+    if config_imported || cfg.reminders != current.reminders {
         if let Err(e) = cfg.save(&st.config_path) {
             log::error!("legacy import: save config: {e:#}");
             let back = legacy::restore(&shared.db, report.backup.as_deref().map(Path::new));
@@ -160,13 +179,17 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
         }
         crate::diagnostics::apply_level(&cfg);
         shared.set_config(cfg);
-        config_imported = has_config;
     }
 
     restart(shared.config.read().general.is_web_enabled);
     if let Err(e) = legacy::write_marker(&root, "imported", Some(&legacy::display_path(&dir))) {
         log::error!("legacy import: marker: {e:#}");
     }
-    log::info!("legacy import done: {} days, {} apps, {} icons", report.days, report.apps, report.icons_copied);
-    Ok(ImportSummary { autostart: Env::current().autostart_in(&dir), config_imported, report })
+    log::info!(
+        "legacy import done: {} days, {} apps, {} icons, {reminders_lost} reminder(s) without a target",
+        report.days,
+        report.apps,
+        report.icons_copied
+    );
+    Ok(ImportSummary { autostart: Env::current().autostart_in(&dir), config_imported, reminders_lost, report })
 }
