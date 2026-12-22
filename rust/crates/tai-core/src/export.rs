@@ -9,6 +9,7 @@ use chrono::NaiveDate;
 
 use crate::categories::{app_display, site_display};
 use crate::db::Db;
+use crate::i18n::{tr, trf};
 
 fn csv_field(s: &str) -> String {
     if s.contains([',', '"', '\n', '\r']) {
@@ -18,10 +19,10 @@ fn csv_field(s: &str) -> String {
     }
 }
 
-fn write_csv(path: &Path, header: &[&str], rows: impl Iterator<Item = Vec<String>>) -> Result<()> {
+fn write_csv(path: &Path, header: &str, rows: impl Iterator<Item = Vec<String>>) -> Result<()> {
     let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
     f.write_all(b"\xEF\xBB\xBF")?;
-    writeln!(f, "{}", header.join(","))?;
+    writeln!(f, "{header}")?;
     for r in rows {
         writeln!(f, "{}", r.iter().map(|s| csv_field(s)).collect::<Vec<_>>().join(","))?;
     }
@@ -30,8 +31,9 @@ fn write_csv(path: &Path, header: &[&str], rows: impl Iterator<Item = Vec<String
 }
 
 fn range_label(start: NaiveDate, end: NaiveDate) -> String {
-    let (a, b) = (start.format("%Y年%m月").to_string(), end.format("%Y年%m月").to_string());
-    if a == b { a } else { format!("{a}-{b}") }
+    let month = |d: NaiveDate| trf("rs.export.month", &[("y", &d.format("%Y")), ("m", &d.format("%m"))]);
+    let (a, b) = (month(start), month(end));
+    if a == b { a } else { trf("rs.export.months", &[("a", &a), ("b", &b)]) }
 }
 
 /// Export app and web data to CSV files in `dir`. Returns the written paths.
@@ -40,32 +42,33 @@ pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<V
     let label = range_label(start, end);
     let cats: HashMap<i64, String> =
         db.categories()?.into_iter().map(|c| (c.id, c.name)).collect();
-    let cat = |id: i64| cats.get(&id).cloned().unwrap_or_else(|| "未分类".into());
+    let cat = |id: i64| cats.get(&id).cloned().unwrap_or_else(|| tr("rs.uncategorized").into());
     let (daily, hourly) = db.export_rows(start, end)?;
     let web = db.web_export_rows(start, end)?;
     log::info!("export {start}..{end}: {} day, {} hour, {} web row(s)", daily.len(), hourly.len(), web.len());
+    let file = |key: &'static str| dir.join(trf(key, &[("label", &label)]));
     let mut out = Vec::new();
 
-    let p = dir.join(format!("Tai数据({label})-每日.csv"));
+    let p = file("rs.export.daily.file");
     write_csv(
         &p,
-        &["日期", "应用", "描述", "时长（秒）", "分类"],
+        tr("rs.export.daily.head"),
         daily.into_iter().map(|(t, a, s)| vec![t[..10.min(t.len())].to_string(), a.name.clone(), a.description.clone(), s.to_string(), cat(a.category_id)]),
     )?;
     out.push(p);
 
-    let p = dir.join(format!("Tai数据({label})-时段.csv"));
+    let p = file("rs.export.hourly.file");
     write_csv(
         &p,
-        &["时段", "应用", "描述", "时长（秒）", "分类"],
+        tr("rs.export.hourly.head"),
         hourly.into_iter().map(|(t, a, s)| vec![t, a.name.clone(), a.description.clone(), s.to_string(), cat(a.category_id)]),
     )?;
     out.push(p);
 
-    let p = dir.join(format!("Tai网页统计数据({label}).csv"));
+    let p = file("rs.export.web.file");
     write_csv(
         &p,
-        &["时间", "标题", "网址", "时长（秒）"],
+        tr("rs.export.web.head"),
         web.into_iter().map(|(t, ti, u, s)| vec![t, ti, u, s.to_string()]),
     )?;
     out.push(p);
@@ -84,10 +87,10 @@ pub fn table_text(db: &Db, start: NaiveDate, end: NaiveDate, daily: bool) -> Res
     let app_cats: HashMap<i64, String> = db.categories()?.into_iter().map(|c| (c.id, c.name)).collect();
     let site_cats: HashMap<i64, String> = db.web_categories()?.into_iter().map(|c| (c.id, c.name)).collect();
 
-    let mut out = String::from(if daily { "日期\t类型\t名称\t分类\t时长\t秒" } else { "类型\t名称\t分类\t时长\t秒" });
+    let mut out = String::from(tr(if daily { "rs.export.table.headDaily" } else { "rs.export.table.head" }));
     let parts = [
-        ("应用", db.app_day_rows(start, end)?, apps, app_cats),
-        ("网站", db.site_day_rows(start, end)?, sites, site_cats),
+        (tr("rs.export.app"), db.app_day_rows(start, end)?, apps, app_cats),
+        (tr("rs.export.site"), db.site_day_rows(start, end)?, sites, site_cats),
     ];
     for (kind, mut rows, names, cats) in parts {
         if !daily {
@@ -100,7 +103,7 @@ pub fn table_text(db: &Db, start: NaiveDate, end: NaiveDate, daily: bool) -> Res
         }
         for (day, id, secs) in rows {
             let Some((name, cat)) = names.get(&id) else { continue };
-            let cat = cats.get(cat).map_or("未分类", String::as_str);
+            let cat = cats.get(cat).map_or(tr("rs.uncategorized"), String::as_str);
             out.push('\n');
             if daily {
                 out.push_str(&day);
@@ -134,6 +137,37 @@ mod tests {
         assert!(text.starts_with('\u{feff}'));
         assert!(text.contains("\"Desc, with comma\""));
         assert!(text.contains("2026-01-05,a,"));
+    }
+
+    /// The names of the files and columns follow the language, the rows stay the same.
+    #[test]
+    fn exports_in_english() {
+        let db = Db::open_in_memory().unwrap();
+        db.ensure_app("a", "Desc", "", "").unwrap();
+        let cat = db.create_category(&crate::models::Category { name: "写代码".into(), ..Default::default() }).unwrap();
+        let a = db.ensure_app("b", "", "", "").unwrap();
+        db.set_app_category(&[a.id], cat).unwrap();
+        let t = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_opt(10, 0, 0).unwrap();
+        db.record_app_duration("a", 30, t).unwrap();
+        db.record_app_duration("b", 40, t).unwrap();
+        let files = |code: &str, end: NaiveDate| {
+            let dir = tempfile::tempdir().unwrap();
+            let paths = crate::i18n::with_lang(code, || export(&db, dir.path(), t.date(), end)).unwrap();
+            paths.iter().map(|p| (p.file_name().unwrap().to_str().unwrap().to_string(), std::fs::read_to_string(p).unwrap())).collect::<Vec<_>>()
+        };
+        let (zh, en) = (files("zh-CN", t.date()), files("en", t.date()));
+        let names = |f: &[(String, String)]| f.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&zh), ["Tai数据(2026年01月)-每日.csv", "Tai数据(2026年01月)-时段.csv", "Tai网页统计数据(2026年01月).csv"]);
+        assert_eq!(names(&en), ["Tai-apps-2026-01-daily.csv", "Tai-apps-2026-01-hourly.csv", "Tai-websites-2026-01.csv"]);
+        let next = NaiveDate::from_ymd_opt(2026, 2, 3).unwrap();
+        assert_eq!(files("zh-CN", next)[0].0, "Tai数据(2026年01月-2026年02月)-每日.csv");
+        assert_eq!(files("en", next)[0].0, "Tai-apps-2026-01_2026-02-daily.csv");
+        let heads: Vec<_> = en.iter().map(|(_, s)| s.lines().next().unwrap()).collect();
+        assert_eq!(heads, ["\u{feff}Date,App,Description,Seconds,Category", "\u{feff}Hour,App,Description,Seconds,Category", "\u{feff}Time,Title,URL,Seconds"]);
+        for ((_, a), (_, b)) in zh.iter().zip(&en) {
+            let rows = |s: &str| s.lines().skip(1).map(str::to_string).collect::<Vec<_>>();
+            assert_eq!(rows(&a.replace("未分类", "Uncategorized")), rows(b));
+        }
     }
 
     /// #183: totals per app and site, or per day; names, categories and caps as on the pages.
@@ -175,6 +209,13 @@ mod tests {
              2026-01-06\t应用\tVisual Studio Code\t写代码\t0:12\t725\n\
              2026-01-06\t应用\tterm\t未分类\t0:00\t59\n\
              2026-01-06\t网站\tgithub\t未分类\t1:00\t3600"
+        );
+        assert_eq!(
+            crate::i18n::with_lang("en", || table_text(&db, d(5), d(6), false)).unwrap(),
+            "Type\tName\tCategory\tTime\tSeconds\n\
+             App\tVisual Studio Code\t写代码\t1:12\t4325\n\
+             App\tterm\tUncategorized\t0:00\t59\n\
+             Website\tgithub\tUncategorized\t1:00\t3600"
         );
     }
 }

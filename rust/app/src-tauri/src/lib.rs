@@ -20,6 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use parking_lot::Mutex;
+use tai_core::i18n::tr;
 use tai_core::session::State as TrackState;
 use tai_core::tracker::{Shared, Status, Tracker};
 use tai_core::webserver::WebServer;
@@ -105,7 +106,7 @@ fn set_page_shown(app: &AppHandle, shown: bool) {
 }
 
 fn pause_label(paused: bool) -> &'static str {
-    if paused { "继续记录" } else { "暂停记录" }
+    tr(if paused { "rs.tray.resume" } else { "rs.tray.pause" })
 }
 
 /// Reflect the pause state in the tray (menu label + tooltip). Safe from any thread.
@@ -350,7 +351,7 @@ pub fn run() {
     let db = match Db::open(&db_path) {
         Ok(db) => Arc::new(db),
         // L10: a message box with the reason and the log folder instead of a silent exit.
-        Err(e) => diagnostics::fatal(&root, "数据库打不开", &format!("{e:#}")),
+        Err(e) => diagnostics::fatal(&root, "cannot open the database", "rs.fatal.db", &format!("{e:#}")),
     };
     let shared = Shared::new(db, root.clone(), config);
     let icon_root = root.clone();
@@ -413,9 +414,9 @@ pub fn run() {
 
             // Tray.
             let paused = shared.is_paused();
-            let open_i = MenuItem::with_id(app, "open", "主界面", true, None::<&str>)?;
+            let open_i = MenuItem::with_id(app, "open", tr("rs.tray.open"), true, None::<&str>)?;
             let pause_i = MenuItem::with_id(app, "pause", pause_label(paused), true, None::<&str>)?;
-            let quit_i = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
+            let quit_i = MenuItem::with_id(app, "quit", tr("rs.tray.quit"), true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open_i, &pause_i, &quit_i])?;
             *app.state::<AppState>().pause_item.lock() = Some(pause_i);
             TrayIconBuilder::with_id(tray::TRAY_ID)
@@ -605,7 +606,7 @@ pub fn run() {
             insight_web::insight_web_daily_by_site,
         ])
         .build(tauri::generate_context!())
-        .unwrap_or_else(|e| diagnostics::fatal(&root, "界面创建失败（可能缺少 WebView2）", &e));
+        .unwrap_or_else(|e| diagnostics::fatal(&root, "cannot create the window", "rs.fatal.window", &e));
 
     app.run(|handle, ev| match ev {
         // Tray 退出 / Settings 退出 (app.exit): the window still exists, read it once more (#392).

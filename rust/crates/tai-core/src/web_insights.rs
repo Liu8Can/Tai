@@ -552,7 +552,7 @@ impl Db {
         let other: Vec<i64> = (0..n).map(|i| (totals[i] - series.iter().map(|s| s.values[i]).sum::<i64>()).max(0)).collect();
         let other_total: i64 = other.iter().sum();
         if other_total > 0 {
-            series.push(SiteStreamSeries { site: None, name: "其他".into(), total: other_total, values: other });
+            series.push(SiteStreamSeries { site: None, name: crate::i18n::tr("rs.other").into(), total: other_total, values: other });
         }
         Ok(SiteStream { hourly, labels, series, totals })
     }

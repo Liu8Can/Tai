@@ -124,6 +124,17 @@ pub fn trn(base: &'static str, n: i64, args: &[(&str, &dyn Display)]) -> String 
     fill(text, &all)
 }
 
+/// Tooltip of the tray icon. `today` = seconds recorded today, None when they could not be read.
+pub fn tray_tooltip(paused: bool, today: Option<i64>) -> String {
+    let dur = today.map(crate::timeutil::dur_text);
+    match (paused, dur) {
+        (false, None) => "Tai".into(),
+        (true, None) => tr("rs.tip.paused").into(),
+        (false, Some(dur)) => trf("rs.tip.today", &[("dur", &dur)]),
+        (true, Some(dur)) => trf("rs.tip.pausedToday", &[("dur", &dur)]),
+    }
+}
+
 /// One pass over the template, so braces inside a value stay as they are. Unknown placeholders are kept.
 fn fill(text: &str, args: &[(&str, &dyn Display)]) -> String {
     let mut out = String::with_capacity(text.len() + 16);
@@ -217,5 +228,12 @@ mod tests {
             assert_eq!(trn("rs.remind.body", 60, &[]), "Your reminder: 60 minutes a day");
         });
         assert_eq!(trn("rs.remind.body", 1, &[]), "你设的提醒是每天 1 分钟");
+    }
+
+    #[test]
+    fn tooltip_of_the_tray() {
+        let all = || [tray_tooltip(false, None), tray_tooltip(true, None), tray_tooltip(false, Some(11520)), tray_tooltip(true, Some(11520))];
+        assert_eq!(all(), ["Tai", "Tai · 已暂停", "Tai · 今天 3小时 12分", "Tai · 已暂停 · 今天 3小时 12分"]);
+        assert_eq!(with_lang("en", all), ["Tai", "Tai · Paused", "Tai · 3h 12m today", "Tai · Paused · 3h 12m today"]);
     }
 }

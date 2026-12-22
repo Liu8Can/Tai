@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use chrono::{Local, NaiveDate};
-use tai_core::timeutil::dur_text;
+use tai_core::i18n::tray_tooltip;
 use tauri::image::Image;
 use tauri::{AppHandle, Manager};
 
@@ -58,21 +58,12 @@ fn refresh_icon(app: &AppHandle) {
     }
 }
 
-fn tooltip_text(paused: bool, today: Option<i64>) -> String {
-    let mut s = String::from(if paused { "Tai · 已暂停" } else { "Tai" });
-    if let Some(sec) = today {
-        s.push_str(" · 今天 ");
-        s.push_str(&dur_text(sec));
-    }
-    s
-}
-
 /// Today's total (the same as on the overview page) and the pause state. Safe from any thread, never waits.
 pub fn refresh_tooltip(app: &AppHandle) {
     let st = app.state::<AppState>();
     let today = Local::now().date_naive();
     let total = st.shared.db.total_seconds(today, today).map_err(crate::diagnostics::ipc_err("(tray tooltip)")).ok();
-    let text = tooltip_text(st.shared.is_paused(), total);
+    let text = tray_tooltip(st.shared.is_paused(), total);
     {
         let mut t = st.tray.lock();
         t.day = Some(today);

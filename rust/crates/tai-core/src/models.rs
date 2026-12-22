@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize, Serializer};
 /// (Linux GUI apps under WSL) run inside `msrdc`, the Remote Desktop client, so they showed up as "远程桌面" for people
 /// who never used Remote Desktop. Display only: never written to the database (1.x keeps reading the real one).
 pub fn description_hint(process: &str) -> Option<&'static str> {
-    process.eq_ignore_ascii_case("msrdc").then_some("WSL 或远程桌面窗口")
+    process.eq_ignore_ascii_case("msrdc").then(|| crate::i18n::tr("rs.hint.wsl"))
 }
 
 /// Serialized with [`description_hint`] applied to `description` (see the manual `Serialize` impl below).

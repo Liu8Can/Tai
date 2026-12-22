@@ -30,6 +30,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::{is_background_app, is_local_site};
+use crate::i18n::tr;
 use crate::models::{App, WebSite};
 use crate::store::{link_hour_rows, merged_days, merged_hours, row_app, HOUR_CAP};
 use crate::web::{row_site, SITE_COLS};
@@ -1276,23 +1277,23 @@ fn clean_title(t: &str, url: &str) -> String {
 }
 
 fn sub_label(sub: &str) -> &str {
-    match sub {
-        "t" => "动态",
-        "search" => "搜索",
-        "space" => "个人空间",
-        "live" => "直播",
-        "zhuanlan" => "专栏",
-        "message" => "消息",
-        "member" => "创作中心",
-        "music" => "音乐",
-        "manga" => "漫画",
-        "education" => "教育",
-        "daily" => "日报",
-        "zhida" => "直答",
-        "link" => "外链",
-        "api" => "接口",
-        x => x,
-    }
+    tr(match sub {
+        "t" => "rs.sec.posts",
+        "search" => "rs.sec.search",
+        "space" => "rs.sec.profile",
+        "live" => "rs.sec.live",
+        "zhuanlan" => "rs.sec.columns",
+        "message" => "rs.sec.messages",
+        "member" => "rs.sec.creator",
+        "music" => "rs.sec.music",
+        "manga" => "rs.sec.comics",
+        "education" => "rs.sec.education",
+        "daily" => "rs.sec.daily",
+        "zhida" => "rs.sec.answers",
+        "link" => "rs.sec.links",
+        "api" => "rs.sec.api",
+        x => return x,
+    })
 }
 
 fn section_of(url: &str, main: &str) -> String {
@@ -1324,20 +1325,20 @@ pub fn section_label(key: &str) -> String {
     if let Some(s) = key.strip_prefix('@') {
         return sub_label(s).to_string();
     }
-    match key {
-        "/" => "首页",
-        "/video" | "/zvideo" => "视频",
-        "/question" => "问答",
-        "/bangumi" => "番剧",
-        "/search" => "搜索",
-        "/tardis" | "/p" => "文章",
-        "/people" => "个人页",
-        "/signin" => "登录",
-        "/read" => "专栏",
-        "/list" => "收藏",
-        _ => "",
-    }
-    .to_string()
+    let key = match key {
+        "/" => "rs.sec.home",
+        "/video" | "/zvideo" => "rs.sec.videos",
+        "/question" => "rs.sec.questions",
+        "/bangumi" => "rs.sec.shows",
+        "/search" => "rs.sec.search",
+        "/tardis" | "/p" => "rs.sec.articles",
+        "/people" => "rs.sec.people",
+        "/signin" => "rs.sec.signIn",
+        "/read" => "rs.sec.columns",
+        "/list" => "rs.sec.favorites",
+        _ => return String::new(),
+    };
+    tr(key).to_string()
 }
 
 /// UrlId → (url, section index) of one site page, plus the section keys.
@@ -2069,6 +2070,7 @@ mod tests {
         assert_eq!(section_of("https://www.bilibili.com/video/BV1", "bilibili.com"), "/video");
         assert_eq!(section_label("/video"), "视频");
         assert_eq!(section_label("@t"), "动态");
+        assert_eq!(crate::i18n::with_lang("en", || section_label("@t")), "Posts");
         assert_eq!(section_label("@abc"), "abc");
         assert_eq!(section_label("/x"), "");
         assert_eq!(clean_title("(3 条消息) 标题 - 知乎", "https://zhihu.com/q"), "标题");

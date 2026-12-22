@@ -12,6 +12,7 @@ use log::LevelFilter;
 use parking_lot::Mutex;
 use tai_core::autostart::{self, Fix};
 use tai_core::diag::{self, Throttle};
+use tai_core::i18n::{tr, trf};
 use tai_core::Config;
 use tauri::{AppHandle, Manager, State};
 
@@ -125,17 +126,14 @@ pub fn log_startup(cfg: &Config, self_start: bool) {
     );
 }
 
-/// The database could not be opened (L10): log, show a message box with the reason and the log folder, exit.
-pub fn fatal(root: &Path, what: &str, err: &dyn std::fmt::Display) -> ! {
+/// Tai cannot start (L10): log `what`, show a message box with the reason (the text of `key`) and the log folder, exit.
+pub fn fatal(root: &Path, what: &str, key: &'static str, err: &dyn std::fmt::Display) -> ! {
     disable_crash_restart();
     log::error!("{what}: {err:#}");
     log::logger().flush();
-    let text = format!(
-        "{what}：\n{err:#}\n\n日志在：{}\n\n可以把日志贴到 github.com/woijfwefw/Tai/issues 反馈。",
-        diag::log_dir(root).display()
-    );
+    let text = trf("rs.fatal.text", &[("what", &tr(key)), ("err", &format!("{err:#}")), ("log", &diag::log_dir(root).display())]);
     #[cfg(windows)]
-    tai_core::win::error_box("Tai 无法启动", &text);
+    tai_core::win::error_box(tr("rs.fatal.title"), &text);
     #[cfg(not(windows))]
     eprintln!("{text}");
     std::process::exit(1);

@@ -239,7 +239,7 @@ function scanRust(code, file) {
   }
   function literal(text) {
     if (testAt < 0 && !pendingTest) {
-      if (/\btr[fn]?\(\s*$/.test(before)) rustKeys.add(text);
+      if (/\btr[fn]?\(\s*$/.test(before) || /^(rs|dur|live)\.[\w.]+$/.test(text)) rustKeys.add(text);
       if (/\b(coded|errcode::json)\((?:[^()]*,)?\s*$/.test(before)) rustErrors.add(text);
       if (HAN.test(text)) add(file, line, text);
     }
