@@ -100,6 +100,8 @@ export interface LegacyCandidate {
   hasIcons: boolean;
   hasFavicons: boolean;
   hasConfig: boolean;
+  /** Window titles are recorded in it. */
+  hasTitles: boolean;
   /** A Tai.exe from this folder is running (import is refused until it exits). */
   running: boolean;
   /** The enabled 1.x autostart task starts this folder. */
@@ -108,8 +110,8 @@ export interface LegacyCandidate {
   error: string | null;
 }
 /** `state`: marker of an earlier decision; `fresh`: 2.0 has no records older than 7 days; `hasRows`: 2.0 has any
- *  records (then an import merges or replaces them). */
-export interface LegacyStatus { state: "imported" | "dismissed" | null; fresh: boolean; hasRows: boolean }
+ *  records (then an import merges or replaces them); `hasTitles`: it has window titles, or rules made of them. */
+export interface LegacyStatus { state: "imported" | "dismissed" | null; fresh: boolean; hasRows: boolean; hasTitles: boolean }
 export type ImportMode = "merge" | "replace";
 /** What a category file added, or would add. */
 export interface CategoryImport {

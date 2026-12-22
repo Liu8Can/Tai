@@ -47,6 +47,8 @@ pub struct LegacyCandidate {
     pub has_icons: bool,
     pub has_favicons: bool,
     pub has_config: bool,
+    /// Window titles are recorded in it. 1.x has none, and automatic backups leave them out.
+    pub has_titles: bool,
     /// A `Tai.exe` from this folder is running.
     pub running: bool,
     /// The enabled 1.x autostart task starts this folder's `Tai.exe`.
@@ -198,7 +200,7 @@ pub fn inspect_picked(p: &Path, own_root: &Path) -> Result<LegacyCandidate, Pick
 impl LegacyCandidate {
     fn read(&mut self, db_path: &Path) {
         match read_stats(db_path) {
-            Ok(s) => (self.first_day, self.last_day, self.days, self.apps) = (s.first_day, s.last_day, s.days, s.apps),
+            Ok(s) => (self.first_day, self.last_day, self.days, self.apps, self.has_titles) = (s.first_day, s.last_day, s.days, s.apps, s.titles),
             Err(e) => self.error = Some(format!("{e:#}")),
         }
     }
@@ -240,6 +242,7 @@ struct Stats {
     last_day: Option<String>,
     days: i64,
     apps: i64,
+    titles: bool,
 }
 
 /// Open read-only with a short busy timeout (1.x may be writing) and run the cheap summary queries.
@@ -257,7 +260,9 @@ fn stats(c: &Connection) -> Result<Stats> {
         |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)?)),
     )?;
     let apps = c.query_row("SELECT COUNT(*) FROM AppModels", [], |r| r.get::<_, i64>(0))?;
-    Ok(Stats { first_day, last_day, days, apps })
+    let known: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='TitleHourLogModels')", [], |r| r.get(0))?;
+    let titles = known && c.query_row("SELECT EXISTS(SELECT 1 FROM TitleHourLogModels)", [], |r| r.get(0))?;
+    Ok(Stats { first_day, last_day, days, apps, titles })
 }
 
 /// Folders that may hold 1.x: autostart task, running `Tai.exe`, then a shallow folder scan.
@@ -602,7 +607,7 @@ fn merge_steps(db: &Db, root: &Path, src: &Source, between: impl FnOnce()) -> Re
     }
     let s = stats(&db.conn()).unwrap_or_else(|e| {
         log::error!("after a merge: {e:#}");
-        Stats { first_day: None, last_day: None, days: 0, apps: 0 }
+        Stats::default()
     });
     Ok(ImportReport {
         days: s.days,
@@ -626,6 +631,7 @@ fn merged_copy(src_db: &Path, current: &Path, tmp: &Path) -> Result<(Connection,
     source.execute_batch(FAST)?;
     crate::db::copy_content(&original, &mut source)?;
     crate::db::complete_tables(&source)?;
+    crate::title_store::repair(&source)?;
     let path = tmp.join("work.db");
     std::fs::copy(current, &path).with_context(|| format!("copy to {}", path.display()))?;
     let mut work = Connection::open(&path)?;
@@ -815,6 +821,8 @@ pub struct LegacyStatus {
     pub fresh: bool,
     /// 2.0 has any records at all (an import replaces them).
     pub has_rows: bool,
+    /// Window titles, or rules made of them, that a replacement would remove.
+    pub has_titles: bool,
 }
 
 pub fn status(db: &Db, root: &Path) -> Result<LegacyStatus> {
@@ -824,7 +832,12 @@ pub fn status(db: &Db, root: &Path) -> Result<LegacyStatus> {
         [&cut],
         |r| r.get(0),
     )?;
-    Ok(LegacyStatus { state: marker_state(root), fresh: !old, has_rows: db.has_rows()? })
+    let has_titles = db.conn().query_row(
+        "SELECT EXISTS(SELECT 1 FROM TitleHourLogModels) OR EXISTS(SELECT 1 FROM CategoryRuleModels WHERE Kind='title')",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(LegacyStatus { state: marker_state(root), fresh: !old, has_rows: db.has_rows()?, has_titles })
 }
 
 // ------------------------------------------------------------------ paths

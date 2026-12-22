@@ -35,6 +35,8 @@ const importError = ref("");
 const hasRows = ref(false);
 /** Those are of the last week only: a merge takes the old settings too. */
 const fresh = ref(false);
+/** Window titles are recorded here. */
+const hasTitles = ref(false);
 const picked = ref<ImportMode>("merge");
 /** Nothing to merge with: the content is simply taken over. */
 const mode = computed<ImportMode>(() => (hasRows.value ? picked.value : "replace"));
@@ -117,7 +119,7 @@ async function autoCheck() {
     if (!cs.some(usable) || open.value) return;
     reset();
     manual.value = false;
-    [hasRows.value, fresh.value] = [st.hasRows, st.fresh];
+    [hasRows.value, fresh.value, hasTitles.value] = [st.hasRows, st.fresh, st.hasTitles];
     setList(cs);
     open.value = true;
   } catch (e) {
@@ -132,7 +134,7 @@ async function openManual() {
   scanning.value = true;
   try {
     const [st, cs] = await Promise.all([api.legacyStatus(), api.legacyScan()]);
-    [hasRows.value, fresh.value] = [st.hasRows, st.fresh];
+    [hasRows.value, fresh.value, hasTitles.value] = [st.hasRows, st.fresh, st.hasTitles];
     setList(cs);
   } catch (e) {
     fail(e);
@@ -302,7 +304,7 @@ function onClosed() {
       </div>
       <div v-if="hasRows && list.length && mode === 'replace'" class="note warn">
         <Icon name="alert" :size="13" />
-        <span>{{ tx('legacy.replaces') }}</span>
+        <span>{{ tx('legacy.replaces') }}<template v-if="hasTitles && current && !current.hasTitles"><br />{{ tx('legacy.replaces.titles') }}</template></span>
       </div>
       <p v-else-if="mode === 'merge'" class="hint">{{ tx(busy ? 'legacy.merging.note' : 'legacy.merge.note') }}</p>
       <div v-if="pickError" class="note err"><Icon name="alert" :size="13" /><span>{{ pickError }}</span></div>

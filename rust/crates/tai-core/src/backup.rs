@@ -1,8 +1,9 @@
 //! Automatic backup (#221): a dated copy of the database in a folder the user chose, usually one a cloud app keeps in
-//! step. Only records and categories, no settings and no icons. `legacy.rs` reads such a file back.
+//! step. Only records and categories: no window titles, no settings and no icons. `legacy.rs` reads such a file back.
 //!
-//! One backup ([`run`]): copy the live database to `Data/backup/~tai-stage.part` a slice at a time, check that copy,
-//! then move it to the folder. The database is locked for a few milliseconds per slice only, however slow the folder is.
+//! One backup ([`run`]): copy the live database to `Data/backup/~tai-stage.part` a slice at a time, write it without the
+//! titles to `~tai-stage2.part`, check that file, then move it to the folder. The database is locked for a few
+//! milliseconds per slice only, however slow the folder is.
 //!
 //! What is deleted later is limited to files this program wrote: they are listed in `Data/backup-state.json`, with
 //! their size. Anything else in the folder is never touched.
@@ -24,6 +25,7 @@ use crate::db::{Cancelled, Db};
 /// Under `Data/`.
 pub const STATE_FILE: &str = "backup-state.json";
 const STAGE_FILE: &str = "~tai-stage.part";
+const STAGE2_FILE: &str = "~tai-stage2.part";
 const PREFIX: &str = "Tai-backup-";
 const STAMP: &str = "%Y%m%d-%H%M%S";
 /// Listed files, newest last. More than the largest `KeepCount`.
@@ -158,6 +160,7 @@ impl BackupError {
         }
         match e.downcast_ref::<rusqlite::Error>() {
             Some(rusqlite::Error::SqliteFailure(f, _)) if f.code == rusqlite::ErrorCode::DiskFull => Self::DiskFull { need },
+            Some(rusqlite::Error::SqliteFailure(f, _)) if f.code == rusqlite::ErrorCode::DatabaseCorrupt => Self::Damaged(format!("{e:#}")),
             _ => Self::Failed(e),
         }
     }
@@ -289,11 +292,11 @@ pub fn run(db: &Db, root: &Path, cfg: &Backup, st: &mut BackupState, now: NaiveD
     let pc = this_pc();
     let own = root.join("Data").join("backup");
     std::fs::create_dir_all(&own).map_err(|e| BackupError::io(e, 0))?;
-    let stage = own.join(STAGE_FILE);
-    remove_leftovers(&stage, st, &pc);
+    let (stage, stage2) = (own.join(STAGE_FILE), own.join(STAGE2_FILE));
+    remove_leftovers(&[&stage, &stage2], st, &pc);
 
     let size = std::fs::metadata(db.path()).map(|m| m.len()).unwrap_or(0);
-    for (dir, need) in [(own.as_path(), size + SPARE_DATA), (folder, size + SPARE_TARGET)] {
+    for (dir, need) in [(own.as_path(), 2 * size + SPARE_DATA), (folder, size + SPARE_TARGET)] {
         if free_bytes(dir).is_some_and(|free| free < need) {
             return Err(BackupError::DiskFull { need });
         }
@@ -301,15 +304,20 @@ pub fn run(db: &Db, root: &Path, cfg: &Backup, st: &mut BackupState, now: NaiveD
 
     let r = (|| -> Result<BackupFile, BackupError> {
         db.snapshot_to(&stage, cancel).map_err(|e| BackupError::db(e, size))?;
-        let (day_rows, web_rows) = check(&stage)?;
-        let bytes = std::fs::metadata(&stage).map_err(|e| BackupError::io(e, size))?.len();
-        let path = place(&stage, folder, &pc, st, root, now, cancel, size)?;
+        without_titles(&stage, &stage2).map_err(|e| BackupError::db(e, size))?;
+        let _ = std::fs::remove_file(&stage);
+        let (day_rows, web_rows) = check(&stage2)?;
+        let bytes = std::fs::metadata(&stage2).map_err(|e| BackupError::io(e, size))?.len();
+        if cancel.load(Ordering::Relaxed) {
+            return Err(BackupError::Cancelled);
+        }
+        let path = place(&stage2, folder, &pc, st, root, now, cancel, size)?;
         Ok(BackupFile { path: path.to_string_lossy().into_owned(), at: now, bytes, day_rows, web_rows })
     })();
     let file = match r {
         Ok(f) => f,
         Err(e) => {
-            let _ = std::fs::remove_file(&stage);
+            let _ = (std::fs::remove_file(&stage), std::fs::remove_file(&stage2));
             // The drive went away in the middle.
             return Err(if e.is_failure() && !folder.is_dir() { BackupError::FolderMissing } else { e });
         }
@@ -341,13 +349,29 @@ pub(crate) fn free_bytes(dir: &Path) -> Option<u64> {
 }
 
 /// What a backup that was stopped in the middle left behind.
-fn remove_leftovers(stage: &Path, st: &mut BackupState, pc: &str) {
-    let _ = std::fs::remove_file(stage);
+fn remove_leftovers(stages: &[&Path], st: &mut BackupState, pc: &str) {
+    for p in stages {
+        let _ = std::fs::remove_file(p);
+    }
     let Some(p) = st.pending.take().map(PathBuf::from) else { return };
     let ours = p.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".part")).is_some_and(|n| parse_name(n, pc).is_some());
     if ours {
         let _ = std::fs::remove_file(&p);
     }
+}
+
+/// Write the copy `stage` to the new file `to`, without the window titles and the rules made of them: the folder often
+/// belongs to a cloud app. A new file, because a deleted text stays readable in the free pages of the old one.
+fn without_titles(stage: &Path, to: &Path) -> Result<()> {
+    let c = Connection::open(stage)?;
+    c.execute_batch(
+        "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;
+         DELETE FROM TitleHourLogModels; DELETE FROM WindowTitleModels; DELETE FROM CategoryRuleModels WHERE Kind='title';",
+    )
+    .context("remove the window titles")?;
+    c.execute("VACUUM INTO ?1", [to.to_string_lossy()]).context("write the backup")?;
+    std::fs::OpenOptions::new().write(true).open(to)?.sync_all()?;
+    Ok(())
 }
 
 /// `quick_check` of the copy, on a connection of its own, and its rows: `(days per app, page visits)`.
@@ -616,6 +640,41 @@ mod tests {
         assert_eq!(go(&mut st, "2026-12-24 09:00:00").kept, 2);
     }
 
+    /// Titles name documents and people: none of it may be in the file, not even in its free pages.
+    #[test]
+    fn a_backup_holds_no_titles() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, folder, db) = setup(tmp.path());
+        let start = at("2026-12-01 10:00:00");
+        let spans: Vec<_> = (0..50)
+            .map(|i| crate::session::TitleSpan { process: "mine".into(), start, seconds: 2, title: Some(format!("Secret-Zebra {i}").as_str().into()) })
+            .collect();
+        db.record_title_spans(&spans).unwrap();
+        db.conn()
+            .execute_batch(
+                "INSERT INTO CategoryModels (ID, Name) VALUES (1, 'Work');
+                 INSERT INTO CategoryRuleModels (Kind, CategoryID, Pattern) VALUES ('title', 1, 'Secret-Zebra rule'), ('app', 1, 'mine*');",
+            )
+            .unwrap();
+        let counts = |c: &Connection| -> BTreeMap<String, i64> {
+            let mut s = c.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").unwrap();
+            let names: Vec<String> = s.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+            names.into_iter().map(|t| (t.clone(), c.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0)).unwrap())).collect()
+        };
+        let before = counts(&db.conn());
+        assert_eq!((before["WindowTitleModels"], before["CategoryRuleModels"]), (50, 2));
+
+        let done = run(&db, &root, &cfg(&folder), &mut BackupState::default(), at("2026-12-20 09:00:00"), &AtomicBool::new(false)).unwrap();
+        let bytes = std::fs::read(&done.file.path).unwrap();
+        let has = |b: &[u8], text: &str| b.windows(text.len()).any(|w| w == text.as_bytes());
+        assert!(!has(&bytes, "Secret-Zebra") && has(&bytes, "mine*"));
+        let mut want = before.clone();
+        want.extend([("WindowTitleModels".into(), 0), ("TitleHourLogModels".into(), 0), ("CategoryRuleModels".into(), 1)]);
+        assert_eq!(counts(&Connection::open(&done.file.path).unwrap()), want);
+        assert_eq!(counts(&db.conn()), before, "the live database keeps them");
+        assert_eq!(names(&root.join("Data").join("backup")), Vec::<String>::new());
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_file_in_use_is_deleted_next_time() {
@@ -678,10 +737,10 @@ mod tests {
         for p in [&ours, &other] {
             std::fs::write(p, b"x").unwrap();
             let mut st = BackupState { pending: Some(p.to_string_lossy().into_owned()), ..Default::default() };
-            remove_leftovers(&a, &mut st, "DESK");
+            remove_leftovers(&[&a, &b], &mut st, "DESK");
             assert_eq!(st.pending, None);
         }
-        assert!(!ours.exists() && other.exists() && !a.exists());
+        assert!(!ours.exists() && other.exists() && !a.exists() && !b.exists());
     }
 
     #[test]

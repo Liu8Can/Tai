@@ -95,7 +95,27 @@ fn merge(here: &Db, src: &Db) -> MergeReport {
     assert_eq!(q(here, "SELECT COUNT(*) FROM AppModels WHERE TotalTime<>(SELECT COALESCE(SUM(Time),0) FROM DailyLogModels WHERE AppModelID=AppModels.ID)"), 0);
     assert_eq!(q(here, "SELECT COUNT(*) FROM WebSiteModels WHERE Duration<>(SELECT COALESCE(SUM(Duration),0) FROM WebBrowseLogModels WHERE SiteId=WebSiteModels.ID)"), 0);
     assert_eq!(q(here, "SELECT COUNT(*) FROM ImportSlotModels WHERE Given>Seen OR Given<0"), 0);
+    let titles = q(here, "SELECT SUM(Time) FROM TitleHourLogModels");
+    assert_eq!(crate::title_store::repair(&here.conn()).unwrap(), (0, 0), "more titles than time, or texts without time");
+    assert_eq!(q(here, "SELECT SUM(Time) FROM TitleHourLogModels"), titles);
     rep
+}
+
+/// Time with a window title; "" = other windows.
+fn titled(db: &Db, app: &str, title: &str, d: u32, h: u32, secs: i64) {
+    add(db, app, d, h, secs);
+    let title = Some(title).filter(|t| !t.is_empty()).map(Into::into);
+    db.record_title_spans(&[crate::session::TitleSpan { process: app.into(), start: at(d, h), seconds: secs, title }]).unwrap();
+}
+
+/// `day.hour app title seconds`, sorted.
+fn titles(db: &Db) -> String {
+    text(
+        db,
+        "SELECT group_concat(x, ', ') FROM (SELECT (l.Hour/100%100)||'.'||(l.Hour%100)||' '||a.Name||' '||COALESCE(t.Title,'?')||' '||l.Time x
+         FROM TitleHourLogModels l JOIN AppModels a ON a.ID=l.AppModelID LEFT JOIN WindowTitleModels t ON t.ID=l.TitleID
+         ORDER BY l.Hour, a.Name, l.TitleID=0, t.Title)",
+    )
 }
 
 /// Seconds of apps a merge adds.
@@ -798,5 +818,98 @@ fn unrelated_computers_share_nothing() {
         }
         let rep = merge(&here, &src);
         assert_eq!((rep.same_until, q(&here, "SELECT MAX(SharedUntil) FROM ImportSourceModels")), (None, 0), "pair {i}");
+    }
+}
+
+#[test]
+fn titles_come_with_the_time() {
+    // The hour here is nearly full: only a part of the other one fits.
+    let (here, src) = (pc("a"), pc("b"));
+    add(&here, "code", 5, 10, 3500);
+    titled(&src, "code", "a", 5, 10, 80);
+    titled(&src, "code", "b", 5, 10, 50);
+    assert_eq!(gain(&here, &src), 100);
+    assert_eq!(titles(&here), "5.10 code a 80, 5.10 code b 20");
+    settled(&here, &src);
+    assert_eq!(titles(&here), "5.10 code a 80, 5.10 code b 20");
+
+    // The other computer goes on: what is new there is what gets the added time.
+    let (here, src) = (pc("a"), pc("b"));
+    titled(&src, "code", "a", 5, 10, 900);
+    merge(&here, &src);
+    titled(&src, "code", "b", 5, 10, 100);
+    assert_eq!(gain(&here, &src), 100);
+    assert_eq!(titles(&here), "5.10 code a 900, 5.10 code b 100");
+
+    // The same window on two computers.
+    let (here, src) = (pc("a"), pc("b"));
+    titled(&here, "code", "a", 5, 10, 600);
+    titled(&src, "code", "a", 5, 10, 600);
+    assert_eq!(gain(&here, &src), 600);
+    assert_eq!(titles(&here), "5.10 code a 1200");
+
+    let (here, src) = (pc("a"), pc("b"));
+    titled(&src, "code", "a", 5, 10, 300);
+    merge(&here, &src);
+    titled(&src, "code", "a", 5, 10, 600);
+    titled(&src, "code", "", 5, 10, 100);
+    assert_eq!(gain(&here, &src), 700);
+    assert_eq!(titles(&here), "5.10 code a 900, 5.10 code ? 100");
+}
+
+/// Titles are matched by their app and text, whatever the ids are.
+#[test]
+fn titles_find_their_app() {
+    let (here, src) = (pc("a"), pc("b"));
+    titled(&here, "word", "notes", 5, 9, 60);
+    titled(&here, "code", "main.rs", 5, 9, 60);
+    titled(&src, "code", "notes", 5, 10, 70);
+    titled(&src, "word", "notes", 6, 10, 80);
+    add(&src, "code", 6, 11, 500);
+    merge(&here, &src);
+    assert_eq!(titles(&here), "5.9 code main.rs 60, 5.9 word notes 60, 5.10 code notes 70, 6.10 word notes 80");
+    assert_eq!(q(&here, "SELECT COUNT(*) FROM WindowTitleModels"), 3);
+}
+
+#[test]
+fn cleared_titles_stay_away() {
+    let (here, src) = (pc("a"), pc("b"));
+    titled(&src, "code", "a", 5, 10, 600);
+    titled(&src, "code", "a", 6, 10, 600);
+    merge(&here, &src);
+    here.clear_titles(None).unwrap();
+    settled(&here, &src);
+    assert_eq!(titles(&here), "");
+    // cleared time does not come back, and neither does what it was made of
+    here.clear_range(day(5), day(5)).unwrap();
+    settled(&here, &src);
+    titled(&src, "code", "b", 7, 10, 50);
+    merge(&here, &src);
+    assert_eq!(titles(&here), "7.10 code b 50");
+}
+
+#[test]
+fn titles_never_exceed_the_time() {
+    for seed in 0..60 * more() {
+        let mut r = Rng(seed + 9001);
+        let dbs = [pc("a"), pc("b"), pc("c")];
+        for _ in 0..3 {
+            for db in &dbs {
+                for _ in 0..12 {
+                    let (app, d, h, secs) = (APPS[r.below(2) as usize], 5 + r.below(2) as u32, 9 + r.below(3) as u32, 1 + r.below(900) as i64);
+                    match r.below(5) {
+                        0 => add(db, app, d, h, secs),
+                        n => titled(db, app, ["", "a", "b", "c"][n as usize - 1], d, h, secs),
+                    }
+                }
+            }
+            let (to, from) = (r.below(3) as usize, r.below(3) as usize);
+            if to != from {
+                merge(&dbs[to], &dbs[from]);
+                let had = titles(&dbs[to]);
+                settled(&dbs[to], &dbs[from]);
+                assert_eq!(titles(&dbs[to]), had, "seed {seed}");
+            }
+        }
     }
 }

@@ -89,6 +89,7 @@ pub(crate) fn merge_into(work: &mut Connection, src: &Connection) -> Result<Merg
         m.add_parts(&theirs, &mut rep)?;
     }
     m.write_gains(&ids, &mut rep)?;
+    crate::title_store::merge_titles(&tx, src, &ids.apps, &m.gains[hours()])?;
     rep.written = tx.total_changes() > before;
     tx.commit()?;
     Ok(rep)
@@ -639,9 +640,8 @@ impl Merge<'_> {
 
     /// Write the added time. A day row also gets what was added to the hours of the day.
     fn write_gains(&mut self, ids: &Ids, rep: &mut MergeReport) -> Result<()> {
-        let hours = SLOT_KINDS.iter().position(|k| k.id == 1).expect("hours");
         let daily = SLOT_KINDS.iter().position(|k| k.id == DAILY).expect("days");
-        for ((item, slot), add) in self.gains[hours].clone() {
+        for ((item, slot), add) in self.gains[hours()].clone() {
             *self.gains[daily].entry((item, slot / 100 * 100)).or_default() += add;
         }
         let mut days: BTreeSet<u32> = BTreeSet::new();
@@ -666,6 +666,11 @@ impl Merge<'_> {
         }
         Ok(())
     }
+}
+
+/// The place of the hours of apps in [`SLOT_KINDS`].
+fn hours() -> usize {
+    SLOT_KINDS.iter().position(|k| k.id == 1).expect("hours")
 }
 
 /// Add seconds to the rows of a table; returns how many were added. Several rows of one slot become one.

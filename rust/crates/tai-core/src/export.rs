@@ -36,7 +36,14 @@ fn range_label(start: NaiveDate, end: NaiveDate) -> String {
     if a == b { a } else { trf("rs.export.months", &[("a", &a), ("b", &b)]) }
 }
 
-/// Export app and web data to CSV files in `dir`. Returns the written paths.
+/// A window title as a cell of the export. It can come from a file somebody else named, and a spreadsheet would run it
+/// as a formula.
+fn window_field(title: String) -> String {
+    if title.starts_with(['=', '+', '-', '@']) { format!("'{title}") } else { title }
+}
+
+/// Export app and web data to CSV files in `dir`, and the window titles when the range has some. Returns the written
+/// paths.
 pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<Vec<PathBuf>> {
     std::fs::create_dir_all(dir)?;
     let label = range_label(start, end);
@@ -45,7 +52,11 @@ pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<V
     let cat = |id: i64| cats.get(&id).cloned().unwrap_or_else(|| tr("rs.uncategorized").into());
     let (daily, hourly) = db.export_rows(start, end)?;
     let web = db.web_export_rows(start, end)?;
-    log::info!("export {start}..{end}: {} day, {} hour, {} web row(s)", daily.len(), hourly.len(), web.len());
+    let windows = db.title_export_rows(start, end)?;
+    log::info!("export {start}..{end}: {} day, {} hour, {} web, {} window row(s)", daily.len(), hourly.len(), web.len(), windows.len());
+    // Every app with titles has hours in the range too.
+    let apps: HashMap<i64, (String, i64)> =
+        if windows.is_empty() { HashMap::new() } else { hourly.iter().map(|(_, a, _)| (a.id, (a.name.clone(), a.category_id))).collect() };
     let file = |key: &'static str| dir.join(trf(key, &[("label", &label)]));
     let mut out = Vec::new();
 
@@ -72,6 +83,20 @@ pub fn export(db: &Db, dir: &Path, start: NaiveDate, end: NaiveDate) -> Result<V
         web.into_iter().map(|(t, ti, u, s)| vec![t, ti, u, s.to_string()]),
     )?;
     out.push(p);
+
+    if !windows.is_empty() {
+        let p = file("rs.export.windows.file");
+        write_csv(
+            &p,
+            tr("rs.export.windows.head"),
+            windows.into_iter().filter_map(|(t, app, title, s)| {
+                let (name, category) = apps.get(&app)?;
+                let title = title.map_or_else(|| tr("rs.otherWindows").to_string(), window_field);
+                Some(vec![t, name.clone(), title, s.to_string(), cat(*category)])
+            }),
+        )?;
+        out.push(p);
+    }
     Ok(out)
 }
 
@@ -168,6 +193,63 @@ mod tests {
             let rows = |s: &str| s.lines().skip(1).map(str::to_string).collect::<Vec<_>>();
             assert_eq!(rows(&a.replace("未分类", "Uncategorized")), rows(b));
         }
+    }
+
+    #[test]
+    fn exports_windows_when_there_are_some() {
+        let db = Db::open_in_memory().unwrap();
+        let d = |n| NaiveDate::from_ymd_opt(2026, 1, n).unwrap();
+        let at = |n: u32, h: u32| d(n).and_hms_opt(h, 0, 0).unwrap();
+        let cat = db.create_category(&crate::models::Category { name: "Work".into(), ..Default::default() }).unwrap();
+        for (app, n, h, secs) in [("word", 5, 10, 600), ("chat", 5, 10, 900), ("word", 6, 9, 100), ("word", 8, 9, 100)] {
+            db.ensure_app(app, "", "", "").unwrap();
+            db.record_app_duration(app, secs, at(n, h)).unwrap();
+        }
+        db.set_app_category(&[1], cat).unwrap();
+        let read = |from: u32, to: u32| {
+            let dir = tempfile::tempdir().unwrap();
+            let files = crate::i18n::with_lang("en", || export(&db, dir.path(), d(from), d(to))).unwrap();
+            files.iter().map(|p| (p.file_name().unwrap().to_str().unwrap().to_string(), std::fs::read_to_string(p).unwrap())).collect::<Vec<_>>()
+        };
+        let before = read(5, 6);
+        assert_eq!(before.len(), 3);
+
+        let span = |app: &str, title: &str, n, h, seconds| crate::session::TitleSpan {
+            process: app.into(),
+            start: at(n, h),
+            seconds,
+            title: Some(title).filter(|t| !t.is_empty()).map(Into::into),
+        };
+        let spans = [
+            span("word", "=1+1", 5, 10, 200),
+            span("word", "a, \"b\"", 5, 10, 300),
+            span("word", "", 5, 10, 50),
+            span("chat", "x", 5, 10, 900),
+            span("word", "late", 8, 9, 100),
+            span("word", "half", 6, 9, 60),
+            span("word", "rest", 6, 9, 40),
+        ];
+        db.record_title_spans(&spans).unwrap();
+        // 1.x cleared a part of that hour
+        db.conn().execute_batch("UPDATE HoursLogModels SET Time=50 WHERE DataTime='2026-01-06 09:00:00'").unwrap();
+        let after = read(5, 6);
+        assert_eq!(after.len(), 4);
+        assert_eq!((&after[0], &after[2]), (&before[0], &before[2]));
+        assert_eq!(after[1].1, before[1].1.replace("word,,100,Work", "word,,50,Work"));
+        assert_eq!(after[3].0, "Tai-windows-2026-01.csv");
+        assert_eq!(
+            after[3].1,
+            "\u{feff}Hour,App,Window,Seconds,Category\n\
+             2026-01-05 10:00:00,chat,x,900,Uncategorized\n\
+             2026-01-05 10:00:00,word,\"a, \"\"b\"\"\",300,Work\n\
+             2026-01-05 10:00:00,word,'=1+1,200,Work\n\
+             2026-01-05 10:00:00,word,Other windows,50,Work\n\
+             2026-01-06 09:00:00,word,half,30,Work\n\
+             2026-01-06 09:00:00,word,rest,20,Work\n"
+        );
+        assert_eq!(read(7, 7).len(), 3, "no titles in the range");
+        assert_eq!(window_field("-5 °C".into()), "'-5 °C");
+        assert_eq!(window_field("a=b".into()), "a=b");
     }
 
     /// #183: totals per app and site, or per day; names, categories and caps as on the pages.

@@ -5,6 +5,7 @@
 //! what is missing has no title. `Hour` is the number yyyyMMddHH, `TitleID` 0 = other windows. The tables have no lines
 //! in the ledger (`ledger.rs`), so they are not in its list of time tables; clearing goes through [`clear_title_rows`].
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::Ordering;
 
 use anyhow::Result;
@@ -13,10 +14,10 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::cleared::{Cleared, Writes};
 use crate::db::{fmt_dt, Db};
-use crate::ledger::{day_slot, Items, SlotItem};
+use crate::ledger::{day_slot, slot_text, Items, SlotItem, Slots};
 use crate::models::DateRange;
 use crate::session::TitleSpan;
-use crate::store::HOUR_CAP;
+use crate::store::{merged_hours, HOUR_CAP};
 use crate::timeutil::split_hours;
 
 /// Different titles an app keeps per day. A program that writes something new into its title all the time would fill
@@ -25,6 +26,9 @@ pub const TITLES_PER_DAY: i64 = 200;
 
 /// `TitleHourLogModels.TitleID` of windows without a title of their own.
 pub(crate) const OTHER: i64 = 0;
+
+/// `(clock hour, app id, title, seconds)`; no title = other windows.
+pub(crate) type WindowHour = (String, i64, Option<String>, i64);
 
 fn hour_key(t: NaiveDateTime) -> i64 {
     i64::from(day_slot(t.date()) + t.hour())
@@ -60,6 +64,84 @@ pub(crate) fn clear_title_rows(tx: &Connection, items: Items, r: DateRange) -> R
     })();
     tx.execute_batch("PRAGMA secure_delete=OFF")?;
     out
+}
+
+/// Delete the titles of hours that have less app time than titles, and texts nobody uses: clearing in 1.x leaves them
+/// behind. Returns the deleted hour rows and texts.
+pub(crate) fn repair(c: &Connection) -> Result<(usize, usize)> {
+    let n = c.execute(
+        "DELETE FROM TitleHourLogModels WHERE (AppModelID, Hour) IN (
+            SELECT t.AppModelID, t.Hour FROM TitleHourLogModels t GROUP BY t.AppModelID, t.Hour
+            HAVING SUM(t.Time) > COALESCE((SELECT MIN(?1, SUM(h.Time)) FROM HoursLogModels h WHERE h.AppModelID=t.AppModelID
+              AND h.DataTime=printf('%04d-%02d-%02d %02d:00:00', t.Hour/1000000, t.Hour/10000%100, t.Hour/100%100, t.Hour%100)), 0))",
+        [HOUR_CAP],
+    )?;
+    Ok((n, drop_unused(c, "1")?))
+}
+
+/// Which titles an hour gets that a merge made `gain` seconds longer. `titles`: `(title, seconds there, seconds here)`,
+/// "" = other windows. First every title up to what it has there, then the rest by what was not given yet; the longest
+/// first, other windows last.
+fn share_out<'a>(mut gain: i64, titles: &[(&'a str, i64, i64)]) -> Vec<(&'a str, i64)> {
+    let mut given = vec![0; titles.len()];
+    for first in [true, false] {
+        let mut want: Vec<(usize, i64)> =
+            titles.iter().enumerate().map(|(i, (_, there, here))| (i, there - if first { *here } else { given[i] })).filter(|w| w.1 > 0).collect();
+        want.sort_by_key(|&(i, secs)| (titles[i].0.is_empty(), -secs, titles[i].0));
+        for (i, secs) in want {
+            let add = secs.min(gain);
+            given[i] += add;
+            gain -= add;
+        }
+    }
+    titles.iter().zip(given).filter(|(_, n)| *n > 0).map(|(t, n)| (t.0, n)).collect()
+}
+
+/// Part of a merge: the hours that got longer by `gains` (keys with the app ids here) get titles from `src`, whose app
+/// ids `apps` translates. Hours that gained nothing get none, so cleared titles do not come back.
+pub(crate) fn merge_titles(tx: &Connection, src: &Connection, apps: &HashMap<i64, i64>, gains: &Slots) -> Result<()> {
+    if gains.is_empty() {
+        return Ok(());
+    }
+    let texts: HashMap<i64, String> =
+        src.prepare("SELECT ID, Title FROM WindowTitleModels")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+    let mut theirs: BTreeMap<(i64, u32), BTreeMap<&str, i64>> = BTreeMap::new();
+    let mut s = src.prepare("SELECT AppModelID, Hour, TitleID, Time FROM TitleHourLogModels WHERE Time>0 AND Hour BETWEEN 0 AND 4294967295")?;
+    let mut rows = s.query([])?;
+    while let Some(r) = rows.next()? {
+        let Some(app) = apps.get(&r.get(0)?) else { continue };
+        let slot: (i64, u32) = (*app, r.get(1)?);
+        if gains.get(&slot).is_some_and(|g| *g > 0) {
+            let title = texts.get(&r.get(2)?).map_or("", String::as_str);
+            *theirs.entry(slot).or_default().entry(title).or_default() += r.get::<_, i64>(3)?;
+        }
+    }
+    let mut read = tx.prepare(
+        "SELECT COALESCE(t.Title,''), SUM(l.Time) FROM TitleHourLogModels l LEFT JOIN WindowTitleModels t ON t.ID=l.TitleID
+         WHERE l.AppModelID=?1 AND l.Hour=?2 GROUP BY 1",
+    )?;
+    let mut find = tx.prepare("SELECT ID FROM WindowTitleModels WHERE AppModelID=?1 AND Title=?2")?;
+    let mut text = tx.prepare("INSERT INTO WindowTitleModels (AppModelID, Title) VALUES (?1, ?2)")?;
+    let mut put = tx.prepare(
+        "INSERT INTO TitleHourLogModels (AppModelID, Hour, TitleID, Time) VALUES (?1,?2,?3,?4)
+         ON CONFLICT (AppModelID, Hour, TitleID) DO UPDATE SET Time=Time+excluded.Time",
+    )?;
+    for ((app, hour), there) in theirs {
+        let here: HashMap<String, i64> = read.query_map(params![app, hour], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        let titles: Vec<_> = there.into_iter().map(|(t, secs)| (t, secs, here.get(t).copied().unwrap_or(0))).collect();
+        for (title, secs) in share_out(gains[&(app, hour)], &titles) {
+            let id = if title.is_empty() {
+                OTHER
+            } else {
+                match find.query_row(params![app, title], |r| r.get(0)).optional()? {
+                    Some(id) => id,
+                    None => text.insert(params![app, title])?,
+                }
+            };
+            put.execute(params![app, hour, id, secs])?;
+        }
+    }
+    Ok(())
 }
 
 /// The id of a text; new ones are added, and make room first when the app has its number of titles for the day.
@@ -212,19 +294,42 @@ impl Db {
         Ok(self.conn().query_row("SELECT COUNT(*) FROM WindowTitleModels", [], |r| r.get(0))?)
     }
 
-    /// Delete the titles of hours that have less app time than titles, and texts nobody uses: clearing in 1.x leaves
-    /// them behind. Returns the deleted hour rows.
+    /// The rows of the export, by hour, the app used most first.
+    pub(crate) fn title_export_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<WindowHour>> {
+        let (lo, hi) = (day_slot(start), day_slot(end) + 23);
+        let c = self.conn();
+        let rows: Vec<(u32, i64, Option<String>, i64)> = c
+            .prepare(
+                "SELECT l.Hour, l.AppModelID, t.Title, l.Time FROM TitleHourLogModels l LEFT JOIN WindowTitleModels t ON t.ID=l.TitleID
+                 WHERE l.Hour>=?1 AND l.Hour<=?2 AND l.Time>0 ORDER BY l.Hour, l.AppModelID, t.Title IS NULL, l.Time DESC, t.Title",
+            )?
+            .query_map([lo, hi], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        if rows.is_empty() {
+            return Ok(vec![]);
+        }
+        let hours: HashMap<(String, i64), i64> = c
+            .prepare(&merged_hours(""))?
+            .query_map([slot_text(lo), slot_text(hi)], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut groups: Vec<_> = rows
+            .chunk_by(|a, b| (a.0, a.1) == (b.0, b.1))
+            .map(|g| (hours.get(&(slot_text(g[0].0), g[0].1)).copied().unwrap_or(0), g))
+            .collect();
+        groups.sort_by_key(|(app_secs, g)| (g[0].0, -app_secs, g[0].1));
+        let mut out = Vec::with_capacity(rows.len());
+        for (app_secs, g) in groups {
+            let secs = fit_hour(app_secs, &g.iter().map(|r| r.3).collect::<Vec<_>>());
+            out.extend(g.iter().zip(secs).filter(|(_, s)| *s > 0).map(|((hour, app, title, _), s)| (slot_text(*hour), *app, title.clone(), s)));
+        }
+        Ok(out)
+    }
+
+    /// [`repair`] of this database. Returns the deleted hour rows.
     pub fn repair_titles(&self) -> Result<usize> {
         let mut c = self.conn();
         let tx = c.transaction()?;
-        let n = tx.execute(
-            "DELETE FROM TitleHourLogModels WHERE (AppModelID, Hour) IN (
-                SELECT t.AppModelID, t.Hour FROM TitleHourLogModels t GROUP BY t.AppModelID, t.Hour
-                HAVING SUM(t.Time) > COALESCE((SELECT MIN(?1, SUM(h.Time)) FROM HoursLogModels h WHERE h.AppModelID=t.AppModelID
-                  AND h.DataTime=printf('%04d-%02d-%02d %02d:00:00', t.Hour/1000000, t.Hour/10000%100, t.Hour/100%100, t.Hour%100)), 0))",
-            [HOUR_CAP],
-        )?;
-        let texts = drop_unused(&tx, "1")?;
+        let (n, texts) = repair(&tx)?;
         tx.commit()?;
         drop(c);
         if n + texts > 0 {
@@ -420,6 +525,20 @@ mod tests {
         assert_eq!(rows(&db), ["word 05 10 a 400", "word 05 10 b 200"]);
         assert_eq!(texts(&db), ["a", "b"]);
         assert_eq!(db.repair_titles().unwrap(), 0);
+    }
+
+    #[test]
+    fn added_time_is_shared_out() {
+        let share = |gain, titles: &[(&'static str, i64, i64)]| {
+            share_out(gain, titles).iter().map(|(t, n)| format!("{}{n}", if t.is_empty() { "?" } else { t })).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(share(100, &[("a", 80, 0), ("b", 50, 0)]), "a80 b20");
+        assert_eq!(share(100, &[("a", 900, 900), ("b", 100, 0)]), "b100");
+        assert_eq!(share(600, &[("a", 600, 600)]), "a600");
+        assert_eq!(share(700, &[("", 100, 0), ("a", 900, 300)]), "?100 a600");
+        assert_eq!(share(300, &[("", 900, 0), ("a", 100, 0), ("b", 150, 0)]), "?50 a100 b150");
+        assert_eq!(share(500, &[("a", 100, 0)]), "a100", "never more than there is");
+        assert_eq!(share(0, &[("a", 100, 0)]), "");
     }
 
     #[test]
