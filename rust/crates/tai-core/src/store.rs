@@ -407,9 +407,12 @@ impl Db {
     /// Screen time of a range: per-app days capped at 24 h ([`merged_days`]), ignored apps left out when
     /// `HideIgnoredInStats` is on. Linked-app time (`LinkLogModels`) is never part of it.
     pub fn total_seconds(&self, start: NaiveDate, end: NaiveDate) -> Result<i64> {
-        let c = self.conn();
+        self.total_seconds_in(&self.conn(), start, end)
+    }
+
+    pub(crate) fn total_seconds_in(&self, c: &Connection, start: NaiveDate, end: NaiveDate) -> Result<i64> {
         let v: Option<i64> = c.query_row(
-            &format!("SELECT SUM(Time) FROM ({})", merged_days(&format!("AND AppModelID <> 0{}", self.stats_excl(&c, "AppModelID")?))),
+            &format!("SELECT SUM(Time) FROM ({})", merged_days(&format!("AND AppModelID <> 0{}", self.stats_excl(c, "AppModelID")?))),
             params![date_start(start), date_end(end)],
             |r| r.get(0),
         )?;
@@ -418,11 +421,25 @@ impl Db {
 
     /// One app's seconds on one day, capped at 24 h; 0 when it is left out of statistics.
     pub fn app_day_seconds(&self, app_id: i64, day: NaiveDate) -> Result<i64> {
-        let c = self.conn();
-        let days = merged_days(&format!("AND AppModelID = ?3{}", self.stats_excl(&c, "AppModelID")?));
+        self.app_day_seconds_in(&self.conn(), app_id, day)
+    }
+
+    fn app_day_seconds_in(&self, c: &Connection, app_id: i64, day: NaiveDate) -> Result<i64> {
+        let days = merged_days(&format!("AND AppModelID = ?3{}", self.stats_excl(c, "AppModelID")?));
         let v: Option<i64> =
             c.query_row(&format!("SELECT SUM(Time) FROM ({days})"), params![date_start(day), date_end(day), app_id], |r| r.get(0))?;
         Ok(v.unwrap_or(0))
+    }
+
+    /// Seconds recorded on `day`: of the app with this process name, and of all apps. None when the database is busy:
+    /// the taskbar timer asks every second and must not wait for a long query.
+    pub fn live_totals(&self, process: &str, day: NaiveDate) -> Result<Option<(i64, i64)>> {
+        let Some(c) = self.conn_within(std::time::Duration::from_millis(50)) else {
+            return Ok(None);
+        };
+        let id: Option<i64> = c.query_row("SELECT ID FROM AppModels WHERE Name=?1 ORDER BY ID LIMIT 1", [process], |r| r.get(0)).optional()?;
+        let app = id.map_or(Ok(0), |id| self.app_day_seconds_in(&c, id, day))?;
+        Ok(Some((app, self.total_seconds_in(&c, day, day)?)))
     }
 
     /// 24 hourly buckets for `date`, optionally for a single app.

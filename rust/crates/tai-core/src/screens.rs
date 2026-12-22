@@ -1,0 +1,200 @@
+//! What the live displays have to know about the screens: sizes, taskbars, and what is on top of each.
+
+use windows::core::{w, BOOL, PCWSTR};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Graphics::Gdi::{
+    EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, DISPLAY_DEVICEW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+    MONITOR_DEFAULTTONEAREST,
+};
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN};
+use windows::Win32::UI::WindowsAndMessaging::{
+    FindWindowExW, FindWindowW, GetClassNameW, GetShellWindow, GetTopWindow, GetWindow, GetWindowLongW, GetWindowRect, IsWindowVisible, IsZoomed,
+    EDD_GET_DEVICE_INTERFACE_NAME, GWL_STYLE, GW_HWNDNEXT, MONITORINFOF_PRIMARY, WS_THICKFRAME,
+};
+
+use crate::live_place::{px, Bar, Rect4, Screen, TopWin};
+use crate::win::{is_normal_target, window_traits};
+
+/// Windows looked at from the top down. The desktop is the end; a PC with everything open had 1751 in front of it.
+const MAX_WALK: usize = 4096;
+/// The timer is that high (at 96 dpi).
+pub const STRIP_HEIGHT: i32 = 40;
+
+fn rect4(r: RECT) -> Rect4 {
+    (r.left, r.top, r.right, r.bottom)
+}
+
+fn window_rect(h: HWND) -> Option<Rect4> {
+    let mut r = RECT::default();
+    unsafe { GetWindowRect(h, &mut r) }.is_ok().then(|| rect4(r))
+}
+
+fn monitors() -> Vec<HMONITOR> {
+    unsafe extern "system" fn add(m: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
+        (*(list.0 as *mut Vec<HMONITOR>)).push(m);
+        true.into()
+    }
+    let mut v: Vec<HMONITOR> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(add), LPARAM(&mut v as *mut _ as isize));
+    }
+    v
+}
+
+/// The name that stays the same when the monitor is unplugged and comes back.
+fn interface_name(device: &[u16; 32]) -> String {
+    let mut d = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+    if unsafe { EnumDisplayDevicesW(PCWSTR(device.as_ptr()), 0, &mut d, EDD_GET_DEVICE_INTERFACE_NAME) }.as_bool() {
+        let n = d.DeviceID.iter().position(|&c| c == 0).unwrap_or(d.DeviceID.len());
+        return String::from_utf16_lossy(&d.DeviceID[..n]);
+    }
+    String::new()
+}
+
+/// The taskbars and the screens they are on. Only the main one has tray icons as a window of their own.
+fn bars() -> Vec<(HMONITOR, Bar)> {
+    let mut v = Vec::new();
+    unsafe {
+        let at = |h: HWND| MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        if let Ok(h) = FindWindowW(w!("Shell_TrayWnd"), None) {
+            let tray = FindWindowExW(Some(h), None, w!("TrayNotifyWnd"), None).ok().and_then(window_rect);
+            if let (Some(rect), Some(tray)) = (window_rect(h), tray) {
+                v.push((at(h), Bar { rect, tray: tray.0 }));
+            }
+        }
+        let mut after = None;
+        while let Ok(h) = FindWindowExW(None, after, w!("Shell_SecondaryTrayWnd"), None) {
+            if let Some(rect) = window_rect(h) {
+                v.push((at(h), Bar { rect, tray: rect.2 }));
+            }
+            after = Some(h);
+        }
+    }
+    v
+}
+
+/// A taskbar lies above this window: it comes to the front when it is clicked.
+pub fn bar_above(h: HWND) -> bool {
+    unsafe {
+        let bar = FindWindowW(w!("Shell_TrayWnd"), None).ok();
+        let mut next = GetTopWindow(None);
+        for _ in 0..MAX_WALK {
+            let Ok(w) = next else { break };
+            if w == h {
+                return false;
+            }
+            let mut name = [0u16; 32];
+            let n = GetClassNameW(w, &mut name).max(0) as usize;
+            if Some(w) == bar || String::from_utf16_lossy(&name[..n]) == "Shell_SecondaryTrayWnd" {
+                return true;
+            }
+            next = GetWindow(w, GW_HWNDNEXT);
+        }
+    }
+    false
+}
+
+/// All screens. Sizes are real pixels only for a thread that is aware of the scaling of each screen.
+pub fn screens() -> Vec<Screen> {
+    let bars = bars();
+    monitors()
+        .into_iter()
+        .filter_map(|m| {
+            let mut i = MONITORINFOEXW::default();
+            i.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+            let (mut dpi, mut y) = (96, 96);
+            unsafe {
+                if !GetMonitorInfoW(m, &mut i as *mut _ as *mut MONITORINFO).as_bool() {
+                    return None;
+                }
+                let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dpi, &mut y);
+            }
+            let room = |b: &Bar| {
+                let (w, h) = (b.rect.2 - b.rect.0, b.rect.3 - b.rect.1);
+                w > h && h >= px(STRIP_HEIGHT, dpi)
+            };
+            Some(Screen {
+                id: interface_name(&i.szDevice),
+                rect: rect4(i.monitorInfo.rcMonitor),
+                work: rect4(i.monitorInfo.rcWork),
+                dpi,
+                primary: i.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
+                bar: bars.iter().find(|(on, _)| *on == m).map(|(_, b)| *b).filter(room),
+            })
+        })
+        .collect()
+}
+
+/// The top ordinary window of each screen.
+pub fn top_windows(screens: &[Screen]) -> Vec<Option<TopWin>> {
+    let mut out = vec![None; screens.len()];
+    let mut left = screens.len();
+    unsafe {
+        let desktop = GetShellWindow();
+        let mut h = GetTopWindow(None);
+        for _ in 0..MAX_WALK {
+            let Ok(w) = h else { break };
+            if left == 0 || w == desktop {
+                break;
+            }
+            h = GetWindow(w, GW_HWNDNEXT);
+            if !IsWindowVisible(w).as_bool() || !is_normal_target(&window_traits(w)) {
+                continue;
+            }
+            let Some(rect) = window_rect(w) else { continue };
+            // the one with most of it, as Windows sees it
+            let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() {
+                continue;
+            }
+            let Some(k) = screens.iter().position(|s| s.rect == rect4(i.rcMonitor)) else { continue };
+            if out[k].is_none() {
+                let thick_frame = GetWindowLongW(w, GWL_STYLE) as u32 & WS_THICKFRAME.0 != 0;
+                out[k] = Some(TopWin { rect, zoomed: IsZoomed(w).as_bool(), thick_frame });
+                left -= 1;
+            }
+        }
+    }
+    out
+}
+
+/// Windows is light: (the taskbar, the apps). Light when nothing is set, as Windows itself has it.
+pub fn light_themes() -> (bool, bool) {
+    let read = |name: PCWSTR| {
+        let (mut v, mut len) = (1u32, size_of::<u32>() as u32);
+        let key = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        let r = unsafe { RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, None, Some(&mut v as *mut u32 as *mut _), Some(&mut len)) };
+        r.is_err() || v != 0
+    };
+    (read(w!("SystemUsesLightTheme")), read(w!("AppsUseLightTheme")))
+}
+
+/// What Windows says about all screens together: something is full screen, a presentation runs.
+pub fn notify_state() -> (bool, bool) {
+    match unsafe { SHQueryUserNotificationState() } {
+        Ok(s) => (s == QUNS_BUSY || s == QUNS_RUNNING_D3D_FULL_SCREEN, s == QUNS_PRESENTATION_MODE),
+        Err(_) => (false, false),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The real screens of this PC (none on a server without a desktop).
+    #[test]
+    fn real_screens() {
+        let v = screens();
+        println!("{v:#?}\n{:?} {:?} {:?}", top_windows(&v), notify_state(), light_themes());
+        assert_eq!(top_windows(&v).len(), v.len());
+        for s in &v {
+            assert!(s.rect.2 > s.rect.0 && s.work.3 <= s.rect.3 && s.dpi >= 96);
+            if let Some(b) = s.bar {
+                assert!(b.tray > b.rect.0 && b.tray <= b.rect.2, "{b:?}");
+            }
+        }
+        assert_eq!(v.iter().filter(|s| s.primary).count(), usize::from(!v.is_empty()));
+    }
+}
