@@ -19,6 +19,7 @@ pub mod session;
 pub mod store;
 pub mod timeutil;
 pub mod tracker;
+pub mod update;
 pub mod url;
 pub mod web;
 pub mod webserver;

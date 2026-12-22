@@ -63,6 +63,9 @@ pub fn save_config(app: AppHandle, st: State<AppState>, config: Config) -> R<()>
     if old.general.show_tray_icon != config.general.show_tray_icon {
         crate::tray::set_visible(&app, config.general.show_tray_icon);
     }
+    if old.general.zoom_percent() != config.general.zoom_percent() {
+        crate::zoom::apply(&app);
+    }
     Ok(())
 }
 
@@ -488,6 +491,12 @@ pub fn export_data(st: State<AppState>, dir: String, start: String, end: String)
     tai_core::export::export(&shared(&st).db, std::path::Path::new(&dir), d(&start)?, d(&end)?)
         .map(|v| v.into_iter().map(|p| p.display().to_string()).collect())
         .map_err(e("export_data"))
+}
+
+/// Tab-separated text for 复制为表格 (#183): one row per app and site, or per day with `daily`.
+#[tauri::command(async)]
+pub fn usage_table(st: State<AppState>, start: String, end: String, daily: bool) -> R<String> {
+    tai_core::export::table_text(&shared(&st).db, d(&start)?, d(&end)?, daily).map_err(e("usage_table"))
 }
 
 /// Read a user-picked text file (list import). Size-limited.

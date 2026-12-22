@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // "What did I use in this hour?" popover, anchored at a screen point (chart clicks have no DOM trigger).
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { api, type App, type AppUsage } from "../../lib/api";
 import { displayName } from "../../lib/actions";
 import { fail } from "../../lib/store";
 import { dur } from "../../lib/time";
 import { Avatar, Popover, Skeleton } from "../ui";
+import CatLabel from "../CatLabel.vue";
+import { useWindowWidth } from "../apps/useWindowWidth";
 
 const props = defineProps<{ date: string; hour: number | null; x: number; y: number }>();
 const open = defineModel<boolean>("open", { default: false });
@@ -36,6 +38,10 @@ watch(
   { immediate: true },
 );
 
+// narrow window: the category is only a dot
+const ww = useWindowWidth();
+const compact = computed(() => ww.value < 1000);
+
 const pad = (n: number) => String(n).padStart(2, "0");
 const total = () => rows.value.reduce((a, r) => a + r.seconds, 0);
 
@@ -47,7 +53,7 @@ function go(a: App) {
 
 <template>
   <div class="anchor" :style="{ left: x + 'px', top: y + 'px' }">
-    <Popover v-model:open="open" placement="bottom" align="center" :width="248" :offset="6">
+    <Popover v-model:open="open" placement="bottom" align="center" :width="compact ? 248 : 300" :offset="6">
       <template #trigger><span class="pt" /></template>
       <div class="hp">
         <div class="hd">
@@ -68,6 +74,7 @@ function go(a: App) {
         >
           <Avatar :file="r.app.iconFile" :name="displayName(r.app)" :size="16" />
           <span class="nm truncate">{{ displayName(r.app) }}</span>
+          <CatLabel kind="app" :id="r.app.categoryId" :compact="compact" />
           <span class="tm tnum">{{ dur(r.seconds, true) }}</span>
         </button>
       </div>
@@ -131,6 +138,8 @@ function go(a: App) {
   flex: 1;
 }
 .tm {
+  min-width: 44px;
+  text-align: right;
   font-size: var(--fs-sm);
   color: var(--muted-foreground);
 }

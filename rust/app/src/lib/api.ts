@@ -120,6 +120,9 @@ export interface LegacyImportResult {
   configImported: boolean;
 }
 
+/** A published version newer than the running one, and its download page (检查更新). */
+export interface Release { version: string; url: string }
+
 export interface Link { Name: string; ProcessList: string[] }
 /** App and site categories are separate tables: `category` = app category, `siteCategory` = site category. */
 export type ReminderKind = "app" | "site" | "category" | "siteCategory";
@@ -162,6 +165,12 @@ export interface Config {
     IsWebEnabled: boolean;
     /** Leave apps on the ignore list out of statistics (new in 2.0, default true). */
     HideIgnoredInStats: boolean;
+    /** Page zoom in percent: 100 / 110 / 125 (new in 2.0; the shell applies it). */
+    UiZoom: number;
+    /** UI font: "" = built-in, "system-ui" = the font Windows uses, else a font family name (new in 2.0). */
+    FontFamily: string;
+    /** Ask GitHub for the latest version after starting, at most once a day (new in 2.0, default false). */
+    CheckUpdateOnStart: boolean;
     /** Hidden log level ("debug" / "info" / "warn"); absent = default. No UI; kept as is on save. */
     LogLevel?: string;
   };
@@ -628,10 +637,16 @@ export const api = {
   ignoredData: () => call<IgnoredData>("ignored_data"),
   clearIgnored: () => call<IgnoredData>("clear_ignored"),
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),
+  /** Tab-separated text for the clipboard: a header line, then one row per app / site (`daily`: per day too). */
+  usageTable: (start: string, end: string, daily: boolean) => call<string>("usage_table", { start, end, daily }),
   openPath: (path: string) => call<void>("open_path", { path }),
   revealInFolder: (path: string) => call<void>("reveal_in_folder", { path }),
   openUrl: (url: string) => call<void>("open_url", { url }),
   quit: () => call<void>("quit"),
+  /** Ask GitHub now; null = up to date. */
+  checkUpdate: () => call<Release | null>("check_update"),
+  /** The newer version found by the last check after starting (no request); null while that check is off. */
+  knownUpdate: () => call<Release | null>("known_update"),
   /** Write a frontend error / warning to the log file (the backend clips and rate-limits it). */
   logFrontend: (level: "error" | "warn" | "info", message: string) => call<void>("log_frontend", { level, message }),
   /** Version, system, switches (counts only) and the last 200 log lines, for 复制诊断信息. */

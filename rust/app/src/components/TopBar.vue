@@ -82,10 +82,12 @@ const closeTip = computed(() => (state.config?.General.ShowTrayIcon === false ? 
         class="nav-item"
         :data-active="i === activeIdx ? 'true' : undefined"
         :aria-current="i === activeIdx ? 'page' : undefined"
+        :title="n.to === '/settings' && state.update ? `有新版本 ${state.update.version}，在「关于」里` : undefined"
         draggable="false"
       >
         <Icon :name="n.icon" :size="13" class="nav-ic" />
         <span>{{ n.label }}</span>
+        <i v-if="n.to === '/settings' && state.update" class="new" />
       </router-link>
     </nav>
 
@@ -239,6 +241,16 @@ html.dark .ind {
 }
 .nav-item[data-active="true"] .nav-ic {
   color: var(--foreground);
+}
+/* a newer version is out */
+.new {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--primary);
 }
 .nav-item:focus-visible {
   outline-offset: -1px;

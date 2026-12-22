@@ -9,6 +9,8 @@ mod insight_web;
 mod legacy;
 mod notify;
 mod tray;
+mod update;
+mod zoom;
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -411,8 +413,13 @@ pub fn run() {
                 tray::set_visible(&handle, false);
             }
             tray::start_watch(handle.clone());
+            update::start(handle.clone());
 
             if let Some(w) = app.get_webview_window("main") {
+                // Before the size is restored: the minimum applies to it.
+                if cfg.general.zoom_percent() != 100 {
+                    zoom::apply(&handle);
+                }
                 if let Some((size, maximized)) = cfg.general.window_to_restore() {
                     if let Some((width, height)) = size {
                         let _ = w.set_size(tauri::LogicalSize::new(width, height));
@@ -446,7 +453,10 @@ pub fn run() {
                     let _ = window.app_handle().emit(VISIBLE_EVENT, false);
                     save_geometry(window.app_handle());
                 }
-                WindowEvent::Resized(_) => track_geometry(window),
+                WindowEvent::Resized(_) => {
+                    track_geometry(window);
+                    zoom::fit_min_size(window);
+                }
                 _ => {}
             }
         })
@@ -497,6 +507,7 @@ pub fn run() {
             commands::ignored_data,
             commands::clear_ignored,
             commands::export_data,
+            commands::usage_table,
             commands::read_text_file,
             commands::write_text_file,
             commands::open_path,
@@ -504,6 +515,8 @@ pub fn run() {
             commands::open_url,
             commands::show_main,
             commands::quit,
+            update::check_update,
+            update::known_update,
             diagnostics::log_frontend,
             diagnostics::diagnostics_text,
             legacy::legacy_status,

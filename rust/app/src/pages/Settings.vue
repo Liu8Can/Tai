@@ -12,11 +12,11 @@ import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref,
 import { useRoute } from "vue-router";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api, type AppInfo, type Config } from "../lib/api";
-import { state, fail, saveConfig, toast } from "../lib/store";
+import { state, fail, saveConfig, SYSTEM_FONT, toast } from "../lib/store";
 import { confirm, copyText } from "../lib/ui";
 import { openLegacyImport } from "../lib/legacy";
 import { ymd, today, addDays, dur } from "../lib/time";
-import { Button, EmptyState, IconButton, SearchInput, Select, Skeleton, Switch, type SelectOption } from "../components/ui";
+import { Button, EmptyState, IconButton, Input, SearchInput, Segmented, Select, Skeleton, Switch, type SegOption, type SelectOption } from "../components/ui";
 import { durShort } from "../lib/charts";
 import { change } from "../lib/time";
 import Icon from "../components/Icon.vue";
@@ -125,6 +125,37 @@ const MORE = range(30);
 const THEME_NAMES = ["浅色", "深色", "跟随系统"];
 const AWAY_MINUTES: SelectOption<number>[] = [1, 3, 5, 10, 15, 30].map((m) => ({ value: m, label: `${m} 分钟` }));
 
+const ZOOMS: SegOption<number>[] = [100, 110, 125].map((v) => ({ value: v, label: `${v}%` }));
+
+// ------------------------------------------------------------------ font (外观)
+const FONTS: SegOption[] = [
+  { value: "default", label: "默认" },
+  { value: "system", label: "跟随系统" },
+  { value: "custom", label: "自定义" },
+];
+/** 自定义 picked: stays so while the name is still empty (saved as 默认). */
+const customFont = ref(false);
+let lastFont = ""; // the name comes back after a look at the other two
+const fontMode = computed({
+  get: () => {
+    const f = cfg.value?.General.FontFamily.trim() ?? "";
+    return customFont.value ? "custom" : !f ? "default" : f === SYSTEM_FONT ? "system" : "custom";
+  },
+  set: (m) => {
+    const g = cfg.value!.General;
+    if (fontMode.value === "custom") lastFont = g.FontFamily;
+    customFont.value = m === "custom";
+    g.FontFamily = m === "custom" ? lastFont : m === "system" ? SYSTEM_FONT : "";
+  },
+});
+const fontName = computed({
+  get: () => cfg.value?.General.FontFamily ?? "",
+  set: (v: string | number) => {
+    customFont.value = true;
+    cfg.value!.General.FontFamily = String(v);
+  },
+});
+
 // ------------------------------------------------------------------ search
 const query = ref("");
 // ≥900px the search box sits in the sticky left index, between the Tai card and the section list (owner: "搜索应该放到
@@ -186,7 +217,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
     behavior: { t: String(b.IgnoreProcessList.length + b.IgnoreURLList.length) },
     reminders: { t: String(c.Reminders.filter((r) => r.Enabled).length) },
     links: { t: c.Links.length ? `${live}/${c.Links.length}` : "0" },
-    about: { t: info.value ? `v${info.value.version}` : "" },
+    about: state.update ? { t: "有新版本", c: "var(--primary-text)", dot: true } : { t: info.value ? `v${info.value.version}` : "" },
   };
 });
 
@@ -305,6 +336,23 @@ async function exportData() {
     exporting.value = false;
   }
 }
+/** 复制为表格 (#183): the export range as tab-separated text. */
+const tableDaily = ref(false);
+const copyingTable = ref(false);
+async function copyTable() {
+  copyingTable.value = true;
+  try {
+    const text = await api.usageTable(expStart.value, expEnd.value, tableDaily.value);
+    const rows = text.split("\n").length - 1; // the first line is the header
+    if (!rows) return toast("这段时间没有记录");
+    await copyText(text);
+    toast(`已复制 ${rows} 行`);
+  } catch (e) {
+    fail(e);
+  } finally {
+    copyingTable.value = false;
+  }
+}
 async function clearData() {
   if (clearStart.value > clearEnd.value) return toast("开始日期不能晚于结束日期", "error");
   const ok = await confirm(
@@ -355,6 +403,27 @@ async function copyDiagnostics() {
   }
 }
 const openUrl = (u: string) => api.openUrl(u).catch(fail);
+
+// ------------------------------------------------------------------ 检查更新 (#294)
+const checking = ref(false);
+const checked = ref<"latest" | "failed" | null>(null);
+const updateText = computed(() => {
+  if (checking.value) return "正在检查…";
+  if (checked.value === "failed") return "检查失败，详情见日志";
+  if (state.update) return `有新版本 ${state.update.version}`;
+  return checked.value === "latest" ? "已是最新" : "看看有没有新版本";
+});
+async function checkUpdate() {
+  checking.value = true;
+  try {
+    state.update = await api.checkUpdate();
+    checked.value = "latest";
+  } catch {
+    checked.value = "failed"; // logged by the backend
+  } finally {
+    checking.value = false;
+  }
+}
 /** Extension install pages (#294 #388): Chrome / Edge = the store links of the 1.x discussion, Firefox = the repo folder. */
 const EXT_CHROME = "https://github.com/Planshit/Tai/discussions/279";
 const EXT_FIREFOX = "https://github.com/woijfwefw/Tai/tree/master/WebExtensions/Firefox";
@@ -517,11 +586,25 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
           id="appearance"
           :accent="SECTION_ACCENT.appearance"
           title="外观"
-          description="深浅色主题"
+          description="主题、缩放与字体"
           footer="配色取自 Tai 的 logo（橙 · 藏青 · 红 · 琥珀）；应用和网站的图表颜色取自各自图标。顶栏的太阳 / 月亮按钮也能切换主题。"
         >
           <SettingRow icon="moon" label="主题" :description="`当前：${THEME_NAMES[cfg.General.Theme] ?? '跟随系统'}${cfg.General.Theme === 2 ? '，随 Windows 深浅色自动切换' : ''}`" keywords="深色 浅色 暗色 夜间 跟随系统 外观">
             <template #control><ThemePicker v-model="cfg.General.Theme" /></template>
+          </SettingRow>
+          <SettingRow icon="monitor" label="界面缩放" description="放大整个界面，窗口的最小尺寸会跟着变大" keywords="缩放 放大 大小 字号 字体大小 zoom dpi">
+            <template #control><Segmented v-model="cfg.General.UiZoom" :options="ZOOMS" size="sm" /></template>
+          </SettingRow>
+          <SettingRow
+            icon="type"
+            label="字体"
+            :description="fontMode === 'custom' ? '填已安装的字体名称，没有这个字体时用默认字体' : '界面文字用的字体'"
+            keywords="字体 字型 font 系统字体 自定义"
+          >
+            <template #control>
+              <Input v-if="fontMode === 'custom'" v-model="fontName" size="sm" class="font-in" placeholder="如 微软雅黑" :maxlength="64" />
+              <Segmented v-model="fontMode" :options="FONTS" size="sm" />
+            </template>
           </SettingRow>
         </SettingSection>
 
@@ -704,6 +787,17 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
             </template>
             <RangeBars v-if="expDays" :rows="expRows" :loading="usage.loading.value" />
           </SettingRow>
+          <SettingRow
+            icon="copy"
+            label="复制为表格"
+            :description="expDays ? `${expStart} 至 ${expEnd} 每个应用和网站的时长，可以粘贴到 Excel` : '日期范围无效'"
+            keywords="复制 表格 剪贴板 excel 导出 汇总 逐日 明细 粘贴"
+          >
+            <template #control>
+              <Switch v-model="tableDaily" size="sm">逐日明细</Switch>
+              <Button size="sm" icon="copy" :loading="copyingTable" :disabled="!expDays" @click="copyTable">复制</Button>
+            </template>
+          </SettingRow>
           <SettingRow icon="trash" tone="danger" label="清空数据" keywords="删除 清除 清空">
             <template #description>
               <span class="tnum">{{ clearDays ? `${clearDays} 天的应用与网页统计` : "日期范围无效" }}</span>
@@ -751,6 +845,15 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
                 </span>
               </span>
             </template>
+          </SettingRow>
+          <SettingRow icon="refresh" label="检查更新" :description="updateText" keywords="更新 升级 新版本 版本 下载">
+            <template #control>
+              <Button v-if="state.update" size="sm" variant="primary" icon="external" @click="openUrl(state.update.url)">打开下载页</Button>
+              <Button size="sm" :loading="checking" @click="checkUpdate">检查更新</Button>
+            </template>
+          </SettingRow>
+          <SettingRow icon="clock" label="启动时检查更新" description="每天最多一次，只向 GitHub 查询版本号，不上传任何数据" keywords="更新 升级 自动 新版本 联网 github">
+            <template #control><Switch v-model="cfg.General.CheckUpdateOnStart" size="sm" /></template>
           </SettingRow>
           <SettingRow icon="code" label="项目主页" description="github.com/woijfwefw/Tai" keywords="github 主页" clickable external @click="openUrl('https://github.com/woijfwefw/Tai')" />
           <SettingRow icon="message" label="问题反馈" description="提交 Bug 或功能建议" keywords="issues bug 反馈" clickable external @click="openUrl('https://github.com/woijfwefw/Tai/issues')" />
@@ -1007,6 +1110,9 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
 }
 .stt.muted {
   color: var(--muted-foreground);
+}
+.font-in {
+  width: 132px;
 }
 /* inline text link inside a row description */
 .lnk {

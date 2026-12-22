@@ -32,6 +32,14 @@ pub struct General {
     /// Leave apps on the ignore list out of statistics (overview totals, rankings, charts, category totals).
     /// New in the Rust version; 1.x ignores the unknown key.
     pub hide_ignored_in_stats: bool,
+    /// Page zoom in percent (100 / 110 / 125, see [`General::zoom_percent`]) (#115). New in the Rust version; 1.x
+    /// ignores the unknown key.
+    pub ui_zoom: u32,
+    /// UI font (#296): empty = built-in, [`SYSTEM_FONT`] = the font Windows uses, else a font family name. Numbers and
+    /// code keep their own fonts. New in the Rust version.
+    pub font_family: String,
+    /// Ask GitHub for the latest version after starting, at most once a day (#294). New in the Rust version.
+    pub check_update_on_start: bool,
     /// Log level (`debug` / `info` / `warn`; empty = default Info). Hidden: no UI, written only when set; the
     /// `TAI_LOG` environment variable wins over it. New in the Rust version; 1.x ignores the unknown key.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -41,7 +49,34 @@ pub struct General {
 /// Smallest window size restored on start (the window's own minimum, `tauri.conf.json` minWidth / minHeight).
 pub const MIN_WINDOW_SIZE: (f64, f64) = (860.0, 560.0);
 
+/// Range of `General.UiZoom`.
+pub const UI_ZOOM_RANGE: std::ops::RangeInclusive<u32> = 100..=125;
+/// `General.FontFamily` for 跟随系统 (the CSS keyword).
+pub const SYSTEM_FONT: &str = "system-ui";
+
 impl General {
+    /// The page zoom in percent; values outside 100–125 (a hand-edited file) are clamped.
+    pub fn zoom_percent(&self) -> u32 {
+        self.ui_zoom.clamp(*UI_ZOOM_RANGE.start(), *UI_ZOOM_RANGE.end())
+    }
+
+    /// Smallest window size that gives the page the same room as [`MIN_WINDOW_SIZE`] does at 100 %, but never more
+    /// than `screen` (the usable part of the monitor, logical).
+    pub fn min_window_size(&self, screen: Option<(f64, f64)>) -> (f64, f64) {
+        let f = self.zoom_percent() as f64 / 100.0;
+        let (w, h) = (MIN_WINDOW_SIZE.0 * f, MIN_WINDOW_SIZE.1 * f);
+        screen.map_or((w, h), |(sw, sh)| (w.min(sw), h.min(sh)))
+    }
+
+    /// The font choice for the log, without the name.
+    fn font_kind(&self) -> &'static str {
+        match self.font_family.trim() {
+            "" => "default",
+            SYSTEM_FONT => "system",
+            _ => "custom",
+        }
+    }
+
     /// Store the window geometry; returns true when anything changed (so callers can skip a pointless save).
     /// `size` is the logical size of the restored (non-maximized) window; None keeps the stored one (e.g. the
     /// window was only ever shown maximized). Sizes below [`MIN_WINDOW_SIZE`] (a minimized window reports 0×0) are
@@ -89,6 +124,9 @@ impl Default for General {
             index_page_more_num: 11,
             is_web_enabled: false,
             hide_ignored_in_stats: true,
+            ui_zoom: 100,
+            font_family: String::new(),
+            check_update_on_start: false,
             log_level: String::new(),
         }
     }
@@ -253,7 +291,7 @@ impl Config {
         let (g, b) = (&self.general, &self.behavior);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), autostart {}, tray icon {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), autostart {}, tray icon {}, zoom {}%, font {}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -269,6 +307,9 @@ impl Config {
             self.reminders.iter().filter(|r| r.enabled).count(),
             on(g.is_startatboot),
             on(g.show_tray_icon),
+            g.zoom_percent(),
+            g.font_kind(),
+            on(g.check_update_on_start),
             if g.log_level.is_empty() { "default" } else { g.log_level.as_str() },
         )
     }
@@ -291,6 +332,7 @@ impl Config {
         flag("show window at startup", og.is_startup_show_main_window, ng.is_startup_show_main_window);
         flag("tray icon", og.show_tray_icon, ng.show_tray_icon);
         flag("save window size", og.is_save_window_size, ng.is_save_window_size);
+        flag("update check at startup", og.check_update_on_start, ng.check_update_on_start);
         let mut list = |name: &str, a: &[String], b: &[String]| {
             if a != b {
                 out.push(format!("{name} {} -> {} entries", a.len(), b.len()));
@@ -302,6 +344,12 @@ impl Config {
         list("overlay apps", &ob.overlay_process_list, &nb.overlay_process_list);
         if ob.away_ms() != nb.away_ms() {
             out.push(format!("away after {} -> {} min", ob.away_ms() / 60_000, nb.away_ms() / 60_000));
+        }
+        if og.zoom_percent() != ng.zoom_percent() {
+            out.push(format!("zoom {}% -> {}%", og.zoom_percent(), ng.zoom_percent()));
+        }
+        if og.font_kind() != ng.font_kind() {
+            out.push(format!("font {} -> {}", og.font_kind(), ng.font_kind()));
         }
         if old.links != self.links {
             let active = |c: &Config| c.links.iter().filter(|l| l.process_list.len() >= 2).count();
@@ -433,6 +481,32 @@ mod tests {
         assert!(new.summary().contains("sleep watch on (3 min)"));
     }
 
+    /// #115 #296 #294: stored under their own keys, the zoom is clamped, and the window minimum grows with the zoom but
+    /// not past the screen.
+    #[test]
+    fn zoom_font_and_update_check() {
+        let old = Config::default();
+        assert_eq!((old.general.zoom_percent(), old.general.min_window_size(None)), (100, MIN_WINDOW_SIZE));
+        let mut new = old.clone();
+        new.general.ui_zoom = 125;
+        new.general.font_family = "My Font".into();
+        new.general.check_update_on_start = true;
+        let text = serde_json::to_string(&new).unwrap();
+        assert!(text.contains(r#""UiZoom":125,"FontFamily":"My Font","CheckUpdateOnStart":true"#), "{text}");
+        assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), new);
+        assert_eq!(new.switch_diff(&old), ["update check at startup off -> on", "zoom 100% -> 125%", "font default -> custom"]);
+        assert!(new.summary().contains("zoom 125%, font custom, update check on"), "{}", new.summary());
+        let mut g = new.general;
+        assert_eq!(g.min_window_size(Some((1920.0, 1032.0))), (1075.0, 700.0));
+        assert_eq!(g.min_window_size(Some((1280.0, 672.0))), (1075.0, 672.0), "1080p at 150 %");
+        g.ui_zoom = 0;
+        assert_eq!(g.zoom_percent(), 100);
+        g.ui_zoom = 400;
+        assert_eq!(g.zoom_percent(), 125);
+        g.font_family = SYSTEM_FONT.into();
+        assert_eq!(g.font_kind(), "system");
+    }
+
     /// #416: reminders are stored PascalCase like the rest; missing fields get defaults, odd limits are clamped.
     #[test]
     fn reminders_round_trip() {
@@ -458,6 +532,8 @@ mod tests {
         assert!(c.behavior.overlay_process_list.is_empty());
         assert!(c.general.hide_ignored_in_stats, "a 1.x config (no key) hides ignored apps from statistics");
         assert!(c.general.show_tray_icon, "a 1.x config (no key) keeps the tray icon");
+        assert!(!c.general.check_update_on_start, "a 1.x config (no key) never asks GitHub by itself");
+        assert_eq!((c.general.ui_zoom, c.general.font_family.as_str()), (100, ""));
         assert!(serde_json::to_string(&c).unwrap().contains(r#""ShowTrayIcon":true"#));
         assert_eq!(c.general.theme_color, "#2b20d9");
 

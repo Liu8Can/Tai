@@ -372,6 +372,21 @@ impl Db {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
     }
+
+    /// `(yyyy-MM-dd, site id, seconds)` per site and day, each clock hour capped like [`Db::site_usage`].
+    pub(crate) fn site_day_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<(String, i64, i64)>> {
+        let c = self.conn();
+        let mut s = c.prepare(&format!(
+            "SELECT substr(LogTime,1,10) d, SiteId, SUM(h) secs FROM (
+               SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) h FROM WebBrowseLogModels
+               WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY SiteId, LogTime)
+             GROUP BY d, SiteId HAVING secs > 0 ORDER BY d, secs DESC, SiteId"
+        ))?;
+        let v = s
+            .query_map(params![ds(start), de(end)], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(v)
+    }
 }
 
 fn fill_series(start: NaiveDate, end: NaiveDate, hourly: bool, get: impl Fn(&str) -> i64) -> Vec<Bucket> {

@@ -18,6 +18,8 @@ export interface RowCtx {
   periodStart: string;
   /** Sum of period seconds over the visible rows (占比). */
   periodTotal: number;
+  /** Days to divide the period time by for 日均; 0 = no average (a single day). */
+  avgDays: number;
   now: Date;
   /** Show the muted process / domain (⋯ 进程名 / 域名). */
   showSub: boolean;
@@ -118,6 +120,7 @@ function onBox(e: MouseEvent) {
       <div v-else-if="c.key === 'last'" class="c last" role="cell" :class="{ mu: !last.recent }">{{ last.text }}</div>
       <div v-else-if="c.key === 't'" class="c r" role="cell">
         <b v-if="used">{{ durShort(item.period) }}</b><span v-else class="mu2">—</span>
+        <span v-if="used && ctx.avgDays" class="avg" :title="`平均每天 ${durShort(item.period / ctx.avgDays)}（共 ${ctx.avgDays} 天）`">日均 {{ durShort(item.period / ctx.avgDays) }}</span>
       </div>
       <div v-else-if="c.key === 'cmp'" class="c cmp" role="cell">
         <span v-if="cmp" :class="`k-${cmp.kind}`">{{ cmp.text }}</span>
@@ -189,6 +192,16 @@ function onBox(e: MouseEvent) {
 }
 b {
   font-weight: 600;
+}
+/* second line of the period cell */
+.avg {
+  display: block;
+  font-size: var(--fs-xs);
+  line-height: 11px;
+  color: var(--subtle-foreground);
+}
+.c.r:has(.avg) {
+  line-height: 14px;
 }
 
 /* checkbox: visible on hover; everywhere in selection mode */

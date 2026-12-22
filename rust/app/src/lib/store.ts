@@ -2,7 +2,7 @@
 import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, isTauri, type Category, type Config, type Status, type WebCategory } from "./api";
+import { api, isTauri, type Category, type Config, type Release, type Status, type WebCategory } from "./api";
 
 export const state = reactive({
   config: null as Config | null,
@@ -12,6 +12,8 @@ export const state = reactive({
   /** Bumped whenever the tracker writes data; pages re-query on change. */
   tick: 0,
   dark: false,
+  /** A newer version of Tai (null = none known): dot on 设置, 打开下载页 in 设置 › 关于. */
+  update: null as Release | null,
 });
 
 export const toasts = ref<{ id: number; text: string; kind: "info" | "error" }[]>([]);
@@ -127,6 +129,19 @@ function applyTheme() {
 media.addEventListener("change", applyTheme);
 watch(() => state.config?.General.Theme, applyTheme);
 
+// ------------------------------------------------------------------ font (#296)
+
+/** General.FontFamily for 跟随系统. */
+export const SYSTEM_FONT = "system-ui";
+/** Only --font: what uses --font-display (hero numbers) or --font-mono (paths, code) keeps its own. */
+function applyFont() {
+  const name = (state.config?.General.FontFamily ?? "").replace(/["\\]/g, "").trim();
+  const root = document.documentElement;
+  if (!name) root.style.removeProperty("--font");
+  else root.style.setProperty("--font", name === SYSTEM_FONT ? `system-ui, "Microsoft YaHei UI", sans-serif` : `"${name}", var(--font-base)`);
+}
+watch(() => state.config?.General.FontFamily, applyFont);
+
 // ------------------------------------------------------------------ window shown / hidden to the tray (#335)
 
 let shown = true;
@@ -159,6 +174,7 @@ export async function boot() {
   if (!isTauri) return;
   state.config = await api.config();
   applyTheme();
+  applyFont();
   await loadCategories();
   state.status = await api.status();
   // Pushed on every tracker status change (incl. pause/resume from the tray); the poll below is a fallback.
@@ -175,6 +191,9 @@ export async function boot() {
       if (shown) state.tick++;
     }, 800);
   });
+  // The check after starting comes ~30 s later; what an earlier one found is known at once.
+  await listen<Release>("tai://update", (e) => (state.update = e.payload));
+  state.update = await api.knownUpdate();
   setPolling(true);
   // Sent by the shell when the window is hidden to the tray or shown again; an autostart begins hidden.
   let told = false;

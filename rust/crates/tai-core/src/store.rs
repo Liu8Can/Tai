@@ -783,6 +783,20 @@ impl Db {
         };
         Ok((q("DailyLogModels", "Date")?, q("HoursLogModels", "DataTime")?))
     }
+
+    /// `(yyyy-MM-dd, app id, seconds)` per app and day, each capped at one day like every read. Like the export, with
+    /// the apps left out of statistics.
+    pub(crate) fn app_day_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<(String, i64, i64)>> {
+        let c = self.conn();
+        let mut s = c.prepare(&format!(
+            "SELECT substr(Date,1,10) d, AppModelID, Time FROM ({}) WHERE Time > 0 ORDER BY d, Time DESC, AppModelID",
+            merged_days("AND AppModelID <> 0")
+        ))?;
+        let v = s
+            .query_map(params![date_start(start), date_end(end)], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(v)
+    }
 }
 
 /// `(clock hour, seconds)` of one app's linked time in `[lo, hi]`, merged per hour and capped.

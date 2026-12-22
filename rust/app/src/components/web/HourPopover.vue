@@ -10,6 +10,8 @@ import { siteMenu } from "../../lib/actions";
 import { Avatar, Meter, Popover, Skeleton } from "../ui";
 import { avatarName, hourSpan, siteLabel } from "./webUtil";
 import { useItemColors } from "./itemColors";
+import CatLabel from "../CatLabel.vue";
+import { useWindowWidth } from "../apps/useWindowWidth";
 
 const props = defineProps<{ hour: string; x: number; y: number }>();
 const open = defineModel<boolean>("open", { default: false });
@@ -43,6 +45,9 @@ const top = computed(() => rows.value.slice(0, 8));
 const total = computed(() => rows.value.reduce((a, r) => a + r.seconds, 0));
 const max = computed(() => Math.max(1, ...top.value.map((r) => r.seconds)));
 const colorOf = useItemColors();
+// narrow window: the category is only a dot
+const ww = useWindowWidth();
+const compact = computed(() => ww.value < 1000);
 
 function go(r: SiteUsage) {
   open.value = false;
@@ -55,7 +60,7 @@ function menu(e: MouseEvent, r: SiteUsage) {
 
 <template>
   <div class="anchor" :style="{ left: x + 'px', top: y + 'px' }">
-    <Popover v-model:open="open" :width="260" padding="none" placement="bottom" align="center" :offset="6">
+    <Popover v-model:open="open" :width="compact ? 276 : 340" padding="none" placement="bottom" align="center" :offset="6">
       <template #trigger><span class="pt" /></template>
       <div class="hp">
         <div class="hd">
@@ -68,6 +73,7 @@ function menu(e: MouseEvent, r: SiteUsage) {
           <li v-for="(r, i) in top" :key="r.site.id" @click="go(r)" @contextmenu.prevent="menu($event, r)">
             <Avatar kind="site" :file="r.site.iconFile" :name="avatarName(r.site.domain)" :size="16" />
             <span class="nm truncate" :title="r.site.domain">{{ siteLabel(r.site) }}</span>
+            <CatLabel kind="site" :id="r.site.categoryId" :compact="compact" />
             <Meter class="mt" :value="r.seconds" :max="max" :height="3" :color="colorOf(r.site.iconFile, null, i)" />
             <span class="tm tnum">{{ dur(r.seconds, true) }}</span>
           </li>

@@ -515,6 +515,10 @@ pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
     c.general.is_startatboot = current.general.is_startatboot;
     // 1.x always has a tray icon: keep 2.0's choice.
     c.general.show_tray_icon = current.general.show_tray_icon;
+    // Settings 1.x does not have: keep 2.0's.
+    c.general.ui_zoom = current.general.ui_zoom;
+    c.general.font_family = current.general.font_family.clone();
+    c.general.check_update_on_start = current.general.check_update_on_start;
     // 1.x has no log level: keep 2.0's (the running logger uses it, and the diagnostics must agree with the file).
     c.general.log_level = current.general.log_level.clone();
     Some(c)
@@ -827,12 +831,17 @@ mod tests {
         let mut cur = Config::default();
         cur.general.log_level = "debug".into();
         cur.general.show_tray_icon = false;
+        cur.general.ui_zoom = 110;
+        cur.general.font_family = "My Font".into();
+        cur.general.check_update_on_start = true;
         cur.reminders = vec![crate::config::Reminder::default()];
         let c = merged_config(&src, &cur).unwrap();
         assert!(c.reminders.is_empty(), "their ids belong to the replaced database");
         assert!(!c.general.is_startatboot, "2.0's autostart choice is kept");
         assert_eq!(c.general.log_level, "debug", "2.0's log level is kept");
         assert!(!c.general.show_tray_icon, "2.0's tray icon choice is kept");
+        assert_eq!((c.general.ui_zoom, c.general.font_family.as_str()), (110, "My Font"), "2.0's zoom and font are kept");
+        assert!(c.general.check_update_on_start, "2.0's update check choice is kept");
         assert_eq!(c.general.theme, 1);
         assert_eq!(c.behavior.ignore_process_list, vec!["steam"]);
         assert!(merged_config(tmp.path(), &cur).is_none());

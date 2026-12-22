@@ -42,6 +42,7 @@ import {
   categoryCounts,
   clickSort,
   cmpHeader,
+  durShort,
   hiddenCount,
   listStateToQuery,
   loadCatalog,
@@ -73,7 +74,7 @@ import {
 import { iconColor } from "../../lib/iconColor";
 import { fail, state, toast } from "../../lib/store";
 import { copyText, menu, openMenu } from "../../lib/ui";
-import { addDays, dur, parseYmd, selToQuery, ymd, type Sel } from "../../lib/time";
+import { addDays, dur, parseYmd, selToQuery, spanDays, ymd, type Sel } from "../../lib/time";
 import Icon from "../Icon.vue";
 import { Button, Skeleton } from "../ui";
 import BatchBar from "./BatchBar.vue";
@@ -366,7 +367,7 @@ onMounted(() => {
   ro = new ResizeObserver(measure);
   ro.observe(el);
 });
-const layout = computed(() => layoutColumns(chosen.value, boxW.value));
+const layout = computed(() => layoutColumns(chosen.value, boxW.value, multiDay.value));
 const has = (k: LayoutKey) => layout.value.cols.some((c) => c.key === k);
 
 const HEAD_H = 28;
@@ -378,6 +379,10 @@ const feedMode = computed(() => ls.scope === "used" && ls.sort === "last" && ls.
 /** Table sorted by 最近使用 (other scopes / oldest first): dividers by last-used bucket. */
 const bucketMode = computed(() => !feedMode.value && ls.sort === "last");
 const multiDay = computed(() => rng.value.start !== rng.value.end);
+/** 日均 (#185): days of the period up to today; 0 = a single day, no average. */
+const avgDays = computed(() =>
+  multiDay.value ? Math.max(1, spanDays({ start: parseYmd(rng.value.start), end: parseYmd(rng.value.dataEnd) })) : 0,
+);
 /** A single-day feed — and a running week / month (it may hold one quiet day) — keeps going into the 6 days before
  *  the period (like a browser history: 今日 / 本周 never leave the list blank); those days sit under faint headers. */
 const PRIOR_DAYS = 6;
@@ -648,6 +653,9 @@ function pageSub(p: WebHistoryRow): string {
   return t === sub.toLowerCase() || t === p.domain.toLowerCase() || t === pathOf(p.url, p.domain).toLowerCase() ? "" : sub;
 }
 
+/** 日均 in the tooltip of a feed row (its own time is one hour). */
+const avgTip = (it: CatalogItem) => (avgDays.value && it.period ? `\n${periodWord(props.sel)}日均 ${durShort(it.period / avgDays.value)}` : "");
+
 const headers = computed<Record<LayoutKey, string>>(() => ({
   cb: "",
   name: ls.tab === "apps" ? "应用" : "网站",
@@ -673,6 +681,7 @@ const rowCtx = computed<RowCtx>(() => ({
   sel: props.sel,
   periodStart: rng.value.start,
   periodTotal: periodTotal.value,
+  avgDays: avgDays.value,
   now: now.value,
   showSub: chosen.value.includes("sub"),
 }));
@@ -1230,7 +1239,7 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
                 :sub="e.item.sub"
                 :look="lookOf(e.item)"
                 :secs="e.secs"
-                :tip="`${e.item.name} · ${e.item.key}\n这一小时 ${dur(e.secs)}`"
+                :tip="`${e.item.name} · ${e.item.key}\n这一小时 ${dur(e.secs)}${avgTip(e.item)}`"
                 :selected="selected.has(e.item.id)"
                 :sel-mode="selected.size > 0"
                 :focused="(focused && kbd && kf === geo.rowOf[win.start + j]) || openedKey === e.key"
