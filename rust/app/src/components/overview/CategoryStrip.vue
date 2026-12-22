@@ -370,7 +370,7 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
             <i v-else-if="r.key === -2" class="cs-mk none" />
             <i v-else class="cs-mk" :style="{ background: r.color }" />
             <span class="cs-n">{{ r.name }}</span>
-            <span class="cs-ic">
+            <span class="cs-ic" :style="{ '--ic': iconSize + 'px' }">
               <template v-if="r.key === -2">
                 <i v-for="(c, i) in restColors(r)" :key="i" class="cs-sq" :style="{ background: c }" />
               </template>
@@ -555,10 +555,14 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
   color: var(--foreground);
   white-space: nowrap;
 }
+/* one line of icons: what does not fit wraps below and is hidden, never a half icon */
 .cs-ic {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  align-content: flex-start;
   gap: 4px;
+  height: var(--ic);
   min-width: 0;
   overflow: hidden;
 }
@@ -572,6 +576,7 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
   flex: none;
   width: 6px;
   height: 6px;
+  margin-block: calc((var(--ic) - 6px) / 2);
   border-radius: 1.5px;
 }
 .cs-t {

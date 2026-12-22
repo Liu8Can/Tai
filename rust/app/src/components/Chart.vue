@@ -157,7 +157,10 @@ function tryInit() {
       const pt = [ev.offsetX, ev.offsetY];
       if (!c.containPixel({ gridIndex: 0 }, pt)) return;
       const [x] = c.convertFromPixel({ gridIndex: 0 }, pt) as number[];
-      if (Number.isFinite(x)) emit("axisclick", Math.round(x));
+      if (!Number.isFinite(x)) return;
+      emit("axisclick", Math.round(x));
+      // what the click opens (a popover) must not have the hover tooltip behind it; after ECharts handled the click itself
+      setTimeout(() => chart?.dispatchAction({ type: "hideTip" }));
     });
   lastSig = "";
   apply(true);

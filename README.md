@@ -60,15 +60,16 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| 软件时长 | 记录前台窗口的使用时长，按小时汇总；离开电脑时自动停止计时（可关闭） |
+| 软件时长 | 记录前台窗口的使用时长，按小时汇总；离开电脑时自动停止计时（可关闭，多久算离开可以自己选），用手柄操作也算在用 |
 | 网站时长 | 配合浏览器扩展（Chrome / Edge / Firefox）记录每个网页的浏览时长和标题 |
 | 时间范围 | 所有页面都可以按 日 / 周 / 月 / 年 / 自定义 查看，并和上一段时间对比 |
 | 洞察 | 用大白话告诉你今天和平时有什么不同，比如"比平时多用了 1.5 小时" |
 | 分类 | 给应用和网站分类；按运行目录自动归类；未分类的大头一目了然，可批量归类、拖拽归类、撤销 |
 | 过滤与白名单 | 按进程名、网址或正则表达式忽略不想统计的软件和网站；也可以只统计白名单里的软件 |
 | 关联进程 | 多屏工作时，让一组软件同步累计时长 |
-| 数据导出 | 把指定时间段的数据导出为 CSV（UTF-8 带 BOM，Excel 可直接打开） |
-| 主题 | 浅色 / 深色 / 跟随系统，图表颜色取自各应用和网站的图标 |
+| 使用时长提醒 | 给应用、网站或分类设每天的分钟数，当天用到了就弹 Windows 通知 |
+| 数据导出 | 把指定时间段的数据导出为 CSV（UTF-8 带 BOM，Excel 可直接打开），也可以复制成表格直接粘贴 |
+| 外观 | 浅色 / 深色 / 跟随系统，图表颜色取自各应用和网站的图标；可以调界面缩放和字体 |
 
 ## 快速开始
 
@@ -93,7 +94,7 @@ scoop install tai/tai
 
 winget 还在准备中，暂时不能用它安装。
 
-> 建议以管理员身份运行 Tai，否则部分以管理员权限运行的软件无法统计。
+> 不需要以管理员身份运行 Tai，以管理员权限运行的软件也能统计。给 Tai 勾选「以管理员身份运行」后，Windows 登录时会拦下它，开机自启会失效。
 >
 > 2.0 需要 Microsoft Edge WebView2 运行时。Windows 10 / 11 一般已自带；安装包检测到缺少时会自动下载。
 
@@ -102,7 +103,7 @@ winget 还在准备中，暂时不能用它安装。
 1. 在 设置 → 网站统计 中打开「启用网站浏览统计」
 2. 安装浏览器扩展：
    - Chrome / Edge：
-     1. 在 [Releases](https://github.com/woijfwefw/Tai/releases/latest) 下载 `Tai_extension_chrome_x.y.z.zip`，解压到一个固定的文件夹（装好后不要删）。2.0.0 没有附带这个文件，可以直接用源码里的 [WebExtensions/Chrome](WebExtensions/Chrome) 文件夹
+     1. 在 [Releases](https://github.com/woijfwefw/Tai/releases/latest) 下载 `Tai_extension_chrome_x.y.z.zip`，解压到一个固定的文件夹（装好后不要删）；也可以直接用源码里的 [WebExtensions/Chrome](WebExtensions/Chrome) 文件夹
      2. 打开 `chrome://extensions`（Edge 是 `edge://extensions`），打开「开发者模式」
      3. 点「加载已解压的扩展程序」（Edge 叫「加载解压缩的扩展」），选择刚才的文件夹
    - Firefox：在 Mozilla 扩展商店安装 [Tai Sentry](https://addons.mozilla.org/firefox/addon/tai-sentry/)（社区维护）。商店里的 0.2 版在你离开电脑再回来后，要切换一次标签页或窗口才会继续计时；仓库里的 [WebExtensions/Firefox](WebExtensions/Firefox) 已经改好这一点，但还没有上架

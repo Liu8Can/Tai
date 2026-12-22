@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // E 时段热力 7×24 square grid (design/13 §8.2 heatmap width rule + §8.3 E). Owner: "热力图显然太宽了，缩小宽度" — the
-// width comes from the cells, never from the card: cell = clamp(16, floor(min(availW / 24, availH / 7)) − 2, 22), cells
+// width comes from the cells, never from the card: cell = clamp(8, floor(min(availW / 24, availH / 7)) − 2, 22), cells
 // are square, the grid is left-aligned and each day's total sits right after the last column. Compact mode (short
-// labels "14一", totals "11h") when the full layout would push cells under 16px.
+// labels "14一", totals "11h") when the full layout would push cells under 16px; in a narrow card (min window, or the
+// page zoomed in) they get smaller than that rather than push the totals out.
 // Cells may grow up to 1.9× taller than wide so the 7 rows fill the card height (no blank band under the axis).
 // Primary = cell colour (5-step quantile ramp --heat-0..4, neutral → logo orange). Quiet secondary: the day total. The
 // old column-sum strip is gone — it read as a clipped extra row and only repeated the footer's "最常在 x 点".
@@ -52,7 +53,7 @@ const fit = (m: typeof FULL) => {
 };
 const compact = computed(() => fit(FULL) < 16);
 const metrics = computed(() => (compact.value ? COMPACT : FULL));
-const cell = computed(() => Math.max(16, Math.min(22, fit(metrics.value))));
+const cell = computed(() => Math.max(8, Math.min(22, fit(metrics.value))));
 /** rows fill the card's height (no blank band under the axis): a cell may grow up to 1.9× taller than wide; with many
  *  rows (months of a year, quarters) a row gets flatter than wide so every row still fits */
 const cellH = computed(() => {

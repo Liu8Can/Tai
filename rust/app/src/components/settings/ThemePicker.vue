@@ -30,7 +30,7 @@ const SPLIT = [0.38, 0.24, 0.16];
     >
       <span class="thumb" :class="`t${o.v}`">
         <span v-for="half in o.v === 2 ? ['l', 'd'] : [o.v === 1 ? 'd' : 'l']" :key="half" class="pane" :class="half">
-          <span class="bento">
+          <span class="mini">
             <span class="tl hero">
               <span class="num" />
               <span class="bars">
@@ -95,7 +95,7 @@ const SPLIT = [0.38, 0.24, 0.16];
   flex: none;
   width: 50%;
 }
-.t2 .pane.d .bento {
+.t2 .pane.d .mini {
   left: -32px;
 }
 /* neutral zinc chrome (fixed per thumbnail); data colours come from the live palette vars */
@@ -115,7 +115,7 @@ const SPLIT = [0.38, 0.24, 0.16];
   --m-track: #27272a;
   background: var(--m-bg);
 }
-.bento {
+.mini {
   position: absolute;
   left: 5px;
   top: 5px;
