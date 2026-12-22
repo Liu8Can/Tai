@@ -6,6 +6,7 @@ use std::sync::Arc;
 use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
 use serde_json::json;
+use tai_core::cat_io::{self, CategoryFile, CategoryImport, FileError};
 use tai_core::config::{Config, Reminder, ReminderKind};
 use tai_core::filter::url_entry;
 use tai_core::models::*;
@@ -555,6 +556,27 @@ pub fn export_data(st: State<AppState>, dir: String, start: String, end: String)
 #[tauri::command(async)]
 pub fn usage_table(st: State<AppState>, start: String, end: String, daily: bool) -> R<String> {
     tai_core::export::table_text(&shared(&st).db, d(&start)?, d(&end)?, daily).map_err(e("usage_table"))
+}
+
+/// Write the categories and what is in them to a file (#207).
+#[tauri::command(async)]
+pub fn export_categories(st: State<AppState>, path: String) -> R<()> {
+    let text = cat_io::export_categories(&shared(&st).db).and_then(|f| f.to_text()).map_err(e("export_categories"))?;
+    std::fs::write(path, text).map_err(e("export_categories"))
+}
+
+/// Add the categories of a file. `dry_run`: only count what it would add.
+#[tauri::command(async)]
+pub fn import_categories(st: State<AppState>, path: String, dry_run: bool) -> R<CategoryImport> {
+    if std::fs::metadata(&path).map_err(e("import_categories"))?.len() > 16 * 1024 * 1024 {
+        return Err(coded("import_categories", "catFileBad", json!({})));
+    }
+    let bytes = std::fs::read(&path).map_err(e("import_categories"))?;
+    let file = CategoryFile::parse(&bytes).map_err(|e| match e {
+        FileError::Bad => coded("import_categories", "catFileBad", json!({})),
+        FileError::Newer => coded("import_categories", "catFileNewer", json!({})),
+    })?;
+    cat_io::import_categories(&shared(&st).db, &file, dry_run).map_err(e("import_categories"))
 }
 
 /// Read a user-picked text file (list import). Size-limited.

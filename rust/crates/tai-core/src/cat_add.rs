@@ -11,7 +11,7 @@ use crate::rules::{clean_folder, clean_rule, path_key, rule_key, RuleKind, Targe
 
 /// The colours of the category editor (`CategoryEditor.vue`: twelve OKLCH hues), for a website category whose colour is
 /// taken: the website pages tell the categories apart by it.
-const COLORS: [&str; 12] = [
+pub(crate) const COLORS: [&str; 12] = [
     "#e15955", "#d36d00", "#b08400", "#8a9500", "#37a643", "#00a388", "#009fac", "#0097d2", "#5886f2", "#9572e7", "#be62c4", "#d85891",
 ];
 

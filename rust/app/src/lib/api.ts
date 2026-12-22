@@ -111,6 +111,20 @@ export interface LegacyCandidate {
  *  records (then an import merges or replaces them). */
 export interface LegacyStatus { state: "imported" | "dismissed" | null; fresh: boolean; hasRows: boolean }
 export type ImportMode = "merge" | "replace";
+/** What a category file added, or would add. */
+export interface CategoryImport {
+  categories: number;
+  /** Rules and folders; `skippedRules`: another category here has them already. */
+  rules: number;
+  skippedRules: number;
+  /** Apps and websites that are in a category now. */
+  apps: number;
+  sites: number;
+  /** Websites that count for an app category now. */
+  mappedSites: number;
+  /** Apps and websites that were in a category before. */
+  kept: number;
+}
 export interface MergeReport {
   /** App time and website time. */
   addedSeconds: number;
@@ -750,6 +764,9 @@ export const api = {
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),
   /** Tab-separated text for the clipboard: a header line, then one row per app / site (`daily`: per day too). */
   usageTable: (start: string, end: string, daily: boolean) => call<string>("usage_table", { start, end, daily }),
+  exportCategories: (path: string) => call<void>("export_categories", { path }),
+  /** `dryRun`: only count what the file would add. */
+  importCategories: (path: string, dryRun: boolean) => call<CategoryImport>("import_categories", { path, dryRun }),
   openPath: (path: string) => call<void>("open_path", { path }),
   revealInFolder: (path: string) => call<void>("reveal_in_folder", { path }),
   openUrl: (url: string) => call<void>("open_url", { url }),

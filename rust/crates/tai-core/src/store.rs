@@ -171,7 +171,7 @@ impl Db {
         Ok(format!(" AND {col} NOT IN ({})", v.iter().map(i64::to_string).collect::<Vec<_>>().join(",")))
     }
 
-    fn apps_changed(&self) {
+    pub(crate) fn apps_changed(&self) {
         self.stats_gen.fetch_add(1, Ordering::Relaxed);
     }
 

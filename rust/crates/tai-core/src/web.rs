@@ -449,7 +449,7 @@ fn fill_series(start: NaiveDate, end: NaiveDate, hourly: bool, get: impl Fn(&str
     out
 }
 
-fn find_site(c: &Connection, domain: &str) -> Result<Option<i64>> {
+pub(crate) fn find_site(c: &Connection, domain: &str) -> Result<Option<i64>> {
     Ok(c.query_row("SELECT ID FROM WebSiteModels WHERE Domain=?1 ORDER BY ID LIMIT 1", [domain], |r| r.get(0)).optional()?)
 }
 
@@ -485,16 +485,17 @@ fn get_or_create_site(tx: &Transaction, page_url: &str) -> Result<i64> {
     if let Some(id) = find_site(tx, &domain)? {
         return Ok(id);
     }
-    let category = category_for(tx, RuleKind::Site, &domain, "");
-    tx.execute(
-        "INSERT INTO WebSiteModels (Title, Domain, Alias, CategoryID, IconFile, Duration) VALUES (?1,?2,'',?3,'',0)",
-        params![url::site_name(page_url), domain, category],
-    )?;
-    let id = tx.last_insert_rowid();
-    if let Some(app_category) = crate::site_share::inherited_category(tx, &domain)? {
-        tx.execute("INSERT OR REPLACE INTO SiteAppCategoryModels (SiteID, CategoryID) VALUES (?1,?2)", params![id, app_category])?;
-    }
+    let id = insert_site(tx, &domain, category_for(tx, RuleKind::Site, &domain, ""))?;
+    crate::site_share::inherit(tx, id, &domain)?;
     Ok(id)
+}
+
+pub(crate) fn insert_site(c: &Connection, domain: &str, category: i64) -> Result<i64> {
+    c.execute(
+        "INSERT INTO WebSiteModels (Title, Domain, Alias, CategoryID, IconFile, Duration) VALUES (?1,?2,'',?3,'',0)",
+        params![url::site_name(domain), domain, category],
+    )?;
+    Ok(c.last_insert_rowid())
 }
 
 fn get_or_create_url(tx: &Transaction, page_url: &str, title: &str) -> Result<i64> {

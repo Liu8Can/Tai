@@ -562,17 +562,20 @@ impl Db {
     }
 }
 
-/// The app category a new website joins: the one its main domain is in (`t.bilibili.com` after `bilibili.com` or
+/// Put the new website `id` into the app category its main domain is in (`t.bilibili.com` after `bilibili.com` or
 /// `www.bilibili.com`). Otherwise a category would slowly lose time to new sub-domains.
-pub(crate) fn inherited_category(c: &Connection, domain: &str) -> Result<Option<i64>> {
+pub(crate) fn inherit(c: &Connection, id: i64, domain: &str) -> Result<()> {
     let main = crate::detail::main_domain(domain);
-    let v = c.query_row(
+    let category: Option<i64> = c.query_row(
         "SELECT MIN(m.CategoryID) FROM SiteAppCategoryModels m JOIN WebSiteModels s ON s.ID=m.SiteID JOIN CategoryModels c ON c.ID=m.CategoryID
          WHERE s.Domain IN (?1, ?2)",
         params![main, format!("www.{main}")],
         |r| r.get(0),
     )?;
-    Ok(v)
+    if let Some(category) = category {
+        c.execute("INSERT OR REPLACE INTO SiteAppCategoryModels (SiteID, CategoryID) VALUES (?1,?2)", params![id, category])?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

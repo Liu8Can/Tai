@@ -10,12 +10,12 @@
 // Every change auto-saves (debounced). A header search filters rows across all groups.
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { langs, t, tn } from "../i18n";
 import T from "../i18n/T";
 import { dateText } from "../i18n/fmt";
-import { api, type AppInfo, type Config } from "../lib/api";
-import { state, fail, saveConfig, SYSTEM_FONT, toast } from "../lib/store";
+import { api, type AppInfo, type CategoryImport, type Config } from "../lib/api";
+import { state, fail, loadCategories, saveConfig, SYSTEM_FONT, toast } from "../lib/store";
 import { confirm, copyText } from "../lib/ui";
 import { openLegacyImport } from "../lib/legacy";
 import { backupLine, everyText, fileSize } from "../lib/backup";
@@ -374,6 +374,54 @@ async function clearData() {
     fail(e);
   } finally {
     clearing.value = false;
+  }
+}
+/** Category files (#207). */
+const JSON_FILES = [{ name: "JSON", extensions: ["json"] }];
+const catBusy = ref<"" | "in" | "out">("");
+const hasCats = computed(() => state.categories.length + state.webCategories.length > 0);
+async function exportCats() {
+  try {
+    const path = await save({ filters: JSON_FILES, defaultPath: "tai-categories.json" });
+    if (!path) return;
+    catBusy.value = "out";
+    await api.exportCategories(path);
+    toast(t("set.cats.exported"));
+  } catch (e) {
+    fail(e);
+  } finally {
+    catBusy.value = "";
+  }
+}
+function catsText(r: CategoryImport): string {
+  const items = [r.apps ? tn("common.nApps", r.apps) : "", r.sites ? tn("common.nSites", r.sites) : ""].filter(Boolean);
+  return [
+    r.categories && tn("set.cats.new", r.categories),
+    r.rules && tn("set.cats.rules", r.rules),
+    items.length && t("set.cats.sort", { what: items.length > 1 ? t("set.cats.both", { a: items[0], b: items[1] }) : items[0] }),
+    r.mappedSites && tn("set.cats.mapped", r.mappedSites),
+    r.kept && tn("set.cats.kept", r.kept),
+    r.skippedRules && tn("set.cats.skipped", r.skippedRules),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+async function importCats() {
+  try {
+    const path = await open({ filters: JSON_FILES, multiple: false });
+    if (typeof path !== "string") return;
+    catBusy.value = "in";
+    const r = await api.importCategories(path, true);
+    if (!(r.categories || r.rules || r.apps || r.sites || r.mappedSites)) return toast(t("set.cats.nothing"));
+    if (!(await confirm(t("set.cats.ask"), catsText(r), { ok: t("common.import") }))) return;
+    await api.importCategories(path, false);
+    await loadCategories();
+    state.tick++;
+    toast(t("set.cats.imported"));
+  } catch (e) {
+    fail(e);
+  } finally {
+    catBusy.value = "";
   }
 }
 async function copyDir() {
@@ -927,6 +975,12 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           <SettingRow icon="upload" :label="t('legacy.title.manual')" :description="t('set.import.d')" :keywords="t('set.import.kw')">
             <template #control>
               <Button size="sm" icon="upload" @click="openLegacyImport">{{ t("set.import.button") }}</Button>
+            </template>
+          </SettingRow>
+          <SettingRow icon="layers" :label="t('set.cats')" :description="t('set.cats.d')" :keywords="t('set.cats.kw')">
+            <template #control>
+              <Button size="sm" :loading="catBusy === 'out'" :disabled="!hasCats || !!catBusy" @click="exportCats">{{ t("common.export") }}</Button>
+              <Button size="sm" :loading="catBusy === 'in'" :disabled="!!catBusy" @click="importCats">{{ t("common.import") }}</Button>
             </template>
           </SettingRow>
           <SettingRow icon="folder" :label="t('set.dir')" :keywords="`${t('set.dir.kw')} ${info?.dataDir ?? ''}`">

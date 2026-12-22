@@ -584,6 +584,8 @@ pub fn run() {
             commands::clear_ignored,
             commands::export_data,
             commands::usage_table,
+            commands::export_categories,
+            commands::import_categories,
             commands::read_text_file,
             commands::write_text_file,
             commands::open_path,
