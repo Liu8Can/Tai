@@ -4,7 +4,6 @@ import { ref } from "vue";
 import { t as tx } from "../i18n";
 import type { App, Reminder, ReminderKind, WebSite } from "./api";
 import { displayName, siteName } from "./actions";
-import { state } from "./store";
 import type { MenuItem } from "./ui";
 
 export interface ReminderTarget {
@@ -41,9 +40,3 @@ export const categoryTarget = (kind: "app" | "site", c: { id: number; name: stri
 export const reminderItem = (t: ReminderTarget): MenuItem => ({ label: tx("menu.remind"), icon: "bell", run: () => openReminder(t) });
 
 export const ruleFor = (rules: Reminder[], t: ReminderTarget) => rules.find((r) => r.Kind === t.kind && r.TargetId === t.id);
-
-/** For the confirm text before deleting a category: its reminder goes too. */
-export function reminderNote(kind: "app" | "site", id: number): string {
-  const k: ReminderKind = kind === "app" ? "category" : "siteCategory";
-  return state.config?.Reminders.some((r) => r.Kind === k && r.TargetId === id) ? tx("remind.deletedToo") : "";
-}

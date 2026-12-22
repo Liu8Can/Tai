@@ -129,6 +129,11 @@ export interface AppClear { seconds: number; linkSeconds: number; days: number }
 /** `siteIds`: the website, then its sub-domains; `subdomains`: how many of those have time. */
 export interface SiteClear { seconds: number; siteIds: number[]; subdomains: number }
 
+/** What the rules of a category catch (tai-core rules.rs): `matched` in all, `hits` those without a category. */
+export interface RuleHit { id: number; name: string; iconFile: string; rule: string }
+export interface RulePreview { matched: number; hits: RuleHit[] }
+export interface SavedCategory { id: number; moved: number[] }
+
 /** A published version newer than the running one, and its download page (检查更新). */
 export interface Release { version: string; url: string }
 
@@ -579,7 +584,12 @@ export const api = {
   addToLink: (linkName: string, process: string) => call<void>("add_to_link", { linkName, process }),
 
   categories: () => call<Category[]>("categories"),
-  saveCategory: (category: Category) => call<number>("save_category", { category }),
+  categoryRules: (kind: CatalogKind, categoryId: number) => call<string[]>("category_rules", { kind, categoryId }),
+  rulePreview: (kind: CatalogKind, categoryId: number, rules: string[], directories: string[]) =>
+    call<RulePreview>("rule_preview", { kind, categoryId, rules, directories }),
+  /** `rules` null: leave them as they are. `apply`: apps to move into the category, if they still have none. */
+  saveCategory: (category: Category, rules: string[] | null, apply: number[]) =>
+    (apply.length ? change : call)<SavedCategory>("save_category", { category, rules, apply }),
   deleteCategory: (id: number) => change<void>("delete_category", { id }),
 
   siteUsage: (start: string, end: string, take?: number, skip?: number) =>
@@ -606,7 +616,8 @@ export const api = {
   clearSite: (siteIds: number[], scope: ClearScope) => change<SiteClear>("clear_site", { siteIds, scope }),
   urlIgnoreState: (domain: string) => call<IgnoreState>("url_ignore_state", { domain }),
   webCategories: () => call<WebCategory[]>("web_categories"),
-  saveWebCategory: (category: WebCategory) => call<number>("save_web_category", { category }),
+  saveWebCategory: (category: WebCategory, rules: string[] | null, apply: number[]) =>
+    (apply.length ? change : call)<SavedCategory>("save_web_category", { category, rules, apply }),
   deleteWebCategory: (id: number) => change<void>("delete_web_category", { id }),
 
   // ---- Apps page (design 14). Dates yyyy-MM-dd, inclusive.

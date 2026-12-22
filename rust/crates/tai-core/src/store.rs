@@ -17,6 +17,7 @@ use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::Filter;
 use crate::ledger::{clear_slots, id_csv, rows_text, Items};
 use crate::models::*;
+use crate::rules::{category_for, RuleKind};
 use crate::timeutil::{day_floor, split_days, split_hours};
 
 /// `(bucket time, app, seconds)` rows for export.
@@ -197,25 +198,40 @@ impl Db {
         Ok(v)
     }
 
-    /// Insert if no app with this process name exists; returns the stored app.
+    /// Insert if no app with this process name exists (the category rules sort it then); returns the stored app.
     pub fn ensure_app(&self, name: &str, description: &str, file: &str, icon_file: &str) -> Result<App> {
         let c = self.conn();
         if let Some(a) = app_by_name(&c, name)? {
             return Ok(a);
         }
+        let category = category_for(&c, RuleKind::App, name, file);
         c.execute(
-            "INSERT INTO AppModels (Name, Alias, Description, File, CategoryID, IconFile, TotalTime) VALUES (?1,'',?2,?3,0,?4,0)",
-            params![name, description, file, icon_file],
+            "INSERT INTO AppModels (Name, Alias, Description, File, CategoryID, IconFile, TotalTime) VALUES (?1,'',?2,?3,?5,?4,0)",
+            params![name, description, file, icon_file, category],
         )?;
         self.apps_changed();
         Ok(app_by_name(&c, name)?.expect("just inserted"))
     }
 
-    /// Update the editable fields of an app (name/description/file/icon/category/alias).
-    pub fn update_app(&self, app: &App) -> Result<()> {
-        self.conn().execute(
-            "UPDATE AppModels SET Name=?2, Alias=?3, Description=?4, File=?5, CategoryID=?6, IconFile=?7 WHERE ID=?1",
-            params![app.id, app.name, app.alias, app.description, app.file, app.category_id, app.icon_file],
+    /// Store what Windows says about an app; an empty value keeps the stored one. Alias and category belong to the
+    /// user: only an app without a category whose path is read for the first time goes through the rules again.
+    pub fn set_app_meta(&self, id: i64, description: &str, file: &str, icon_file: &str) -> Result<()> {
+        let c = self.conn();
+        let row: Option<(String, bool)> = c
+            .query_row(
+                "SELECT COALESCE(Name,''), COALESCE(File,'')='' AND COALESCE(CategoryID,0) NOT IN (SELECT ID FROM CategoryModels) FROM AppModels WHERE ID=?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let category = match row {
+            Some((name, true)) if !file.is_empty() => category_for(&c, RuleKind::App, &name, file),
+            _ => 0,
+        };
+        c.execute(
+            "UPDATE AppModels SET Description=COALESCE(NULLIF(?2,''),Description), File=COALESCE(NULLIF(?3,''),File),
+             IconFile=COALESCE(NULLIF(?4,''),IconFile), CategoryID=CASE WHEN ?5>0 THEN ?5 ELSE CategoryID END WHERE ID=?1",
+            params![id, description, file, icon_file, category],
         )?;
         self.apps_changed();
         Ok(())
@@ -247,39 +263,9 @@ impl Db {
         Ok(v)
     }
 
+    /// [`Db::save_category`] for a new category without rules.
     pub fn create_category(&self, cat: &Category) -> Result<i64> {
-        let mut c = self.conn();
-        let tx = c.transaction()?;
-        tx.execute(
-            "INSERT INTO CategoryModels (Name, IconFile, Color, IsDirectoryMath, Directories) VALUES (?1,?2,?3,?4,?5)",
-            params![
-                cat.name,
-                cat.icon_file,
-                cat.color,
-                cat.is_directory_match as i64,
-                serde_json::to_string(&cat.directories)?
-            ],
-        )?;
-        let id = tx.last_insert_rowid();
-        // SQLite gives the id of a deleted category out again: nothing may still point at it.
-        forget_category(&tx, id)?;
-        tx.commit()?;
-        Ok(id)
-    }
-
-    pub fn update_category(&self, cat: &Category) -> Result<()> {
-        self.conn().execute(
-            "UPDATE CategoryModels SET Name=?2, IconFile=?3, Color=?4, IsDirectoryMath=?5, Directories=?6 WHERE ID=?1",
-            params![
-                cat.id,
-                cat.name,
-                cat.icon_file,
-                cat.color,
-                cat.is_directory_match as i64,
-                serde_json::to_string(&cat.directories)?
-            ],
-        )?;
-        Ok(())
+        Ok(self.save_category(&Category { id: 0, ..cat.clone() }, None, &[])?.id)
     }
 
     /// Delete a category with its rules and websites and move its apps back to "uncategorized".
@@ -856,7 +842,7 @@ pub(crate) fn range_text(r: DateRange) -> String {
 }
 
 /// Nothing belongs to the app category `id` any more. Returns the number of apps it had.
-fn forget_category(tx: &Connection, id: i64) -> Result<usize> {
+pub(crate) fn forget_category(tx: &Connection, id: i64) -> Result<usize> {
     let apps = tx.execute("UPDATE AppModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
     tx.execute("DELETE FROM CategoryRuleModels WHERE Kind='app' AND CategoryID=?1", [id])?;
     tx.execute("DELETE FROM SiteAppCategoryModels WHERE CategoryID=?1", [id])?;

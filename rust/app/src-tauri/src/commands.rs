@@ -9,6 +9,7 @@ use serde_json::json;
 use tai_core::config::{Config, Reminder, ReminderKind};
 use tai_core::models::*;
 use tai_core::reminders::ReminderInfo;
+use tai_core::rules::{Draft, RuleKind, RulePreview, SaveError, SavedCategory};
 use tai_core::tracker::{Shared, Status};
 use tauri::{AppHandle, Manager, State};
 
@@ -316,8 +317,29 @@ pub fn categories(st: State<AppState>) -> R<Vec<Category>> {
     shared(&st).db.categories().map_err(e("categories"))
 }
 
-#[tauri::command]
-pub fn save_category(st: State<AppState>, category: Category) -> R<i64> {
+#[tauri::command(async)]
+pub fn category_rules(st: State<AppState>, kind: RuleKind, category_id: i64) -> R<Vec<String>> {
+    shared(&st).db.category_rules(kind, category_id).map_err(e("category_rules"))
+}
+
+/// What the rules in the editor would catch.
+#[tauri::command(async)]
+pub fn rule_preview(st: State<AppState>, kind: RuleKind, category_id: i64, rules: Vec<String>, directories: Vec<String>) -> R<RulePreview> {
+    let draft = Draft { category_id, rules: &rules, directories: &directories };
+    shared(&st).db.rule_preview(kind, &draft).map_err(e("rule_preview"))
+}
+
+fn save_err(cmd: &'static str) -> impl FnOnce(SaveError) -> String {
+    move |x| match x {
+        SaveError::TooWide(rule) => coded(cmd, "ruleTooWide", json!({ "rule": rule })),
+        SaveError::Taken { pattern, category } => coded(cmd, "ruleTaken", json!({ "rule": pattern, "category": category })),
+        SaveError::Other(x) => e(cmd)(format!("{x:#}")),
+    }
+}
+
+/// `rules` None: leave them as they are. `apply`: apps to move into the category.
+#[tauri::command(async)]
+pub fn save_category(st: State<AppState>, category: Category, rules: Option<Vec<String>>, apply: Option<Vec<i64>>) -> R<SavedCategory> {
     let db = &shared(&st).db;
     let name = category.name.trim();
     if name.is_empty() {
@@ -327,12 +349,7 @@ pub fn save_category(st: State<AppState>, category: Category) -> R<i64> {
         return Err(coded("save_category", "nameTaken", json!({})));
     }
     let c = Category { name: name.to_string(), ..category };
-    if c.id == 0 {
-        db.create_category(&c).map_err(e("save_category"))
-    } else {
-        db.update_category(&c).map_err(e("save_category"))?;
-        Ok(c.id)
-    }
+    db.save_category(&c, rules.as_deref(), &apply.unwrap_or_default()).map_err(save_err("save_category"))
 }
 
 #[tauri::command]
@@ -452,8 +469,8 @@ pub fn web_categories(st: State<AppState>) -> R<Vec<WebCategory>> {
     shared(&st).db.web_categories().map_err(e("web_categories"))
 }
 
-#[tauri::command]
-pub fn save_web_category(st: State<AppState>, category: WebCategory) -> R<i64> {
+#[tauri::command(async)]
+pub fn save_web_category(st: State<AppState>, category: WebCategory, rules: Option<Vec<String>>, apply: Option<Vec<i64>>) -> R<SavedCategory> {
     let db = &shared(&st).db;
     let name = category.name.trim();
     if name.is_empty() {
@@ -467,12 +484,7 @@ pub fn save_web_category(st: State<AppState>, category: WebCategory) -> R<i64> {
         return Err(coded("save_web_category", "colorTaken", json!({})));
     }
     let c = WebCategory { name: name.to_string(), ..category };
-    if c.id == 0 {
-        db.create_web_category(&c).map_err(e("save_web_category"))
-    } else {
-        db.update_web_category(&c).map_err(e("save_web_category"))?;
-        Ok(c.id)
-    }
+    db.save_web_category(&c, rules.as_deref(), &apply.unwrap_or_default()).map_err(save_err("save_web_category"))
 }
 
 #[tauri::command]

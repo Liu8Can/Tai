@@ -259,7 +259,12 @@ async function actions(ui, back) {
     await m.siteListMenu(ev, site, ctx);
     put(`actions.siteListMenu/${name}`, labels());
   }
-  put('reminders.note', [rem.reminderNote('app', 1), rem.reminderNote('site', 1)]);
+  // category 1 has rules, the app one a reminder too
+  back.commands.apps_by_category = ({ categoryId }) => (categoryId === 1 ? [1, 2, 3] : [1]);
+  back.commands.sites_by_category = () => [];
+  back.commands.category_rules = ({ categoryId }) => (categoryId === 1 ? ['x*'] : []);
+  const { confirmDeleteCategory: del } = await ui.load('lib/deleteCategory.ts');
+  put('categories.delete', [await shown(() => del('app', 1, '工作')), await shown(() => del('app', 2, '工作')), await shown(() => del('site', 1, '视频')), await shown(() => del('site', 2, '视频'))]);
   m.selectionMenu(ev, 3, ctx.categories, nothing, nothing);
   put('actions.selectionMenu', labels());
   menu.value.items[0].run();

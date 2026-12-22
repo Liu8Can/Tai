@@ -10,6 +10,7 @@ use crate::cleared::{Cleared, Writes};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::ledger::{clear_ledger, id_csv, range_sql, Items};
 use crate::models::*;
+use crate::rules::{category_for, RuleKind};
 use crate::store::{range_text, HOUR_CAP};
 use crate::timeutil::{day_floor, hour_floor, split_hours};
 use crate::url;
@@ -169,26 +170,9 @@ impl Db {
         Ok(v)
     }
 
+    /// [`Db::save_web_category`] for a new category without rules.
     pub fn create_web_category(&self, cat: &WebCategory) -> Result<i64> {
-        let mut c = self.conn();
-        let tx = c.transaction()?;
-        tx.execute(
-            "INSERT INTO WebSiteCategoryModels (Name, IconFile, Color) VALUES (?1,?2,?3)",
-            params![cat.name, cat.icon_file, cat.color],
-        )?;
-        let id = tx.last_insert_rowid();
-        // Like `create_category`: the id may have belonged to a deleted category.
-        forget_web_category(&tx, id)?;
-        tx.commit()?;
-        Ok(id)
-    }
-
-    pub fn update_web_category(&self, cat: &WebCategory) -> Result<()> {
-        self.conn().execute(
-            "UPDATE WebSiteCategoryModels SET Name=?2, IconFile=?3, Color=?4 WHERE ID=?1",
-            params![cat.id, cat.name, cat.icon_file, cat.color],
-        )?;
-        Ok(())
+        Ok(self.save_web_category(&WebCategory { id: 0, ..cat.clone() }, None, &[])?.id)
     }
 
     pub fn delete_web_category(&self, id: i64) -> Result<()> {
@@ -441,7 +425,7 @@ impl Db {
 }
 
 /// Nothing belongs to the website category `id` any more. Returns the number of websites it had.
-fn forget_web_category(tx: &Transaction, id: i64) -> Result<usize> {
+pub(crate) fn forget_web_category(tx: &Transaction, id: i64) -> Result<usize> {
     let sites = tx.execute("UPDATE WebSiteModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
     tx.execute("DELETE FROM CategoryRuleModels WHERE Kind='site' AND CategoryID=?1", [id])?;
     Ok(sites)
@@ -501,9 +485,10 @@ fn get_or_create_site(tx: &Transaction, page_url: &str) -> Result<i64> {
     if let Some(id) = find_site(tx, &domain)? {
         return Ok(id);
     }
+    let category = category_for(tx, RuleKind::Site, &domain, "");
     tx.execute(
-        "INSERT INTO WebSiteModels (Title, Domain, Alias, CategoryID, IconFile, Duration) VALUES (?1,?2,'',0,'',0)",
-        params![url::site_name(page_url), domain],
+        "INSERT INTO WebSiteModels (Title, Domain, Alias, CategoryID, IconFile, Duration) VALUES (?1,?2,'',?3,'',0)",
+        params![url::site_name(page_url), domain, category],
     )?;
     Ok(tx.last_insert_rowid())
 }

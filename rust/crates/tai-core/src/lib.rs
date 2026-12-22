@@ -19,6 +19,7 @@ pub mod legacy;
 pub mod web_insights;
 pub mod models;
 pub mod reminders;
+pub mod rules;
 pub mod session;
 pub mod store;
 pub mod timeutil;

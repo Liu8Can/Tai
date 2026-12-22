@@ -728,6 +728,8 @@ mod tests {
         std::fs::write(root.join("AppIcons").join("a.png"), b"mine").unwrap();
         let db = Db::open(&root.join("Data").join("data.db")).unwrap();
         rec(&db, "mine", 100, crate::db::parse_dt("2026-12-01 10:00:00").unwrap());
+        let sorted = crate::models::Category { name: "sorted".into(), ..Default::default() };
+        db.save_category(&sorted, Some(&["a".to_string(), "b*".to_string()]), &[]).unwrap();
         *db.site_days.lock() = Some((0, 0, Default::default()));
         let (gen0, epoch0) = (db.web_gen.load(std::sync::atomic::Ordering::Relaxed), db.cache_key().1);
 
@@ -743,6 +745,7 @@ mod tests {
         assert_eq!(rows(&db, "AppModels"), 2);
         assert_eq!(rows(&db, "DailyLogModels"), 5);
         assert_eq!(rows(&db, "WebBrowseLogModels"), 0);
+        assert_eq!(rows(&db, "CategoryRuleModels"), 0);
         let c = db.conn();
         let idx: i64 = c
             .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_daily_date_cover'", [], |r| r.get(0))
@@ -773,6 +776,7 @@ mod tests {
         restore(&db, Some(&backup)).unwrap();
         let name: String = db.conn().query_row("SELECT Name FROM AppModels", [], |r| r.get(0)).unwrap();
         assert_eq!(name, "mine");
+        assert_eq!(rows(&db, "CategoryRuleModels"), 2);
     }
 
     #[test]

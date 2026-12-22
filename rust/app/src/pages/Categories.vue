@@ -8,7 +8,7 @@
 // moveTo and show the undo toast (lib/store toastUndo) over the 未分类 card; everything reloads after a move.
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { t, tn } from "../i18n";
+import { t } from "../i18n";
 import { api, dataGen, type UncHint } from "../lib/api";
 import {
   catInfos,
@@ -32,8 +32,7 @@ import { catalogRange } from "../lib/catalog";
 import { appMenu, siteMenu } from "../lib/actions";
 import { hideTip } from "../lib/charts";
 import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
-import { reminderNote } from "../lib/reminders";
-import { confirm } from "../lib/ui";
+import { confirmDeleteCategory } from "../lib/deleteCategory";
 import { sameSelQuery, selFromQuery, selToQuery, ymd, type Period, type Sel } from "../lib/time";
 import CategoryEditor from "../components/CategoryEditor.vue";
 import PeriodNav from "../components/PeriodNav.vue";
@@ -264,16 +263,17 @@ async function onEditorClose(saved: boolean) {
   editing.value = null;
   if (saved) {
     await loadCategories();
-    await load(false);
+    // 现在归类 may have moved some
+    heatTick.value++;
+    await load(true);
   }
 }
 async function removeCat(id: number) {
   const row = page.value?.rows.find((r) => r.id === id);
   if (!row) return;
   const name = row.info.name;
-  const what = tn(`cats.delete.${kind.value}`, row.members, { note: reminderNote(kind.value, id) });
-  if (!(await confirm(t("cats.delete.title", { name }), what, { ok: t("common.delete"), danger: true }))) return;
   try {
+    if (!(await confirmDeleteCategory(kind.value, id, name))) return;
     if (kind.value === "app") await api.deleteCategory(id);
     else await api.deleteWebCategory(id);
     await loadCategories();

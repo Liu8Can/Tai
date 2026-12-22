@@ -11,8 +11,8 @@
 // Every move (加入 / 移出 / 移到… / drag) records [(id, old category)] and offers 撤销 (lib/categories moveTo / undoMove).
 import { computed, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { t as tx, tn } from "../i18n";
-import { api, type App, type CatalogKind, type CategoryHours, type Lifelines, type MemberChange, type NearItem, type WebSite } from "../lib/api";
+import { t as tx } from "../i18n";
+import { api, dataGen, type App, type CatalogKind, type CategoryHours, type Lifelines, type MemberChange, type NearItem, type WebSite } from "../lib/api";
 import { appMenu, siteMenu } from "../lib/actions";
 import {
   buildBacklog,
@@ -30,10 +30,10 @@ import {
 } from "../lib/categories";
 import { appItem, catalogRange, catOf, siteItem, type CatalogItem } from "../lib/catalog";
 import { fail, loadCategories, state, toast } from "../lib/store";
-import { reminderNote } from "../lib/reminders";
+import { confirmDeleteCategory } from "../lib/deleteCategory";
 import { isLiveRange, rangeOf, selFromQuery, selToQuery, ymd, type Period, type Sel } from "../lib/time";
 import { createCategory } from "../lib/newCategory";
-import { confirm, openMenu, type MenuEntry } from "../lib/ui";
+import { openMenu, type MenuEntry } from "../lib/ui";
 import CategoryEditor from "../components/CategoryEditor.vue";
 import Icon from "../components/Icon.vue";
 import PeriodNav from "../components/PeriodNav.vue";
@@ -155,6 +155,11 @@ async function load(silent = false) {
 }
 load();
 watch(sel, () => load());
+// Moved by something that does not reload this page itself (现在归类 of a new category, its 撤销)
+watch(dataGen, () => {
+  const n = seq;
+  setTimeout(() => n === seq && load(true), 200);
+});
 watch(
   () => state.tick,
   () => {
@@ -311,10 +316,8 @@ async function onEditClose(saved: boolean) {
 async function removeCategory() {
   const c = cat.value;
   if (!c) return;
-  const n = rows.value.reduce((s, r) => s + r.ids.length, 0);
-  const what = tn(`members.delete.${kind}`, n, { note: reminderNote(kind, c.id) });
-  if (!(await confirm(tx("cats.delete.title", { name: c.name }), what, { ok: tx("common.delete"), danger: true }))) return;
   try {
+    if (!(await confirmDeleteCategory(kind, c.id, c.name))) return;
     if (kind === "app") await api.deleteCategory(c.id);
     else await api.deleteWebCategory(c.id);
     await loadCategories();

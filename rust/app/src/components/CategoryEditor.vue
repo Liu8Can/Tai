@@ -1,16 +1,19 @@
 <script setup lang="ts">
-// Create / edit dialog for app and web categories (built on ui/Dialog).
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+// Create / edit dialog for app and web categories (built on ui/Dialog). A second step in the same dialog (现在归类)
+// moves what the rules catch and has no category yet.
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { t } from "../i18n";
-import { api, emojiIconFile, iconUrl, EMOJI_COUNT, type Category, type WebCategory } from "../lib/api";
-import { fail, loadCategories, state, toast } from "../lib/store";
-import { reminderNote } from "../lib/reminders";
-import { confirm } from "../lib/ui";
+import { t, tn } from "../i18n";
+import { api, emojiIconFile, iconUrl, EMOJI_COUNT, type Category, type RulePreview, type WebCategory } from "../lib/api";
+import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
+import { confirmDeleteCategory } from "../lib/deleteCategory";
 import { normalizeColor, parseRgb, resolveColor } from "../lib/charts";
 import { oklch } from "../lib/palette";
+import AppIcon from "./AppIcon.vue";
 import Icon from "./Icon.vue";
-import { Button, Dialog, IconButton, Input, Switch } from "./ui";
+import StringList from "./StringList.vue";
+import VirtualList from "./categories/VirtualList.vue";
+import { Button, Checkbox, Dialog, IconButton, Input, Switch } from "./ui";
 
 const props = defineProps<{ kind: "app" | "web"; value: Category | WebCategory | null }>();
 /** `id` = the saved category's id (new or edited); absent after a delete or cancel. */
@@ -75,8 +78,67 @@ const isPreset = computed(() => [...SWATCHES, ...paletteSwatches.value].some((s)
 /** what the rest of the app will display (DB colour through lib/charts normalizeColor) */
 const shown = computed(() => (/^#[0-9a-f]{6}$/i.test(form.color) ? normalizeColor(form.color) : form.color));
 const kind = props.kind === "app" ? "app" : "site";
-const title = computed(() => t(editing ? "catEdit.title.edit" : "catEdit.title.new"));
-const description = computed(() => (editing ? undefined : t(`catEdit.desc.${kind}`)));
+const step = ref<"edit" | "sort">("edit");
+const title = computed(() => t(step.value === "sort" ? "catEdit.sortNow" : editing ? "catEdit.title.edit" : "catEdit.title.new"));
+const description = computed(() =>
+  step.value === "sort" ? t(`catEdit.sortDesc.${kind}`, { name: form.name.trim() }) : editing ? undefined : t(`catEdit.desc.${kind}`),
+);
+
+// ------------------------------------------------------------------ rules
+const ruleList = ref<InstanceType<typeof StringList>>();
+const rules = ref<string[]>([]);
+/** The stored rules are here: only then may saving replace them. */
+let rulesLoaded = !editing;
+if (editing)
+  api.categoryRules(kind, form.id).then((r) => {
+    rules.value = [...r, ...rules.value.filter((x) => !r.includes(x))];
+    rulesLoaded = true;
+  }, fail);
+const folders = computed(() => (kind === "app" && form.isDirectoryMatch ? form.directories : []));
+
+const preview = ref<RulePreview | null>(null);
+let asked = 0;
+let timer: ReturnType<typeof setTimeout> | undefined;
+async function look() {
+  clearTimeout(timer);
+  const n = ++asked;
+  try {
+    const p = rules.value.length || folders.value.length ? await api.rulePreview(kind, form.id, rules.value, folders.value) : null;
+    if (n === asked) preview.value = p;
+  } catch (e) {
+    if (n === asked) fail(e);
+  }
+}
+watch(
+  [rules, folders],
+  () => {
+    clearTimeout(timer);
+    timer = setTimeout(look, 250);
+  },
+  { deep: true },
+);
+onBeforeUnmount(() => clearTimeout(timer));
+const caught = computed(() => {
+  const p = preview.value;
+  if (!p) return "";
+  if (!p.matched) return t(`catEdit.match.none.${kind}`);
+  return p.hits.length ? tn(`catEdit.match.some.${kind}`, p.matched, { m: p.hits.length }) : tn(`catEdit.match.sorted.${kind}`, p.matched);
+});
+
+const picked = ref(new Set<number>());
+const allOn = computed(() => picked.value.size === preview.value?.hits.length);
+const all = () => new Set(preview.value?.hits.map((h) => h.id));
+function toggle(id: number) {
+  if (!picked.value.delete(id)) picked.value.add(id);
+}
+async function sortNow() {
+  ruleList.value?.flush();
+  if (!named()) return;
+  await look();
+  if (!preview.value?.hits.length) return;
+  picked.value = all();
+  step.value = "sort";
+}
 
 function onClosed() {
   if (suspended) return;
@@ -98,32 +160,39 @@ async function addDir() {
   }
 }
 
-async function save() {
+function named(): boolean {
+  if (form.name.trim()) return true;
+  invalid.value = true;
+  toast(t("catEdit.needName"), "error");
+  return false;
+}
+
+/** `apply`: what to move into the category. */
+async function save(apply: number[] = []) {
+  ruleList.value?.flush();
+  if (!named()) return;
   const name = form.name.trim();
-  if (!name) {
-    invalid.value = true;
-    toast(t("catEdit.needName"), "error");
-    return;
-  }
+  const base = { id: form.id, name, iconFile: form.iconFile, color: form.color };
+  const list = rulesLoaded ? rules.value : null;
   saving.value = true;
   try {
-    if (props.kind === "app") {
-      savedId = await api.saveCategory({
-        id: form.id,
-        name,
-        iconFile: form.iconFile,
-        color: form.color,
-        isDirectoryMatch: form.isDirectoryMatch,
-        directories: form.directories,
-      });
-    } else {
-      savedId = await api.saveWebCategory({ id: form.id, name, iconFile: form.iconFile, color: form.color });
-    }
+    const { id, moved } =
+      kind === "app"
+        ? await api.saveCategory({ ...base, isDirectoryMatch: form.isDirectoryMatch, directories: form.directories }, list, apply)
+        : await api.saveWebCategory(base, list, apply);
+    savedId = id;
     await loadCategories();
-    toast(editing ? t("common.saved") : t("catEdit.created", { name }));
+    if (moved.length)
+      toastUndo(tn(`catEdit.sorted.${kind}`, moved.length, { name }), async () => {
+        await api.setCategory(kind, moved, 0);
+        toast(t("common.undone"));
+      });
+    else toast(editing ? t("common.saved") : t("catEdit.created", { name }));
     saved = true;
     open.value = false;
   } catch (e) {
+    // whatever is wrong (the name, a rule) is in the first step
+    step.value = "edit";
     fail(e);
   } finally {
     saving.value = false;
@@ -134,7 +203,7 @@ async function remove() {
   // The imperative confirm dialog is mounted before us and would render underneath; hide ourselves meanwhile.
   suspended = true;
   open.value = false;
-  const ok = await confirm(t("catEdit.delete.title"), t(`catEdit.delete.${kind}`, { name: v?.name ?? form.name, note: reminderNote(kind, form.id) }), { ok: t("common.delete"), danger: true });
+  const ok = await confirmDeleteCategory(kind, form.id, v?.name ?? form.name).catch((e) => (fail(e), false));
   if (!ok) {
     open.value = true;
     await nextTick();
@@ -157,8 +226,29 @@ async function remove() {
 </script>
 
 <template>
-  <Dialog v-model:open="open" :title="title" :description="description" :width="400" :busy="saving" @close="onClosed">
-    <div class="form">
+  <Dialog
+    v-model:open="open"
+    :title="title"
+    :description="description"
+    :width="400"
+    :busy="saving"
+    :close-on-mask="step === 'edit'"
+    :close-on-esc="step === 'edit'"
+    @close="onClosed"
+  >
+    <div v-if="step === 'sort' && preview" class="sort">
+      <Checkbox class="pick" :model-value="allOn" :indeterminate="picked.size > 0 && !allOn" :label="t('apps.selectAll')" @change="picked = allOn ? new Set() : all()" />
+      <VirtualList :items="preview.hits" :row-height="28" :item-key="(h) => h.id" :style="{ height: Math.min(10, preview.hits.length) * 28 + 'px' }">
+        <template #default="{ item: h }">
+          <Checkbox class="pick" :model-value="picked.has(h.id)" @change="toggle(h.id)">
+            <AppIcon :file="h.iconFile" :name="h.name" :size="16" />
+            <span class="pn truncate" :title="h.name">{{ h.name }}</span>
+            <span class="pr mono truncate" :title="h.rule">{{ h.rule }}</span>
+          </Checkbox>
+        </template>
+      </VirtualList>
+    </div>
+    <div v-else class="form">
       <!-- name + icon -->
       <div class="fr">
         <label class="fl">{{ t('catEdit.name') }}</label>
@@ -183,7 +273,7 @@ async function remove() {
             :invalid="invalid"
             autofocus
             @update:model-value="invalid = false"
-            @enter="save"
+            @enter="save()"
           >
             <template #suffix><span class="cnt tnum">{{ form.name.length }}/20</span></template>
           </Input>
@@ -244,6 +334,21 @@ async function remove() {
         </div>
       </div>
 
+      <!-- rules -->
+      <div class="fr top">
+        <label class="fl">{{ t('catEdit.rules') }}</label>
+        <StringList
+          ref="ruleList"
+          v-model="rules"
+          class="fc"
+          :regex="false"
+          :placeholder="t(`catEdit.rulePh.${kind}`)"
+          :hint="t(`catEdit.ruleHint.${kind}`)"
+          :empty-text="t('catEdit.noRules')"
+          :max-height="92"
+        />
+      </div>
+
       <!-- directory match (apps only) -->
       <template v-if="kind === 'app'">
         <div class="fr">
@@ -263,12 +368,22 @@ async function remove() {
           <Button size="sm" icon="folderopen" class="add-dir" @click="addDir">{{ t('catEdit.addFolder') }}</Button>
         </div>
       </template>
+
+      <!-- what the rules and folders catch now -->
+      <div v-if="caught" class="caught">
+        <span>{{ caught }}</span>
+        <Button v-if="preview?.hits.length" size="sm" @click="sortNow">{{ t('catEdit.sortNow') }}</Button>
+      </div>
     </div>
 
-    <template #footer>
+    <template v-if="step === 'sort'" #footer>
+      <Button :disabled="saving" @click="step = 'edit'">{{ t('catEdit.back') }}</Button>
+      <Button variant="primary" :loading="saving" :disabled="!picked.size" @click="save([...picked])">{{ t('catEdit.saveAndSort', { n: picked.size }) }}</Button>
+    </template>
+    <template v-else #footer>
       <Button v-if="editing" variant="ghost" icon="trash" class="del" :disabled="saving" @click="remove">{{ t('common.delete') }}</Button>
       <Button :disabled="saving" @click="open = false">{{ t('common.cancel') }}</Button>
-      <Button variant="primary" :loading="saving" @click="save">{{ t(editing ? 'common.save' : 'common.create') }}</Button>
+      <Button variant="primary" :loading="saving" @click="save()">{{ t(editing ? 'common.save' : 'common.create') }}</Button>
     </template>
   </Dialog>
 </template>
@@ -482,6 +597,45 @@ async function remove() {
 .add-dir {
   align-self: flex-start;
   margin-top: 2px;
+}
+.caught {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  margin-left: 66px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.sort {
+  display: flex;
+  flex-direction: column;
+}
+.pick {
+  display: flex;
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 6px;
+}
+.pick:hover {
+  background: var(--hover);
+}
+.pick :deep(.lb) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+.pn {
+  flex: 1;
+}
+.pr {
+  max-width: 45%;
+  font-size: 11px;
+  color: var(--muted-foreground);
 }
 .del {
   margin-right: auto;

@@ -84,6 +84,12 @@ function add() {
   draft.value = "";
   emit("changed");
 }
+/** Take over what is typed but not added yet (before the owner saves the list). */
+function flush() {
+  if (draft.value.split(/[\r\n]+/).every((s) => !s.trim() || list.value.includes(s.trim()))) draft.value = "";
+  else add();
+}
+defineExpose({ flush });
 function remove(i: number) {
   list.value = list.value.filter((_, j) => j !== i);
   emit("changed");

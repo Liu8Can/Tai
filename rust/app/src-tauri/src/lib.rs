@@ -550,6 +550,8 @@ pub fn run() {
             commands::set_list_entry,
             commands::add_to_link,
             commands::categories,
+            commands::category_rules,
+            commands::rule_preview,
             commands::save_category,
             commands::delete_category,
             commands::site_usage,

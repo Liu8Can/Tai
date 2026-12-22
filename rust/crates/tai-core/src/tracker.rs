@@ -525,33 +525,14 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) {
     let db = &shared.db;
     let result = (|| -> anyhow::Result<()> {
         let known = db.app_by_name(process)?.is_some();
-        let mut app = db.ensure_app(process, &description, exe, &icon)?;
+        let app = db.ensure_app(process, &description, exe, &icon)?;
         if !known {
             log::info!("new app: {process} ({exe})");
         }
-        let mut changed = false;
-        if !description.is_empty() && app.description != description {
-            app.description = description.clone();
-            changed = true;
-        }
         // An unreadable path (#99) never wipes a path recorded before.
-        if !exe.is_empty() && app.file != exe {
-            app.file = exe.to_string();
-            changed = true;
-        }
-        if !icon.is_empty() && app.icon_file != icon {
-            app.icon_file = icon.clone();
-            changed = true;
-        }
-        // Directory-match auto categorization.
-        if app.category_id == 0 {
-            if let Some(cat) = match_category(db, exe)? {
-                app.category_id = cat;
-                changed = true;
-            }
-        }
-        if changed {
-            db.update_app(&app)?;
+        let differs = |new: &str, old: &str| !new.is_empty() && new != old;
+        if differs(&description, &app.description) || differs(exe, &app.file) || differs(&icon, &app.icon_file) {
+            db.set_app_meta(app.id, &description, exe, &icon)?;
         }
         Ok(())
     })();
@@ -565,18 +546,6 @@ pub fn icon_file_name(process: &str, description: &str) -> String {
     let mut s: String = format!("{process}{description}").chars().filter(|c| !c.is_whitespace()).collect();
     s.retain(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '\'' | '<' | '>' | '|'));
     format!("{s}.png")
-}
-
-fn match_category(db: &Db, exe: &str) -> anyhow::Result<Option<i64>> {
-    let exe_l = exe.to_lowercase();
-    for c in db.categories()? {
-        if c.is_directory_match
-            && c.directories.iter().any(|d| !d.is_empty() && exe_l.starts_with(&d.to_lowercase()))
-        {
-            return Ok(Some(c.id));
-        }
-    }
-    Ok(None)
 }
 
 fn write(shared: &Shared, segs: Vec<Segment>) {
