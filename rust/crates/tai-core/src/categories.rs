@@ -16,7 +16,7 @@
 //! Rules shared by all of them: a category id that does not exist counts as 0 (未分类); app days come from
 //! `DailyLogModels`, site days from `WebBrowseLogModels` summed per `(SiteId, LogTime)` and capped at one hour (the
 //! catalogue's rule); "one item" = the records with the same display name ([`name_key`]). Seconds of an app category
-//! include the websites counted in it ([`crate::site_share`]), which are taken out of the browser.
+//! include the websites and windows counted in it ([`crate::site_share`]), which are taken out of their app.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
@@ -74,10 +74,13 @@ pub struct CatLine {
     /// App categories: websites counted here.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub sites: i64,
+    /// App categories: other apps with windows that count here ([`crate::window_rules`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub windows: i64,
     /// Seconds per calendar month from `CategoryTimeline::month0` through the month of `end`.
     pub months: Vec<i64>,
     /// The record with the most seconds in this category on `first` / `last` (0 = none); a website in an app category
-    /// is its [`crate::site_share::site_code`].
+    /// is its [`crate::site_share::site_code`], windows of an app are its [`crate::site_share::title_code`].
     pub top_first: i64,
     pub top_last: i64,
 }
@@ -623,13 +626,13 @@ fn majority(cats: impl IntoIterator<Item = i64>) -> Option<(i64, i64)> {
 }
 
 /// `(day, category, item, seconds > 0)` of the app day rows `rows` as the categories count them: `moves` take time out of
-/// the browsers and add it as items of their own.
+/// the apps and add it as items of their own.
 fn category_days(rows: &[(NaiveDate, i64, i64)], moves: &[DayMove], cat: impl Fn(i64) -> i64) -> Vec<(NaiveDate, i64, i64, i64)> {
     let mut taken: HashMap<(NaiveDate, i64), i64> = HashMap::new();
     let mut parts: BTreeMap<(NaiveDate, i64, i64), i64> = BTreeMap::new();
     for m in moves {
         *taken.entry((m.day, m.app)).or_default() += m.secs;
-        *parts.entry((m.day, m.to, m.part.code())).or_default() += m.secs;
+        *parts.entry((m.day, m.to, m.part.code(m.app))).or_default() += m.secs;
     }
     let mut out: Vec<_> = rows.iter().map(|&(d, id, v)| (d, cat(id), id, v - taken.get(&(d, id)).copied().unwrap_or(0))).filter(|r| r.3 > 0).collect();
     out.extend(parts.into_iter().map(|((d, cat, item), v)| (d, cat, item, v)));
@@ -662,6 +665,9 @@ impl Db {
         if kind == Kind::App {
             for (cat, n) in self.sites_per_app_category(&c)? {
                 cats[slot[&cat]].sites = n;
+            }
+            for &(_, cat) in self.window_counts(&c)?.keys() {
+                cats[slot[&cat]].windows += 1;
             }
         }
         let first = first_month(&c, kind)?;

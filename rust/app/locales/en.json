@@ -981,6 +981,8 @@
   "err.ruleTaken": "“{rule}” is already used by “{category}”",
   "err.ruleTooWide": "“{rule}” is too broad. Use at least one letter or number",
   "err.sandbox": "A test instance can only back up inside its own data folder",
+  "err.titleRuleLong": "200 characters at most",
+  "err.titleRuleWide": "This matches every window. Change the app’s category instead",
   "err.unknown": "Something went wrong ({code})",
   "err.updateFailed": "Check failed",
   "frac.half": "half",

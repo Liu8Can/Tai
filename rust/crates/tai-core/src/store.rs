@@ -282,6 +282,7 @@ impl Db {
         let moved = forget_category(&tx, id)?;
         let n = tx.execute("DELETE FROM CategoryModels WHERE ID=?1", [id])?;
         tx.commit()?;
+        self.titles_changed();
         log::info!("delete app category {id}: {n} deleted, {moved} app(s) moved to uncategorized");
         Ok(())
     }
@@ -863,7 +864,7 @@ pub(crate) fn range_text(r: DateRange) -> String {
 /// Nothing belongs to the app category `id` any more. Returns the number of apps it had.
 pub(crate) fn forget_category(tx: &Connection, id: i64) -> Result<usize> {
     let apps = tx.execute("UPDATE AppModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
-    tx.execute("DELETE FROM CategoryRuleModels WHERE Kind='app' AND CategoryID=?1", [id])?;
+    tx.execute("DELETE FROM CategoryRuleModels WHERE Kind IN ('app','title') AND CategoryID=?1", [id])?;
     tx.execute("DELETE FROM SiteAppCategoryModels WHERE CategoryID=?1", [id])?;
     Ok(apps)
 }

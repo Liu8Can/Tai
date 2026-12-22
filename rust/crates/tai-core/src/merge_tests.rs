@@ -858,6 +858,31 @@ fn titles_come_with_the_time() {
 }
 
 /// Titles are matched by their app and text, whatever the ids are.
+/// What is here wins, and an exception stays one.
+#[test]
+fn window_rules_are_added() {
+    let (here, src) = (pc("a"), pc("b"));
+    add(&here, "word", 5, 10, 600);
+    add(&src, "word", 6, 10, 600);
+    run(
+        &here,
+        "INSERT INTO CategoryModels (ID, Name) VALUES (1,'Fun');
+         INSERT INTO CategoryRuleModels (Kind, Process, Pattern, CategoryID) VALUES ('title','WORD.exe','*WORK*',1),('title','word','same*',1);",
+    );
+    run(
+        &src,
+        "INSERT INTO CategoryModels (ID, Name) VALUES (3,'Work'),(4,'Fun');
+         INSERT INTO CategoryRuleModels (Kind, Process, Pattern, CategoryID) VALUES
+           ('title','word','*work*',3),('title','word','Same*',4),('title','word','*fun*',4),('title','word','plan.docx',0);",
+    );
+    let rep = merge(&here, &src);
+    assert_eq!((rep.new_categories, rep.skipped_rules), (0, 1));
+    let rules = "SELECT group_concat(x, ', ') FROM (SELECT r.Process||' '||r.Pattern||' '||COALESCE(c.Name,'-') x
+                 FROM CategoryRuleModels r LEFT JOIN CategoryModels c ON c.ID=r.CategoryID WHERE r.Kind='title' ORDER BY r.ID)";
+    assert_eq!(text(&here, rules), "WORD.exe *WORK* Fun, word same* Fun, word *fun* Fun, word plan.docx -");
+    settled(&here, &src);
+}
+
 #[test]
 fn titles_find_their_app() {
     let (here, src) = (pc("a"), pc("b"));

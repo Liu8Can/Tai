@@ -8,6 +8,9 @@
 //! in the foreground ([`split_hour`]). Days are the sums of their hours, but never take more out of a browser than its
 //! day row holds ([`fold_days`]). Only the per-category numbers change: screen time, rankings and the pages of an app
 //! or a website do not.
+//!
+//! Windows that a rule counts in another category than their app ([`crate::window_rules`]) take the same way: they are
+//! moves out of the app. Browsers only give to websites, other apps only to windows.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -26,11 +29,10 @@ use crate::timeutil::hour_floor;
 use crate::web_insights::is_browser_process;
 
 /// Longer ranges use the memo of all recorded hours ([`ShareMemo`]).
-const DIRECT_DAYS: i64 = 62;
+pub(crate) const DIRECT_DAYS: i64 = 62;
 const CODE_BASE: i64 = 1_000_000_000;
 
-/// How a website is named where app ids are expected. Not simply `-id`: -1 is "the others" in the charts. Codes from
-/// -2 000 000 000 down are left for other kinds of parts.
+/// How a website is named where app ids are expected. Not simply `-id`: -1 is "the others" in the charts.
 pub fn site_code(site_id: i64) -> i64 {
     -(CODE_BASE + site_id)
 }
@@ -40,24 +42,65 @@ pub fn code_site(code: i64) -> Option<i64> {
     (-2 * CODE_BASE < code && code < -CODE_BASE).then_some(-code - CODE_BASE)
 }
 
-/// One website while [`Db::app_catalog_shared`] adds up.
-struct SiteAcc {
+/// The same for the windows of an app that count in another category.
+pub fn title_code(app_id: i64) -> i64 {
+    -(2 * CODE_BASE + app_id)
+}
+
+/// The app of a [`title_code`].
+pub fn code_title(code: i64) -> Option<i64> {
+    (code < -2 * CODE_BASE).then_some(-code - 2 * CODE_BASE)
+}
+
+/// One website, or the windows of an app in one category, while [`Db::app_catalog_shared`] adds up.
+struct PartAcc {
     sums: ShareSums,
     days: Option<(NaiveDate, NaiveDate)>,
     /// Its last hour with the seconds counted in it.
     hour: Option<(NaiveDateTime, i64)>,
 }
 
-/// What takes time out of a browser.
+impl PartAcc {
+    fn new(sums: ShareSums) -> Self {
+        PartAcc { sums, days: None, hour: None }
+    }
+
+    /// First day, last day, last use, like in [`CatalogRow`]; "" when there is no time yet.
+    fn dates(&self) -> (String, String, String) {
+        let (first, last) = self.days.map(|(x, y)| (ymd(x), ymd(y))).unwrap_or_default();
+        // like the apps: an hour before the last day is not the last use
+        let used = match (self.hour, self.days) {
+            (Some((h, v)), Some((_, last))) if h.date() >= last => last_used_of(h, v),
+            (_, Some((_, last))) => format!("{} 00:00", ymd(last)),
+            _ => String::new(),
+        };
+        (first, last, used)
+    }
+}
+
+/// What takes time out of an app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Part {
+    /// A website, out of a browser.
     Site(i64),
+    /// The windows of the app that count in this category.
+    Title(i64),
 }
 
 impl Part {
-    pub fn code(self) -> i64 {
+    /// `app`: what it is taken out of.
+    pub fn code(self, app: i64) -> i64 {
         match self {
             Part::Site(id) => site_code(id),
+            Part::Title(_) => title_code(app),
+        }
+    }
+
+    /// What its time adds up under: a website is one whatever browser it was seen in.
+    fn owner(self, app: i64) -> (i64, Part) {
+        match self {
+            Part::Site(_) => (0, self),
+            Part::Title(_) => (app, self),
         }
     }
 }
@@ -74,7 +117,7 @@ pub(crate) struct HourWeb {
 pub(crate) type ShareMemo = ((u64, i64, SiteCats), Arc<Vec<HourWeb>>);
 type SiteCats = BTreeMap<i64, i64>;
 
-/// `secs` go from the browser `app` (category `from`, as stored: 0 or a deleted one = uncategorized) to category `to`.
+/// `secs` go from `app` (category `from`, as stored: 0 or a deleted one = uncategorized) to category `to`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct HourMove {
     pub hour: NaiveDateTime,
@@ -136,7 +179,7 @@ pub struct ShareArgs {
     pub months_end: NaiveDate,
 }
 
-/// Time that moved, in the periods of a catalogue row. For a browser: what was taken out of it.
+/// Time that moved, in the periods of a catalogue row. For an app: what was taken out of it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ShareSums {
@@ -171,6 +214,22 @@ pub struct BrowserShare {
     pub sums: ShareSums,
 }
 
+/// The windows of an app that count in another category than the app.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowShare {
+    pub app: i64,
+    pub cat_id: i64,
+    /// How many windows.
+    pub count: i64,
+    #[serde(flatten)]
+    pub sums: ShareSums,
+    /// Like in [`SiteShare`].
+    pub first_day: String,
+    pub last_day: String,
+    pub last_used: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SharedCatalog {
@@ -181,6 +240,10 @@ pub struct SharedCatalog {
     /// Every website in an app category, also without any time.
     pub sites: Vec<SiteShare>,
     pub browsers: Vec<BrowserShare>,
+    /// One per app and category.
+    pub windows: Vec<WindowShare>,
+    /// What the apps gave to their windows.
+    pub hosts: Vec<BrowserShare>,
 }
 
 // ------------------------------------------------------------------ the split
@@ -219,9 +282,9 @@ fn split_hour(browsers: &[(i64, i64)], all: i64, mine: &[(i64, i64)]) -> Vec<(i6
     out
 }
 
-/// Days of the hour moves. A browser whose day row is shorter than what its hours gave (day and hour rows of 1.x do
+/// Days of the hour moves. An app whose day row is shorter than what its hours gave (day and hour rows of 1.x do
 /// not always agree) gives its whole day, split in the same proportions; without a day row it gives nothing.
-fn fold_days(c: &Connection, hours: &[HourMove]) -> Result<Vec<DayMove>> {
+pub(crate) fn fold_days(c: &Connection, hours: &[HourMove]) -> Result<Vec<DayMove>> {
     let (Some(first), Some(last)) = (hours.iter().map(|m| m.hour).min(), hours.iter().map(|m| m.hour).max()) else { return Ok(Vec::new()) };
     let mut per: BTreeMap<(NaiveDate, i64), BTreeMap<Part, DayMove>> = BTreeMap::new();
     for m in hours {
@@ -349,11 +412,11 @@ fn read_webs(c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime, cats: &SiteCa
     Ok(out)
 }
 
-fn midnight(d: NaiveDate) -> NaiveDateTime {
+pub(crate) fn midnight(d: NaiveDate) -> NaiveDateTime {
     d.and_hms_opt(0, 0, 0).expect("midnight")
 }
 
-fn day_end(d: NaiveDate) -> NaiveDateTime {
+pub(crate) fn day_end(d: NaiveDate) -> NaiveDateTime {
     d.and_hms_opt(23, 59, 59).expect("end of day")
 }
 
@@ -386,10 +449,16 @@ impl Db {
         Ok(v)
     }
 
-    /// What websites take out of browsers in each clock hour of `[lo, hi]`, oldest first. Nothing out of a browser that
-    /// is left out of statistics: its time is in no category. Without a website in an app category this reads one small
-    /// table.
+    /// What websites take out of browsers and windows out of other apps in each clock hour of `[lo, hi]`; of each of them
+    /// oldest first. Nothing out of an app that is left out of statistics: its time is in no category.
     pub(crate) fn hour_moves(&self, c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime) -> Result<Vec<HourMove>> {
+        let mut out = self.site_moves(c, lo, hi)?;
+        out.extend(self.window_moves(c, lo, hi)?);
+        Ok(out)
+    }
+
+    /// Without a website in an app category this reads one small table.
+    fn site_moves(&self, c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime) -> Result<Vec<HourMove>> {
         let cats = site_cats(c)?;
         if cats.is_empty() || hi < lo {
             return Ok(Vec::new());
@@ -476,8 +545,8 @@ impl Db {
         let c = self.conn();
         let cats = site_cats(&c)?;
         let (mut by_site, mut by_app): (HashMap<i64, i64>, BTreeMap<i64, i64>) = Default::default();
-        for m in self.day_moves(&c, start, end)? {
-            let Part::Site(id) = m.part;
+        for m in fold_days(&c, &self.site_moves(&c, midnight(start), day_end(end))?)? {
+            let Part::Site(id) = m.part else { continue };
             *by_site.entry(id).or_default() += m.secs;
             *by_app.entry(m.app).or_default() += m.secs;
         }
@@ -491,15 +560,16 @@ impl Db {
         Ok(SiteAppUsage { sites, browsers })
     }
 
-    /// The app list together with the websites in app categories, read at one moment so that what a browser gave and
-    /// what the websites got always match.
+    /// The app list together with the websites and windows in other categories, read at one moment so that what an app
+    /// gave and what they got always match.
     pub fn app_catalog_shared(&self, a: &ShareArgs, filter: Option<&Filter>) -> Result<SharedCatalog> {
         let c = self.conn();
         let items = self.app_catalog_on(&c, (a.start, a.end), (a.prev_start, a.prev_end), a.prev_cut_hour, filter)?;
         let month0 = first_month(&c, Kind::App)?;
         let mut out = SharedCatalog { items, month0: month0.map(|m| m.format("%Y-%m").to_string()).unwrap_or_default(), ..Default::default() };
         let cats = site_cats(&c)?;
-        if cats.is_empty() {
+        let windows = self.window_counts(&c)?;
+        if cats.is_empty() && windows.is_empty() {
             return Ok(out);
         }
         let n_months = month0.map_or(0, |m| months_between(m, a.months_end));
@@ -508,13 +578,14 @@ impl Db {
         let hours = self.hour_moves(&c, midnight(first), day_end(last))?;
         // Before: whole days, but the last one only up to the cut (like the apps, whose cut day is read from the hours).
         let cut_day = a.prev_cut_hour.map(|_| a.prev_end);
-        let mut by_site: HashMap<i64, SiteAcc> = cats.keys().map(|&id| (id, SiteAcc { sums: empty(), days: None, hour: None })).collect();
-        let mut by_app: BTreeMap<i64, ShareSums> = BTreeMap::new();
+        let mut parts: HashMap<(i64, Part), PartAcc> = HashMap::new();
+        // what the browsers gave, what the other apps gave
+        let mut gave: [BTreeMap<i64, ShareSums>; 2] = Default::default();
+        let of = |p: Part| matches!(p, Part::Title(_)) as usize;
         for m in fold_days(&c, &hours)? {
-            let Part::Site(id) = m.part;
-            let site = by_site.get_mut(&id).expect("in an app category");
-            site.days = Some(site.days.map_or((m.day, m.day), |(x, y)| (x.min(m.day), y.max(m.day))));
-            for sums in [&mut site.sums, by_app.entry(m.app).or_insert_with(empty)] {
+            let acc = parts.entry(m.part.owner(m.app)).or_insert_with(|| PartAcc::new(empty()));
+            acc.days = Some(acc.days.map_or((m.day, m.day), |(x, y)| (x.min(m.day), y.max(m.day))));
+            for sums in [&mut acc.sums, gave[of(m.part)].entry(m.app).or_insert_with(empty)] {
                 sums.total += m.secs;
                 if (a.start..=a.end).contains(&m.day) {
                     sums.period += m.secs;
@@ -532,32 +603,31 @@ impl Db {
             }
         }
         for m in &hours {
-            let Part::Site(id) = m.part;
-            let site = by_site.get_mut(&id).expect("in an app category");
-            site.hour = match site.hour {
+            let acc = parts.entry(m.part.owner(m.app)).or_insert_with(|| PartAcc::new(empty()));
+            acc.hour = match acc.hour {
                 Some((h, v)) if h == m.hour => Some((h, v + m.secs)),
                 _ => Some((m.hour, m.secs)),
             };
             let cut = a.prev_cut_hour.is_some_and(|h| m.hour.hour() < h);
             if cut && a.prev_start <= a.prev_end && cut_day == Some(m.hour.date()) {
-                site.sums.prev += m.secs;
-                by_app.entry(m.app).or_insert_with(empty).prev += m.secs;
+                acc.sums.prev += m.secs;
+                gave[of(m.part)].entry(m.app).or_insert_with(empty).prev += m.secs;
             }
         }
         let ids: Vec<i64> = cats.keys().copied().collect();
         let mut sites = sites_of(&c, &ids)?;
         for (id, cat_id) in cats {
-            let (Some(site), Some(SiteAcc { sums, days, hour })) = (sites.remove(&id), by_site.remove(&id)) else { continue };
-            let (first_day, last_day) = days.map(|(x, y)| (ymd(x), ymd(y))).unwrap_or_default();
-            // like the apps: an hour before the last day is not the last use
-            let last_used = match (hour, days) {
-                (Some((h, v)), Some((_, last))) if h.date() >= last => last_used_of(h, v),
-                (_, Some((_, last))) => format!("{} 00:00", ymd(last)),
-                _ => String::new(),
-            };
-            out.sites.push(SiteShare { id, cat_id, site, sums, first_day, last_day, last_used });
+            let Some(site) = sites.remove(&id) else { continue };
+            let acc = parts.remove(&(0, Part::Site(id))).unwrap_or_else(|| PartAcc::new(empty()));
+            let (first_day, last_day, last_used) = acc.dates();
+            out.sites.push(SiteShare { id, cat_id, site, sums: acc.sums, first_day, last_day, last_used });
         }
-        out.browsers = by_app.into_iter().map(|(id, sums)| BrowserShare { id, sums }).collect();
+        for ((app, cat_id), count) in windows {
+            let acc = parts.remove(&(app, Part::Title(cat_id))).unwrap_or_else(|| PartAcc::new(empty()));
+            let (first_day, last_day, last_used) = acc.dates();
+            out.windows.push(WindowShare { app, cat_id, count, sums: acc.sums, first_day, last_day, last_used });
+        }
+        [out.browsers, out.hosts] = gave.map(|g| g.into_iter().map(|(id, sums)| BrowserShare { id, sums }).collect());
         Ok(out)
     }
 }

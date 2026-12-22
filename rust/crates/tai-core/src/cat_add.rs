@@ -7,7 +7,9 @@ use std::collections::{HashMap, HashSet};
 use anyhow::Result;
 use rusqlite::{params, Connection};
 
+use crate::filter::process_key;
 use crate::rules::{clean_folder, clean_rule, path_key, rule_key, RuleKind, Target};
+use crate::titles::TITLE_MAX_CHARS;
 
 /// The colours of the category editor (`CategoryEditor.vue`: twelve OKLCH hues), for a website category whose colour is
 /// taken: the website pages tell the categories apart by it.
@@ -31,6 +33,8 @@ pub(crate) struct Adder<'a> {
     rules: HashMap<(RuleKind, (Target, String)), i64>,
     /// The category that has a folder.
     folders: HashMap<String, i64>,
+    /// The category (0 = with the app) of a rule for windows: process and text.
+    windows: HashMap<(String, String), i64>,
     /// Categories that had folders before.
     with_folders: HashSet<i64>,
     pub created: usize,
@@ -49,6 +53,7 @@ impl<'a> Adder<'a> {
             colors: HashSet::new(),
             rules: HashMap::new(),
             folders: HashMap::new(),
+            windows: HashMap::new(),
             with_folders: HashSet::new(),
             created: 0,
             added: 0,
@@ -80,6 +85,12 @@ impl<'a> Adder<'a> {
                 out.folders.entry(path_key(&p)).or_insert(id);
                 out.with_folders.insert(id);
             }
+        }
+        let mut s = c.prepare("SELECT Process, Pattern, CategoryID FROM CategoryRuleModels WHERE Kind='title' ORDER BY ID")?;
+        let mut rows = s.query([])?;
+        while let Some(r) = rows.next()? {
+            let key = (process_key(&r.get::<_, String>(0)?), r.get::<_, String>(1)?.to_lowercase());
+            out.windows.entry(key).or_insert(r.get(2)?);
         }
         Ok(out)
     }
@@ -133,6 +144,31 @@ impl<'a> Adder<'a> {
         let Some(id) = self.category(kind, cat)? else { return Ok(()) };
         self.c.execute("INSERT INTO CategoryRuleModels (Kind, CategoryID, Pattern) VALUES (?1,?2,?3)", params![kind.name(), id, p])?;
         self.rules.insert(key, id);
+        self.added += 1;
+        Ok(())
+    }
+
+    /// Add a rule for windows of an app. `cat` None: they stay with the app.
+    pub fn window_rule(&mut self, process: &str, text: &str, cat: Option<&NewCategory>) -> Result<()> {
+        let (process, text) = (process.trim(), text.trim());
+        if process.is_empty() || text.is_empty() || text.chars().count() > TITLE_MAX_CHARS {
+            return Ok(());
+        }
+        let key = (process_key(process), text.to_lowercase());
+        if let Some(owner) = self.windows.get(&key) {
+            let same = cat.map_or(Some(&0), |c| self.names.get(&(RuleKind::App, c.name.trim().to_string()))) == Some(owner);
+            self.skipped += !same as usize;
+            return Ok(());
+        }
+        let id = match cat {
+            None => 0,
+            Some(cat) => match self.category(RuleKind::App, cat)? {
+                Some(id) => id,
+                None => return Ok(()),
+            },
+        };
+        crate::window_rules::add_rule(self.c, process, text, id)?;
+        self.windows.insert(key, id);
         self.added += 1;
         Ok(())
     }

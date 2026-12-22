@@ -81,7 +81,16 @@ export interface IgnoreState {
   titles: "on" | "off" | "never";
 }
 /** One window of an app (windows with the same title are one); `last` = the hour, yyyy-MM-dd HH:00:00. */
-export interface WindowRow { name: string; secs: number; last: string }
+export interface WindowRow {
+  name: string;
+  secs: number;
+  last: string;
+  /** The category its rule puts it into; null = it counts with the app. */
+  catId: number | null;
+  ruleId: number | null;
+  /** The text of the rule. */
+  rule: string | null;
+}
 export interface AppWindows {
   /** Used in the period, longest first; at most 1,000. */
   rows: WindowRow[];
@@ -363,7 +372,8 @@ export interface Lifelines { month0: string; rows: Lifeline[] }
  *  `lastAny` = last day with any time (the unused grid's 上次 M/D). `members` = records filed there now (used or not).
  *  `months[i]` = seconds in month `month0 + i` (through the month of `end`). `topFirst` / `topLast` = the record with the
  *  most seconds in the category on `first` / `last` (0 = none; a website in an app category as its `siteCode`).
- *  `sites` = websites counted in an app category (left out when there are none). */
+ *  `sites` = websites counted in an app category, `windows` = other apps with windows that count there (left out when
+ *  there are none). */
 export interface CatLine {
   id: number;
   first: string;
@@ -372,6 +382,7 @@ export interface CatLine {
   total: number;
   members: number;
   sites?: number;
+  windows?: number;
   months: number[];
   topFirst: number;
   topLast: number;
@@ -436,10 +447,20 @@ export interface MemberChange { kind: "first" | "last" | "swap"; id: number; old
 /** Seconds that moved, in the periods of a catalogue row. `d30` ends at `dataEnd`; `months` from `SharedCatalog.month0`. */
 export interface ShareSums { period: number; prev: number; total: number; d30: number[]; months: number[] }
 export interface SiteShare extends ShareSums { id: number; catId: number; site: WebSite; firstDay: string; lastDay: string; lastUsed: string }
-/** What a browser gave. */
+/** What an app gave. */
 export interface BrowserGave extends ShareSums { id: number }
-/** `items` = appCatalog, untouched; `sites` = every website in an app category, also without any time. */
-export interface SharedCatalog { items: CatalogRow[]; month0: string; sites: SiteShare[]; browsers: BrowserGave[] }
+/** The windows of `app` that count in another category: `count` titles. */
+export interface WindowShare extends ShareSums { app: number; catId: number; count: number; firstDay: string; lastDay: string; lastUsed: string }
+/** `items` = appCatalog, untouched; `sites` = every website in an app category, `windows` = one per app and category,
+ *  both also without any time. `browsers` gave to the websites, `hosts` to their windows. */
+export interface SharedCatalog {
+  items: CatalogRow[];
+  month0: string;
+  sites: SiteShare[];
+  browsers: BrowserGave[];
+  windows: WindowShare[];
+  hosts: BrowserGave[];
+}
 export interface ShareArgs {
   start: string;
   end: string;
@@ -450,6 +471,9 @@ export interface ShareArgs {
   monthsEnd: string;
 }
 export interface SiteAppUsage { sites: { site: WebSite; catId: number; seconds: number }[]; browsers: { id: number; seconds: number }[] }
+/** Counts the windows of an app with this title in a category (0 = with the app). `*` = any text. */
+export interface TitleRule { id: number; process: string; pattern: string; categoryId: number }
+export interface WindowUsage { windows: { app: number; catId: number; seconds: number }[]; hosts: { id: number; seconds: number }[] }
 
 // ------------------------------------------------------------------ Detail pages (round-2 design A; tai-core detail.rs)
 // Seconds everywhere; dates "yyyy-MM-dd"; hours "yyyy-MM-dd HH" (the data is hour-granular only).
@@ -700,6 +724,15 @@ export const api = {
   /** appCatalog with the websites counted in app categories. */
   appCatalogShared: (args: ShareArgs) => call<SharedCatalog>("app_catalog_shared", { args }),
   siteAppUsage: (start: string, end: string) => call<SiteAppUsage>("site_app_usage", { start, end }),
+  windowUsage: (start: string, end: string) => call<WindowUsage>("window_usage", { start, end }),
+  windowRules: () => call<TitleRule[]>("window_rules"),
+  /** `[windows, seconds]` of all records that match. */
+  windowRulePreview: (appId: number, pattern: string) => call<[number, number]>("window_rule_preview", { appId, pattern }),
+  /** null: with its app. */
+  setWindowCategory: (appId: number, name: string, category: number | null) => change<void>("set_window_category", { appId, name, category }),
+  saveWindowRule: (id: number | null, appId: number, pattern: string, categoryId: number) =>
+    change<number>("save_window_rule", { id, appId, pattern, categoryId }),
+  deleteWindowRule: (id: number) => change<void>("delete_window_rule", { id }),
 
   siteUsage: (start: string, end: string, take?: number, skip?: number) =>
     call<SiteUsage[]>("site_usage", { start, end, take, skip }),

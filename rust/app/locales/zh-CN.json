@@ -890,6 +890,8 @@
   "err.ruleTaken": "规则「{rule}」已经在「{category}」里了",
   "err.ruleTooWide": "规则「{rule}」太宽了，至少写一个字母或数字",
   "err.sandbox": "测试实例只能备份到自己的数据目录",
+  "err.titleRuleLong": "最多 200 个字",
+  "err.titleRuleWide": "这样会包含所有窗口，直接改应用的分类就行",
   "err.unknown": "出错了（{code}）",
   "err.updateFailed": "检查失败",
   "frac.half": "一半",

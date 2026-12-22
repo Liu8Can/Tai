@@ -30,12 +30,17 @@ export type { CatalogKind };
 export type AnyCategory = Category | WebCategory;
 
 // ------------------------------------------------------------------ websites in app categories (#400)
-// Among the members of an app category a website goes by a code instead of its id (same as tai-core site_share.rs), so
-// one list of ids can hold both. Only these two functions know what a code looks like.
-const SITE_CODE = 1_000_000_000;
-export const siteCode = (siteId: number) => -(SITE_CODE + siteId);
+// Among the members of an app category a website goes by a code instead of its id (same as tai-core site_share.rs), and
+// so do the windows of an app that count there, so one list of ids can hold them all. Only these functions know what a
+// code looks like.
+const CODE = 1_000_000_000;
+export const siteCode = (siteId: number) => -(CODE + siteId);
 /** The website of a code; null for an app id (and everything else). */
-export const codeSite = (id: number): number | null => (id < -SITE_CODE && id > -2 * SITE_CODE ? -id - SITE_CODE : null);
+export const codeSite = (id: number): number | null => (id < -CODE && id > -2 * CODE ? -id - CODE : null);
+/** The same in every category the app has windows in. */
+export const titleCode = (appId: number) => -(2 * CODE + appId);
+/** The app whose windows a code stands for. */
+export const codeTitle = (id: number): number | null => (id < -2 * CODE ? -id - 2 * CODE : null);
 /** Detail page of a member. */
 export function itemPath(kind: CatalogKind, id: number): string {
   const site = codeSite(id);

@@ -37,6 +37,7 @@ pub mod web;
 pub mod webserver;
 #[cfg(windows)]
 pub mod win;
+pub mod window_rules;
 
 pub use config::Config;
 pub use db::Db;

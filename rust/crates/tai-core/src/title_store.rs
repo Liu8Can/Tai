@@ -20,6 +20,8 @@ use crate::models::DateRange;
 use crate::session::TitleSpan;
 use crate::store::{merged_hours, HOUR_CAP};
 use crate::timeutil::split_hours;
+use crate::web_insights::is_browser_process;
+use crate::window_rules::TitleRules;
 
 /// Different titles an app keeps per day. A program that writes something new into its title all the time would fill
 /// the database otherwise; the shortest one makes room and counts as other windows.
@@ -42,6 +44,11 @@ pub struct WindowRow {
     pub secs: i64,
     /// The last hour it was used in, `yyyy-MM-dd HH:00:00`.
     pub last: String,
+    /// The category its rule puts it into; None = it counts with the app.
+    pub cat_id: Option<i64>,
+    pub rule_id: Option<i64>,
+    /// The text of the rule.
+    pub rule: Option<String>,
 }
 
 /// What an app's time in a period was made of ([`Db::app_windows`]).
@@ -351,6 +358,8 @@ impl Db {
             .prepare(&merged_hours("AND AppModelID=?3"))?
             .query_map(params![slot_text(from), slot_text(to), app_id], |r| Ok((r.get(0)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
+        let process: String = c.query_row("SELECT COALESCE(Name,'') FROM AppModels WHERE ID=?1", [app_id], |r| r.get(0)).optional()?.unwrap_or_default();
+        let rules = if is_browser_process(&process) { TitleRules::default() } else { TitleRules::load(&c)? };
         drop(c);
 
         let (first, last) = (slot_text(lo), slot_text(hi));
@@ -371,7 +380,17 @@ impl Db {
                 }
             }
         }
-        let row = |name: &str, u: Used| WindowRow { name: name.into(), secs: u.secs, last: slot_text(u.last) };
+        let row = |name: &str, u: Used| {
+            let rule = rules.best(&process, name);
+            WindowRow {
+                name: name.into(),
+                secs: u.secs,
+                last: slot_text(u.last),
+                cat_id: rule.map(|r| r.category_id).filter(|id| *id != 0),
+                rule_id: rule.map(|r| r.id),
+                rule: rule.map(|r| r.pattern.clone()),
+            }
+        };
         for (name, (now, ever)) in used {
             if name.is_empty() {
                 out.other_secs = now.secs;

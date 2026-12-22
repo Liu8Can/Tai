@@ -82,7 +82,7 @@ fn lower(s: &str) -> Vec<char> {
     s.to_lowercase().chars().collect()
 }
 
-fn has_word(s: &str) -> bool {
+pub(crate) fn has_word(s: &str) -> bool {
     s.chars().any(char::is_alphanumeric)
 }
 

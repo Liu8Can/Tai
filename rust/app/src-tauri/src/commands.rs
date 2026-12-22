@@ -14,6 +14,7 @@ use tai_core::reminders::ReminderInfo;
 use tai_core::rules::{Draft, RuleKind, RulePreview, SaveError, SavedCategory};
 use tai_core::title_store::AppWindows;
 use tai_core::tracker::{Shared, Status};
+use tai_core::window_rules::{RuleError, TitleRule, WindowUsage};
 use tauri::{AppHandle, Manager, State};
 
 use crate::err::coded;
@@ -569,6 +570,45 @@ pub fn app_windows(st: State<AppState>, app_id: i64, start: String, end: String)
 #[tauri::command(async)]
 pub fn delete_window(st: State<AppState>, app_id: i64, name: String) -> R<()> {
     shared(&st).db.delete_window(app_id, &name).map(drop).map_err(e("delete_window"))
+}
+
+/// The rules that count windows in another category than their app.
+#[tauri::command]
+pub fn window_rules(st: State<AppState>) -> R<Vec<TitleRule>> {
+    shared(&st).db.window_rules().map_err(e("window_rules"))
+}
+
+/// `(windows, seconds)` a rule with this text matches in an app, over all records.
+#[tauri::command(async)]
+pub fn window_rule_preview(st: State<AppState>, app_id: i64, pattern: String) -> R<(i64, i64)> {
+    shared(&st).db.window_rule_preview(app_id, &pattern).map_err(e("window_rule_preview"))
+}
+
+/// Count one window in a category; None = with its app.
+#[tauri::command(async)]
+pub fn set_window_category(st: State<AppState>, app_id: i64, name: String, category: Option<i64>) -> R<()> {
+    shared(&st).db.set_window_category(app_id, &name, category).map_err(e("set_window_category"))
+}
+
+/// Returns the id of the rule. The errors do not repeat its text: it can be a title.
+#[tauri::command(async)]
+pub fn save_window_rule(st: State<AppState>, id: Option<i64>, app_id: i64, pattern: String, category_id: i64) -> R<i64> {
+    shared(&st).db.save_window_rule(id, app_id, &pattern, category_id).map_err(|x| match x {
+        RuleError::TooWide => coded("save_window_rule", "titleRuleWide", json!({})),
+        RuleError::TooLong => coded("save_window_rule", "titleRuleLong", json!({})),
+        RuleError::Other(x) => e("save_window_rule")(format!("{x:#}")),
+    })
+}
+
+#[tauri::command(async)]
+pub fn delete_window_rule(st: State<AppState>, id: i64) -> R<()> {
+    shared(&st).db.delete_window_rule(id).map_err(e("delete_window_rule"))
+}
+
+/// Windows that count in another category than their app, over a period, and what the apps gave.
+#[tauri::command(async)]
+pub fn window_usage(st: State<AppState>, start: String, end: String) -> R<WindowUsage> {
+    shared(&st).db.window_usage(d(&start)?, d(&end)?).map_err(e("window_usage"))
 }
 
 /// How many different window titles are recorded.

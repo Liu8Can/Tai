@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvar
 /// `HoursLogModels` / `DailyLogModels` so it never adds to screen time, hourly / daily bars, category totals or
 /// rankings; only the linked app's own detail page shows it (issues #323 / #407).
 ///
-/// `CategoryRuleModels`: rules that put a new app (`Kind` 'app') or website ('site') into a category.
+/// `CategoryRuleModels`: rules that put a new app (`Kind` 'app') or website ('site') into a category, or windows of the
+/// app `Process` ('title', see `window_rules.rs`).
 /// `SiteAppCategoryModels`: websites whose time counts for an app category.
 /// `ImportSourceModels`, `ImportSlotModels`: where recorded time comes from, see `ledger.rs`.
 /// `WindowTitleModels`, `TitleHourLogModels`: window titles and their share of an app's hour, see `title_store.rs`.
@@ -63,7 +64,7 @@ CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvar
 const RUST_SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS "LinkLogModels" ([ID] INTEGER PRIMARY KEY,[DataTime] datetime NULL DEFAULT '',[Time] int NULL DEFAULT 0,[AppModelID] int NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_link_app_time ON LinkLogModels(AppModelID, DataTime, Time);
-CREATE TABLE IF NOT EXISTS "CategoryRuleModels" ([ID] INTEGER PRIMARY KEY,[Kind] nvarchar NOT NULL DEFAULT 'app',[CategoryID] int NOT NULL DEFAULT 0,[Pattern] nvarchar NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS "CategoryRuleModels" ([ID] INTEGER PRIMARY KEY,[Kind] nvarchar NOT NULL DEFAULT 'app',[CategoryID] int NOT NULL DEFAULT 0,[Pattern] nvarchar NOT NULL DEFAULT '',[Process] nvarchar NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS "SiteAppCategoryModels" ([SiteID] INTEGER PRIMARY KEY,[CategoryID] int NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS "ImportSourceModels" ([ID] INTEGER PRIMARY KEY,[Key] nvarchar NOT NULL,[SinceDay] INTEGER NULL,[Host] nvarchar NOT NULL DEFAULT '',[SharedUntil] INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS "ImportSlotModels" ([Kind] INTEGER NOT NULL,[ItemID] INTEGER NOT NULL,[Slot] INTEGER NOT NULL,[SourceID] INTEGER NOT NULL,[Seen] INTEGER NOT NULL DEFAULT 0,[Given] INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (Kind,ItemID,Slot,SourceID)) WITHOUT ROWID;
@@ -82,10 +83,14 @@ pub const RUST_TABLES: &[&str] = &[
     "TitleHourLogModels",
 ];
 
+/// Columns added to [`RUST_SCHEMA`] later.
+const RUST_LATE_COLUMNS: &[(&str, &str, &str)] = &[("CategoryRuleModels", "Process", "nvarchar NOT NULL DEFAULT ''")];
+
 /// Rules and websites of categories that are gone (deleted by 1.x, which does not know these tables). Rules of a kind
 /// this version does not know are left alone.
 const DROP_OWNERLESS: &str = "
 DELETE FROM CategoryRuleModels WHERE (Kind='app' AND CategoryID NOT IN (SELECT ID FROM CategoryModels))
+  OR (Kind='title' AND CategoryID<>0 AND CategoryID NOT IN (SELECT ID FROM CategoryModels))
   OR (Kind='site' AND CategoryID NOT IN (SELECT ID FROM WebSiteCategoryModels));
 DELETE FROM SiteAppCategoryModels WHERE CategoryID NOT IN (SELECT ID FROM CategoryModels) OR SiteID NOT IN (SELECT ID FROM WebSiteModels);
 ";
@@ -133,7 +138,10 @@ pub struct Db {
     pub(crate) share_web: Mutex<Option<crate::site_share::ShareMemo>>,
     /// Bumped by every write to the browse log on this connection (the `site_days` key; app writes leave it alone).
     pub(crate) web_gen: std::sync::atomic::AtomicU64,
-    /// Bumped when window titles of days before today change, by hand or by a late record.
+    /// Memo of the time that windows of days before today move ([`crate::window_rules`]).
+    pub(crate) title_moves: Mutex<Option<crate::window_rules::TitleMemo>>,
+    /// Bumped when window titles of days before today change, by hand or by a late record, and with every change of the
+    /// rules about them.
     pub(crate) title_gen: std::sync::atomic::AtomicU64,
     /// Bumped when the whole content is replaced ([`Db::replace_from`]) and when browse rows are deleted; part of every
     /// path-keyed cache key.
@@ -225,6 +233,7 @@ impl Db {
             conn: Mutex::new(conn),
             site_days: Mutex::new(None),
             share_web: Mutex::new(None),
+            title_moves: Mutex::new(None),
             web_gen: Default::default(),
             title_gen: Default::default(),
             epoch: Default::default(),
@@ -419,6 +428,7 @@ impl Db {
         // Whatever happened, cached results may describe the old content.
         *self.site_days.lock() = None;
         *self.share_web.lock() = None;
+        *self.title_moves.lock() = None;
         *self.stats_memo.lock() = None;
         self.web_changed();
         self.titles_changed();
@@ -509,14 +519,24 @@ fn names_of(conn: &Connection, kind: &str) -> Result<std::collections::HashSet<S
 
 /// Create the tables and late columns that are missing, without the indexes: enough to read everything once.
 pub(crate) fn complete_tables(conn: &Connection) -> Result<()> {
-    add_tables(conn, &mut MigrateReport::default())?;
+    let mut rep = MigrateReport::default();
+    add_tables(conn, &mut rep)?;
+    add_rust_tables(conn, &mut rep)
+}
+
+fn add_rust_tables(conn: &Connection, rep: &mut MigrateReport) -> Result<()> {
     conn.execute_batch(RUST_SCHEMA).context("create 2.0 tables")?;
+    add_columns(conn, RUST_LATE_COLUMNS, rep)?;
     conn.execute_batch(DROP_OWNERLESS).context("drop rules without a category")
 }
 
 fn add_tables(conn: &Connection, rep: &mut MigrateReport) -> Result<()> {
     conn.execute_batch(SCHEMA).context("create tables")?;
-    for (table, column, ty) in LATE_COLUMNS {
+    add_columns(conn, LATE_COLUMNS, rep)
+}
+
+fn add_columns(conn: &Connection, columns: &[(&str, &str, &str)], rep: &mut MigrateReport) -> Result<()> {
+    for (table, column, ty) in columns {
         if !has_column(conn, table, column)? {
             conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN [{column}] {ty}")).with_context(|| format!("add {table}.{column}"))?;
             rep.new_columns.push(format!("{table}.{column}"));
@@ -534,8 +554,7 @@ pub(crate) fn migrate(conn: &Connection) -> Result<MigrateReport> {
     rep.tables_ms = t0.elapsed().as_millis();
     let t1 = Instant::now();
     conn.execute_batch(INDEXES).context("create indexes")?;
-    conn.execute_batch(RUST_SCHEMA).context("create 2.0 tables")?;
-    conn.execute_batch(DROP_OWNERLESS).context("drop rules without a category")?;
+    add_rust_tables(conn, &mut rep)?;
     rep.indexes_ms = t1.elapsed().as_millis();
     let (tables1, indexes1) = (names_of(conn, "table")?, names_of(conn, "index")?);
     rep.new_tables = tables1.difference(&tables0).cloned().collect();
@@ -602,6 +621,20 @@ mod tests {
         assert!(again.to_string().contains("new tables: none"));
     }
 
+    #[test]
+    fn rules_get_their_late_column() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE CategoryRuleModels ([ID] INTEGER PRIMARY KEY,[Kind] nvarchar NOT NULL DEFAULT 'app',[CategoryID] int NOT NULL DEFAULT 0,[Pattern] nvarchar NOT NULL DEFAULT '');
+             CREATE TABLE CategoryModels ([ID] INTEGER PRIMARY KEY,[Name] nvarchar); INSERT INTO CategoryModels VALUES (1,'a');
+             INSERT INTO CategoryRuleModels (Kind, CategoryID, Pattern) VALUES ('app',1,'x');",
+        )
+        .unwrap();
+        assert!(migrate(&c).unwrap().new_columns.contains(&"CategoryRuleModels.Process".to_string()));
+        assert_eq!(c.query_row("SELECT Pattern||Process FROM CategoryRuleModels", [], |r| r.get::<_, String>(0)).unwrap(), "x");
+        assert!(migrate(&c).unwrap().new_columns.is_empty());
+    }
+
     /// 1.x must be able to open the file afterwards: its eight tables keep their definition and rows, and the only
     /// new tables are the ones it never looks at.
     #[test]
@@ -636,13 +669,13 @@ mod tests {
         c.execute_batch(
             "INSERT INTO CategoryModels (ID, Name) VALUES (1,'a'); INSERT INTO WebSiteCategoryModels (ID, Name) VALUES (2,'w');
              INSERT INTO WebSiteModels (ID, Domain) VALUES (1,'a.com'),(2,'b.com');
-             INSERT INTO CategoryRuleModels (ID, Kind, CategoryID, Pattern) VALUES (1,'app',1,'x'),(2,'app',2,'x'),(3,'site',2,'x'),(4,'site',1,'x'),(5,'title',9,'x');
+             INSERT INTO CategoryRuleModels (ID, Kind, CategoryID, Pattern) VALUES (1,'app',1,'x'),(2,'app',2,'x'),(3,'site',2,'x'),(4,'site',1,'x'),(5,'title',9,'x'),(6,'title',0,'x'),(7,'title',1,'x');
              INSERT INTO SiteAppCategoryModels VALUES (1,1),(2,7),(3,1);",
         )
         .unwrap();
         migrate(&c).unwrap();
         let list = |sql: &str| c.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
-        assert_eq!(list("SELECT group_concat(ID) FROM CategoryRuleModels"), "1,3,5");
+        assert_eq!(list("SELECT group_concat(ID) FROM CategoryRuleModels"), "1,3,6,7");
         assert_eq!(list("SELECT group_concat(SiteID) FROM SiteAppCategoryModels"), "1");
     }
 

@@ -207,6 +207,14 @@ fn add_categories(tx: &Connection, src: &Connection, ids: &Ids, rep: &mut MergeR
             }
         }
     }
+    let mut s = src.prepare("SELECT Process, Pattern, CategoryID FROM CategoryRuleModels WHERE Kind='title' ORDER BY ID")?;
+    let mut rows = s.query([])?;
+    while let Some(r) = rows.next()? {
+        let cat: i64 = r.get(2)?;
+        if cat == 0 || app_cats.contains_key(&cat) {
+            to.window_rule(&r.get::<_, String>(0)?, &r.get::<_, String>(1)?, app_cats.get(&cat))?;
+        }
+    }
     let mut s = src.prepare("SELECT SiteID, CategoryID FROM SiteAppCategoryModels ORDER BY SiteID")?;
     let mut rows = s.query([])?;
     while let Some(r) = rows.next()? {
