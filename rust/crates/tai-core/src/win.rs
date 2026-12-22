@@ -575,6 +575,59 @@ pub fn error_box(title: &str, text: &str) {
     }
 }
 
+/// Give this process an explicit AppUserModelID, the one its notifications are sent under. Call before any window.
+pub fn set_app_id(id: &str) -> windows::core::Result<()> {
+    use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+    unsafe { SetCurrentProcessExplicitAppUserModelID(&windows::core::HSTRING::from(id)) }
+}
+
+fn app_id_key(id: &str) -> windows::core::HSTRING {
+    format!(r"Software\Classes\AppUserModelId\{id}").into()
+}
+
+/// Register the name and icon shown on this AppUserModelID's notifications (HKCU). Windows drops notifications of an
+/// unknown id, and without the installer (portable, Scoop) no start menu shortcut makes it known.
+pub fn register_app_id(id: &str, name: &str, icon: &Path) -> windows::core::Result<()> {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+    let key = app_id_key(id);
+    for (value, text) in [("DisplayName", HSTRING::from(name)), ("IconUri", HSTRING::from(icon.as_os_str()))] {
+        // The size includes the terminating NUL.
+        let size = (text.len() as u32 + 1) * 2;
+        unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, &key, &HSTRING::from(value), REG_SZ.0, Some(text.as_ptr().cast()), size).ok()? };
+    }
+    Ok(())
+}
+
+fn toast(title: &str, body: &str) -> windows::core::Result<windows::UI::Notifications::ToastNotification> {
+    use windows::core::{h, HSTRING};
+    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager, ToastTemplateType};
+    let xml = ToastNotificationManager::GetTemplateContent(ToastTemplateType::ToastText02)?;
+    let slots = xml.GetElementsByTagName(h!("text"))?;
+    for (i, text) in [title, body].into_iter().enumerate() {
+        slots.Item(i as u32)?.AppendChild(&xml.CreateTextNode(&HSTRING::from(text))?)?;
+    }
+    ToastNotification::CreateToastNotification(&xml)
+}
+
+/// Show a Windows notification under a registered AppUserModelID. Windows drops it without an error when notifications
+/// are switched off, see [`toasts_blocked`].
+pub fn show_toast(id: &str, title: &str, body: &str) -> windows::core::Result<()> {
+    use windows::UI::Notifications::ToastNotificationManager;
+    com_init();
+    ToastNotificationManager::CreateToastNotifierWithId(&windows::core::HSTRING::from(id))?.Show(&toast(title, body)?)
+}
+
+/// Notifications are switched off in the Windows settings, for everything or for this registered AppUserModelID.
+/// false when Windows does not say.
+pub fn toasts_blocked(id: &str) -> bool {
+    use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
+    com_init();
+    ToastNotificationManager::CreateToastNotifierWithId(&windows::core::HSTRING::from(id))
+        .and_then(|n| n.Setting())
+        .is_ok_and(|s| s != NotificationSetting::Enabled)
+}
+
 /// Initialize COM (multithreaded) for the current thread.
 pub fn com_init() {
     use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
@@ -718,6 +771,38 @@ mod tests {
         for w in [WinTraits { tool: true, ..normal }, WinTraits { minimized: true, ..normal }] {
             assert!(!is_passthrough(&w, false) && !is_normal_target(&w), "{w:?}");
         }
+    }
+
+    /// A registered id is enough for Windows to take a notification (no start menu shortcut). Silent: it goes straight
+    /// to the notification centre and is removed again. Needs notifications switched on in the Windows settings.
+    /// `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn registered_id_can_show_a_toast() {
+        use windows::core::HSTRING;
+        use windows::Win32::System::Registry::{RegDeleteTreeW, HKEY_CURRENT_USER};
+        use windows::UI::Notifications::ToastNotificationManager;
+        com_init();
+        let id = "io.github.woijfwefw.tai.unittest";
+        let hid = HSTRING::from(id);
+        register_app_id(id, "Tai test", Path::new(r"C:\nowhere\icon.png")).unwrap();
+        let blocked = toasts_blocked(id);
+        let shown = (|| {
+            let t = toast("A & B <c>", "text")?;
+            t.SetSuppressPopup(true)?;
+            ToastNotificationManager::CreateToastNotifierWithId(&hid)?.Show(&t)?;
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let history = ToastNotificationManager::History()?;
+            let list = history.GetHistoryWithId(&hid)?;
+            let found = (list.Size()?, list.GetAt(0)?.Content()?.GetXml()?.to_string());
+            history.ClearWithId(&hid)?;
+            windows::core::Result::Ok(found)
+        })();
+        unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, &app_id_key(id)).ok().unwrap() };
+        assert!(!blocked, "notifications are switched off in the Windows settings");
+        let (n, xml) = shown.unwrap();
+        assert_eq!(n, 1);
+        assert!(xml.contains("A &amp; B &lt;c&gt;"), "{xml}");
     }
 
     #[test]

@@ -121,8 +121,28 @@ export interface LegacyImportResult {
 }
 
 export interface Link { Name: string; ProcessList: string[] }
+/** App and site categories are separate tables: `category` = app category, `siteCategory` = site category. */
+export type ReminderKind = "app" | "site" | "category" | "siteCategory";
+/** Usage reminder: a notification once the target's time today reaches `Minutes`, at most once a day. */
+export interface Reminder {
+  /** Unique, never reused (creation time in ms). */
+  Id: number;
+  Kind: ReminderKind;
+  TargetId: number;
+  /** Display name when the rule was made (shown when the target is gone). */
+  Name: string;
+  /** 1–1440. */
+  Minutes: number;
+  Enabled: boolean;
+}
+/** A rule's target now. `seconds` = today; `missing` = the app / site / category no longer exists. */
+export interface ReminderInfo { id: number; name: string; iconFile: string; color: string; seconds: number; fired: boolean; missing: boolean }
+/** `blocked`: notifications are switched off in the Windows settings. */
+export interface ReminderState { rules: ReminderInfo[]; blocked: boolean }
 export interface Config {
   Links: Link[];
+  /** New in 2.0. */
+  Reminders: Reminder[];
   General: {
     IsStartatboot: boolean;
     Theme: number;
@@ -497,6 +517,7 @@ export const api = {
   setPaused: (paused: boolean) => call<Status>("set_paused", { paused }),
   config: () => call<Config>("get_config"),
   saveConfig: (config: Config) => call<void>("save_config", { config }),
+  reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
   /** `retry`: start the extension server again first when it should run but does not. */
   info: (retry = false) => call<AppInfo>("app_info", { retry }),
 

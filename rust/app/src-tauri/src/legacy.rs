@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use tai_core::legacy::{self, Env, ImportError, LegacyCandidate, LegacyStatus};
 use tai_core::tracker::Tracker;
+use tai_core::Config;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::{is_sandbox, AppState};
@@ -133,7 +134,11 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
     // Settings: the 1.x config, with 2.0's own autostart choice kept.
     let current = shared.config.read().clone();
     let mut config_imported = false;
-    if let Some(cfg) = legacy::merged_config(&dir, &current) {
+    let old_config = legacy::merged_config(&dir, &current);
+    let has_config = old_config.is_some();
+    // No usable 1.x settings: keep 2.0's, but not the reminders, whose ids belong to the replaced database.
+    let old_config = old_config.or_else(|| (!current.reminders.is_empty()).then(|| Config { reminders: vec![], ..current.clone() }));
+    if let Some(cfg) = old_config {
         if let Err(e) = cfg.save(&st.config_path) {
             log::error!("legacy import: save config: {e:#}");
             let back = legacy::restore(&shared.db, report.backup.as_deref().map(Path::new));
@@ -151,7 +156,7 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
         }
         crate::diagnostics::apply_level(&cfg);
         shared.set_config(cfg);
-        config_imported = true;
+        config_imported = has_config;
     }
 
     restart(shared.config.read().general.is_web_enabled);

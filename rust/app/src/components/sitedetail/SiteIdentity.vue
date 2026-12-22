@@ -9,6 +9,7 @@ import { api, type IgnoreState, type WebSite } from "../../lib/api";
 import { fail, state, toast, webCategoryOf } from "../../lib/store";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
 import { clearSiteData, editSiteAlias, siteMenu, siteName, toggleIgnoreSite } from "../../lib/actions";
+import { reminderItem, siteTarget } from "../../lib/reminders";
 import { copyText, openMenu } from "../../lib/ui";
 import { normalizeColor } from "../../lib/charts";
 import { Avatar, Badge, IconButton, Select, Skeleton, type SelectOption } from "../ui";
@@ -75,6 +76,7 @@ function moreMenu(e: MouseEvent) {
   openMenu(e, [
     { label: "复制域名", icon: "copy", run: copyDomain },
     { label: "设置别名", icon: "edit", run: editAlias },
+    ...(props.site ? [reminderItem(siteTarget(props.site))] : []),
     "-",
     { label: "清空统计", icon: "trash", danger: true, run: clear },
   ]);

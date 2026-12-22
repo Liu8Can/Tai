@@ -411,6 +411,15 @@ impl Db {
         Ok(v.unwrap_or(0))
     }
 
+    /// One app's seconds on one day, capped at 24 h; 0 when it is left out of statistics.
+    pub fn app_day_seconds(&self, app_id: i64, day: NaiveDate) -> Result<i64> {
+        let c = self.conn();
+        let days = merged_days(&format!("AND AppModelID = ?3{}", self.stats_excl(&c, "AppModelID")?));
+        let v: Option<i64> =
+            c.query_row(&format!("SELECT SUM(Time) FROM ({days})"), params![date_start(day), date_end(day), app_id], |r| r.get(0))?;
+        Ok(v.unwrap_or(0))
+    }
+
     /// 24 hourly buckets for `date`, optionally for a single app.
     pub fn hourly(&self, date: NaiveDate, app_id: Option<i64>) -> Result<Vec<Bucket>> {
         let c = self.conn();

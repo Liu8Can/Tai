@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // 成员页左上 · 身份 + 事实 (design 16 §8.1, mock cat_rd2/combo gen.py facts_card): category emoji 30 · name (16/600) +
-// colour dot · muted "应用分类 · 颜色 #f34971" · 编辑 (CategoryEditor) · ⋯ (删除分类 / 新建分类); then 8 key/value
+// colour dot · muted "应用分类 · 颜色 #f34971" · 编辑 (CategoryEditor) · ⋯ (设提醒… / 删除分类 / 新建分类); then 8 key/value
 // rows of 30 px (sites: 7, no 目录匹配). Period words come from lib/categories catWords (§9).
 import { computed } from "vue";
 import { iconUrl, type CatalogKind, type Category } from "../../lib/api";
 import type { AnyCategory, CatInfo, CatWords } from "../../lib/categories";
+import { categoryTarget, reminderItem } from "../../lib/reminders";
 import { openMenu } from "../../lib/ui";
 import Icon from "../Icon.vue";
 import { Button, IconButton } from "../ui";
@@ -57,6 +58,7 @@ const emoji = computed(() => iconUrl(props.info.iconFile));
 const colorText = computed(() => (props.cat?.color ? props.cat.color.toLowerCase() : ""));
 function more(ev: MouseEvent) {
   openMenu(ev, [
+    ...(props.cat ? [reminderItem(categoryTarget(props.kind, props.info))] : []),
     { label: "删除分类", icon: "trash", danger: true, disabled: !props.cat, run: () => emit("remove") },
     { label: "新建分类", icon: "plus", run: () => emit("create") },
   ]);

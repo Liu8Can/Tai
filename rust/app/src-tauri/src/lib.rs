@@ -7,6 +7,7 @@ mod diagnostics;
 mod insight_app;
 mod insight_web;
 mod legacy;
+mod notify;
 mod tray;
 
 use std::borrow::Cow;
@@ -304,6 +305,7 @@ pub fn run() {
     diagnostics::init_log(&root);
     log::info!("Tai {} starting, root {}", env!("CARGO_PKG_VERSION"), root.display());
     diagnostics::enable_crash_restart();
+    notify::init();
 
     let config_path = root.join("Data").join("AppConfig.json");
     let config = Config::load(&config_path).unwrap_or_else(|e| {
@@ -362,6 +364,8 @@ pub fn run() {
                     w.broadcast(msg);
                 }
             }));
+            let h5 = handle.clone();
+            *shared.on_reminder.lock() = Some(Box::new(move |n| notify::show(&h5, n)));
 
             let cfg = shared.config.read().clone();
             *app.state::<AppState>().tracker.lock() = Some(Tracker::start(shared.clone()));
@@ -451,6 +455,7 @@ pub fn run() {
             set_paused,
             commands::get_config,
             commands::save_config,
+            commands::reminder_state,
             commands::app_info,
             commands::app_usage,
             commands::app_usage_in_hour,

@@ -8,6 +8,7 @@ import { clearAppData, displayName, editAppAlias, toggleIgnoreApp, toggleWhiteAp
 import { appCats } from "../../lib/charts";
 import { fail, state, toast } from "../../lib/store";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
+import { appTarget, reminderItem } from "../../lib/reminders";
 import { ym } from "../../lib/time";
 import { copyText, openMenu } from "../../lib/ui";
 import AppIcon from "../AppIcon.vue";
@@ -78,6 +79,7 @@ function more(ev: MouseEvent) {
   openMenu(ev, [
     { label: "启动应用", icon: "play", disabled: !a.file, run: () => api.openPath(a.file).catch(fail) },
     { label: "设置别名…", icon: "edit", run: alias },
+    reminderItem(appTarget(a)),
     { label: "复制进程名", icon: "copy", run: () => copyText(a.name).then(() => toast("已复制")) },
     { label: "复制应用路径", icon: "copy", disabled: !a.file, run: () => copyText(a.file).then(() => toast("已复制")) },
     ...(whiteOn.value

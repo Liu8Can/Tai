@@ -56,6 +56,8 @@ export function fail(e: unknown) {
 
 export async function loadCategories() {
   [state.categories, state.webCategories] = await Promise.all([api.categories(), api.webCategories()]);
+  // Deleting a category also deletes its reminders: pick that up, or the next save would bring them back.
+  if (state.config?.Reminders.length) state.config = await api.config();
 }
 
 export function categoryOf(id: number): { name: string; color: string; iconFile: string } {

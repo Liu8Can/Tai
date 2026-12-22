@@ -3,6 +3,8 @@ import TopBar from "./components/TopBar.vue";
 import Overlay from "./components/Overlay.vue";
 import LegacyImport from "./components/LegacyImport.vue";
 import NewCategoryHost from "./components/NewCategoryHost.vue";
+import ReminderDialog from "./components/ReminderDialog.vue";
+import { reminderReq } from "./lib/reminders";
 import { computed, ref } from "vue";
 import { useRoute } from "vue-router";
 
@@ -32,6 +34,7 @@ function resetScroll() {
     <Overlay />
     <LegacyImport />
     <NewCategoryHost />
+    <ReminderDialog v-if="reminderReq" />
   </div>
 </template>
 

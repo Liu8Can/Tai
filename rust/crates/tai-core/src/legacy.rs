@@ -501,7 +501,8 @@ fn copy_missing(src: &Path, dst: &Path) -> usize {
 }
 
 /// The 1.x settings, keeping 2.0's own autostart choice. Read-only: a missing or unreadable file gives None
-/// (unlike [`Config::load`], which would write defaults into the 1.x folder).
+/// (unlike [`Config::load`], which would write defaults into the 1.x folder). Reminders are not carried over: they
+/// name their targets by database id, and the import replaces the database.
 pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
     let text = std::fs::read_to_string(src_dir.join("Data").join("AppConfig.json")).ok()?;
     let mut c: Config = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
@@ -826,7 +827,9 @@ mod tests {
         let mut cur = Config::default();
         cur.general.log_level = "debug".into();
         cur.general.show_tray_icon = false;
+        cur.reminders = vec![crate::config::Reminder::default()];
         let c = merged_config(&src, &cur).unwrap();
+        assert!(c.reminders.is_empty(), "their ids belong to the replaced database");
         assert!(!c.general.is_startatboot, "2.0's autostart choice is kept");
         assert_eq!(c.general.log_level, "debug", "2.0's log level is kept");
         assert!(!c.general.show_tray_icon, "2.0's tray icon choice is kept");

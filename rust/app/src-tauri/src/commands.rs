@@ -5,8 +5,9 @@ use std::sync::Arc;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
-use tai_core::config::Config;
+use tai_core::config::{Config, Reminder, ReminderKind};
 use tai_core::models::*;
+use tai_core::reminders::ReminderInfo;
 use tai_core::tracker::{Shared, Status};
 use tauri::{AppHandle, Manager, State};
 
@@ -63,6 +64,32 @@ pub fn save_config(app: AppHandle, st: State<AppState>, config: Config) -> R<()>
         crate::tray::set_visible(&app, config.general.show_tray_icon);
     }
     Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderState {
+    rules: Vec<ReminderInfo>,
+    /// Windows shows no notifications (switched off in its settings).
+    blocked: bool,
+}
+
+/// Target name, icon and today's time of each rule in 设置 › 提醒 (`rules` may be newer than the saved ones).
+#[tauri::command(async)]
+pub fn reminder_state(app: AppHandle, st: State<AppState>, rules: Vec<Reminder>) -> R<ReminderState> {
+    let infos = st.shared.reminder_infos(&rules).map_err(e("reminder_state"))?;
+    Ok(ReminderState { blocked: !rules.is_empty() && crate::notify::blocked(&app), rules: infos })
+}
+
+/// A deleted category takes its reminders with it: SQLite gives its id to the next new category.
+fn drop_category_reminders(app: AppHandle, st: State<AppState>, kind: ReminderKind, id: i64) -> R<()> {
+    let mut cfg = st.shared.config.read().clone();
+    let n = cfg.reminders.len();
+    cfg.reminders.retain(|r| r.kind != kind || r.target_id != id);
+    if cfg.reminders.len() == n {
+        return Ok(());
+    }
+    save_config(app, st, cfg)
 }
 
 #[derive(Serialize)]
@@ -299,8 +326,9 @@ pub fn save_category(st: State<AppState>, category: Category) -> R<i64> {
 }
 
 #[tauri::command]
-pub fn delete_category(st: State<AppState>, id: i64) -> R<()> {
-    shared(&st).db.delete_category(id).map_err(e("delete_category"))
+pub fn delete_category(app: AppHandle, st: State<AppState>, id: i64) -> R<()> {
+    shared(&st).db.delete_category(id).map_err(e("delete_category"))?;
+    drop_category_reminders(app, st, ReminderKind::Category, id)
 }
 
 // ------------------------------------------------------------------ web
@@ -429,8 +457,9 @@ pub fn save_web_category(st: State<AppState>, category: WebCategory) -> R<i64> {
 }
 
 #[tauri::command]
-pub fn delete_web_category(st: State<AppState>, id: i64) -> R<()> {
-    shared(&st).db.delete_web_category(id).map_err(e("delete_web_category"))
+pub fn delete_web_category(app: AppHandle, st: State<AppState>, id: i64) -> R<()> {
+    shared(&st).db.delete_web_category(id).map_err(e("delete_web_category"))?;
+    drop_category_reminders(app, st, ReminderKind::SiteCategory, id)
 }
 
 // ------------------------------------------------------------------ data management

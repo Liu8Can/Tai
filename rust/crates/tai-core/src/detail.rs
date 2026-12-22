@@ -1666,6 +1666,24 @@ impl Db {
         })
     }
 
+    /// One site's seconds on one day, counted like on its detail page: the whole domain for the main domain's root
+    /// site, else the site alone; each clock hour at most one hour.
+    pub fn site_day_seconds(&self, site_id: i64, day: NaiveDate) -> Result<i64> {
+        let c = self.conn();
+        let g = site_groups_cached(self, &c)?;
+        let ids = g.members.get(&site_id).cloned().unwrap_or_else(|| vec![site_id]);
+        let v = c.query_row(
+            &format!(
+                "SELECT COALESCE(SUM(h),0) FROM (SELECT MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) h FROM WebBrowseLogModels
+                 WHERE LogTime>=?1 AND LogTime<=?2 AND SiteId IN ({}) GROUP BY LogTime)",
+                id_list(&ids)
+            ),
+            [crate::catalog::ds(day), crate::catalog::de(day)],
+            |r| r.get(0),
+        )?;
+        Ok(v)
+    }
+
     /// Everything the site detail page needs. When `site_id` is its main domain's root site, the whole domain
     /// (sub-domains included) is counted; any other site is counted alone.
     pub fn site_detail(&self, site_id: i64, a: DetailArgs) -> Result<SiteDetail> {

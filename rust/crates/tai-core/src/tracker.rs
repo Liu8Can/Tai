@@ -18,6 +18,7 @@ use parking_lot::{Mutex, RwLock};
 use crate::config::Config;
 use crate::db::Db;
 use crate::filter::Filter;
+use crate::reminders::{Fired, Notice};
 use crate::session::{Engine, Observation, Observed, Segment, State};
 #[cfg(windows)]
 use crate::session::PadWatch;
@@ -34,6 +35,8 @@ pub struct Status {
 pub type StatusHook = Box<dyn Fn(&Status) + Send + Sync>;
 /// Browser-extension signal callback (`"sleep"` / `"wake"`), see [`Shared::on_web`].
 pub type WebHook = Box<dyn Fn(&'static str) + Send + Sync>;
+/// A usage reminder fired, see [`Shared::on_reminder`].
+pub type ReminderHook = Box<dyn Fn(Notice) + Send + Sync>;
 
 /// Sleep windows kept for clipping late browser records (the extension resends failed records every 10 s).
 const WEB_WINDOW_KEEP_HOURS: i64 = 48;
@@ -84,6 +87,10 @@ pub struct Shared {
     /// Called from the tracker thread with `"sleep"` when counting stops (Away / Locked / Paused) and `"wake"` when
     /// it resumes; a suspend gap while counting sends both. The shell forwards them to the browser extensions.
     pub on_web: Mutex<Option<WebHook>>,
+    /// Called from the tracker or an extension thread for each reminder that fires; the shell shows the notification.
+    pub on_reminder: Mutex<Option<ReminderHook>>,
+    /// The reminders that fired today; None until first needed (then read from disk).
+    pub(crate) reminders_fired: Mutex<Option<Fired>>,
     web_gate: Mutex<WebGate>,
 }
 
@@ -102,6 +109,8 @@ impl Shared {
             on_update: Mutex::new(None),
             on_status: Mutex::new(None),
             on_web: Mutex::new(None),
+            on_reminder: Mutex::new(None),
+            reminders_fired: Mutex::new(None),
             web_gate: Mutex::new(WebGate::default()),
         })
     }
@@ -596,6 +605,7 @@ fn write(shared: &Shared, segs: Vec<Segment>) {
             }
         }
     }
+    shared.check_reminders();
     shared.notify();
 }
 

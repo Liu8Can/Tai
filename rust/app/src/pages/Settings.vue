@@ -28,6 +28,7 @@ import ThemePicker from "../components/settings/ThemePicker.vue";
 import DateRange from "../components/settings/DateRange.vue";
 import LinkGroups from "../components/settings/LinkGroups.vue";
 import SettingsGlance from "../components/settings/SettingsGlance.vue";
+import ReminderRules from "../components/settings/ReminderRules.vue";
 import RuleStats from "../components/settings/RuleStats.vue";
 import UsageHistory from "../components/settings/UsageHistory.vue";
 import RangeBars from "../components/settings/RangeBars.vue";
@@ -144,6 +145,7 @@ const SECTIONS = [
   { id: "overview", label: "概览", icon: "home" },
   { id: "web", label: "网站统计", icon: "globe" },
   { id: "behavior", label: "行为", icon: "eyeoff" },
+  { id: "reminders", label: "提醒", icon: "bell" },
   { id: "links", label: "关联", icon: "link" },
   { id: "data", label: "数据", icon: "database" },
   { id: "about", label: "关于", icon: "info" },
@@ -157,6 +159,7 @@ const SECTION_ACCENT: Record<SectionId, string> = {
   overview: "var(--chart-1)",
   web: "var(--web)",
   behavior: "var(--chart-3)",
+  reminders: "var(--chart-6)",
   links: "var(--chart-4)",
   data: "var(--chart-2)",
   about: "var(--chart-8)",
@@ -181,6 +184,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
             : { t: "未启动", c: "var(--destructive)", dot: true }
         : { t: "…" },
     behavior: { t: String(b.IgnoreProcessList.length + b.IgnoreURLList.length) },
+    reminders: { t: String(c.Reminders.filter((r) => r.Enabled).length) },
     links: { t: c.Links.length ? `${live}/${c.Links.length}` : "0" },
     about: { t: info.value ? `v${info.value.version}` : "" },
   };
@@ -659,6 +663,17 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
               io
             />
           </SettingRow>
+        </SettingSection>
+
+        <!-- 提醒 -->
+        <SettingSection
+          id="reminders"
+          :accent="SECTION_ACCENT.reminders"
+          title="提醒"
+          description="当天用到设定的时长时，弹出 Windows 通知"
+          footer="每条提醒每天最多弹一次。给主域名设的提醒会算上子域名，和网站详情页一致。网页的时长在离开网页或切换到别的窗口时才记下，所以网站提醒可能会晚一些。"
+        >
+          <ReminderRules v-model="cfg.Reminders" :web-on="cfg.General.IsWebEnabled" />
         </SettingSection>
 
         <!-- 关联 -->

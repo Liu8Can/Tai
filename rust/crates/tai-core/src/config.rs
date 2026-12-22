@@ -151,12 +151,56 @@ impl Default for Link {
     }
 }
 
+/// What a [`Reminder`] watches. App and site categories are separate tables, so their ids overlap.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ReminderKind {
+    #[default]
+    App,
+    Site,
+    Category,
+    SiteCategory,
+}
+
+/// Longest limit of a [`Reminder`]: a whole day.
+pub const REMINDER_MINUTES_MAX: u32 = 24 * 60;
+
+/// A usage reminder (#416, #276): a notification once the target's time today reaches `minutes`, at most once a day
+/// (see `reminders.rs`). New in the Rust version; 1.x ignores the unknown `Reminders` key.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Reminder {
+    /// Unique and never reused (creation time in ms): the rules that fired today are remembered by it.
+    pub id: i64,
+    pub kind: ReminderKind,
+    /// App / site / category id in the database.
+    pub target_id: i64,
+    /// The target's display name when the rule was made, shown when the target no longer exists.
+    pub name: String,
+    pub minutes: u32,
+    pub enabled: bool,
+}
+
+impl Default for Reminder {
+    fn default() -> Self {
+        Self { id: 0, kind: ReminderKind::App, target_id: 0, name: String::new(), minutes: 60, enabled: true }
+    }
+}
+
+impl Reminder {
+    /// The limit in minutes; values outside one minute to one day (a hand-edited file) are clamped.
+    pub fn limit_minutes(&self) -> i64 {
+        self.minutes.clamp(1, REMINDER_MINUTES_MAX) as i64
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Config {
     pub links: Vec<Link>,
     pub general: General,
     pub behavior: Behavior,
+    pub reminders: Vec<Reminder>,
 }
 
 impl Config {
@@ -209,7 +253,7 @@ impl Config {
         let (g, b) = (&self.general, &self.behavior);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), autostart {}, tray icon {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), autostart {}, tray icon {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -221,6 +265,8 @@ impl Config {
             on(g.hide_ignored_in_stats),
             self.links.len(),
             self.links.iter().filter(|l| l.process_list.len() >= 2).count(),
+            self.reminders.len(),
+            self.reminders.iter().filter(|r| r.enabled).count(),
             on(g.is_startatboot),
             on(g.show_tray_icon),
             if g.log_level.is_empty() { "default" } else { g.log_level.as_str() },
@@ -260,6 +306,10 @@ impl Config {
         if old.links != self.links {
             let active = |c: &Config| c.links.iter().filter(|l| l.process_list.len() >= 2).count();
             out.push(format!("links {} ({} active) -> {} ({} active)", old.links.len(), active(old), self.links.len(), active(self)));
+        }
+        if old.reminders != self.reminders {
+            let on = |c: &Config| c.reminders.iter().filter(|r| r.enabled).count();
+            out.push(format!("reminders {} ({} on) -> {} ({} on)", old.reminders.len(), on(old), self.reminders.len(), on(self)));
         }
         if og.log_level != ng.log_level {
             out.push(format!("log level '{}' -> '{}'", og.log_level, ng.log_level));
@@ -344,15 +394,24 @@ mod tests {
         new.behavior.ignore_url_list = vec!["private.example.com".into()];
         new.links = vec![Link { name: "work".into(), process_list: vec!["code".into(), "term".into()] }];
         new.general.window_width = 1000.0;
+        new.reminders = vec![Reminder { id: 1, target_id: 3, name: "SecretSite".into(), ..Default::default() }];
         let d = new.switch_diff(&old);
         assert_eq!(
             d,
-            ["web stats off -> on", "ignored apps 0 -> 1 entries", "ignored urls 0 -> 1 entries", "links 0 (0 active) -> 1 (1 active)"]
+            [
+                "web stats off -> on",
+                "ignored apps 0 -> 1 entries",
+                "ignored urls 0 -> 1 entries",
+                "links 0 (0 active) -> 1 (1 active)",
+                "reminders 0 (0 on) -> 1 (1 on)"
+            ]
         );
         let s = new.summary();
         assert!(s.contains("web stats on") && s.contains("ignored apps 1") && s.contains("links 1 (1 active)"), "{s}");
+        assert!(s.contains("reminders 1 (1 on)"), "{s}");
         let all = format!("{d:?} {s}");
         assert!(!all.contains("secretgame") && !all.contains("private.example") && !all.contains("work"), "{all}");
+        assert!(!all.contains("SecretSite"), "{all}");
         assert!(old.switch_diff(&old).is_empty());
     }
 
@@ -374,9 +433,26 @@ mod tests {
         assert!(new.summary().contains("sleep watch on (3 min)"));
     }
 
+    /// #416: reminders are stored PascalCase like the rest; missing fields get defaults, odd limits are clamped.
+    #[test]
+    fn reminders_round_trip() {
+        let r = Reminder { id: 1700000000000, kind: ReminderKind::SiteCategory, target_id: 4, name: "视频".into(), minutes: 45, enabled: false };
+        let c = Config { reminders: vec![r], ..Default::default() };
+        let text = serde_json::to_string(&c).unwrap();
+        let want = r#""Reminders":[{"Id":1700000000000,"Kind":"siteCategory","TargetId":4,"Name":"视频","Minutes":45,"Enabled":false}]"#;
+        assert!(text.contains(want), "{text}");
+        assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), c);
+        let part: Config = serde_json::from_str(r#"{"Reminders":[{"Id":1,"TargetId":2,"Minutes":0}]}"#).unwrap();
+        let p = &part.reminders[0];
+        assert!(p.enabled && p.kind == ReminderKind::App);
+        assert_eq!(p.limit_minutes(), 1);
+        assert_eq!(Reminder { minutes: 99_999, ..Default::default() }.limit_minutes(), 1440);
+    }
+
     #[test]
     fn missing_fields_use_defaults_and_corrupt_file_recovers() {
         let c: Config = serde_json::from_str(r#"{"General":{"Theme":1}}"#).unwrap();
+        assert!(c.reminders.is_empty(), "a 1.x config (no key) has no reminders");
         assert!(c.behavior.is_sleep_watch);
         assert_eq!(c.behavior.away_ms(), 5 * 60 * 1000, "a 1.x config (no key) keeps the 5 min away rule");
         assert!(c.behavior.overlay_process_list.is_empty());

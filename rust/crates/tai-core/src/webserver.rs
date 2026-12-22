@@ -226,6 +226,7 @@ pub fn handle_text(shared: &Shared, text: &str) {
         log::error!("record web {}: {}", crate::url::domain(&n.url), crate::diag::scrub_urls(&format!("{e:#}")));
         return;
     }
+    shared.check_reminders();
     if !n.icon.is_empty() && n.icon.starts_with("http") {
         let (db, dir, url, icon) = (shared.db.clone(), shared.data_dir.join("WebFavicons"), n.url, n.icon);
         std::thread::spawn(move || {

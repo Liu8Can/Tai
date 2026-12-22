@@ -4,11 +4,12 @@
 // name + N 个 · time · share · 比较词 · a progress line with a 1.5 px tick at the previous period. Unused categories:
 // a two-column grid (上次 M/D) or, when the card has no room, one folded line that opens the same grid in a popover.
 // Every row is a drop target for dragged 未分类 rows (MIME application/x-tai-members); click → members page,
-// right-click → 编辑… / 删除 (not on 未分类). Row heights come from the page's ledger fit (layout.ts).
+// right-click → 编辑… / 设提醒… / 删除 (not on 未分类). Row heights come from the page's ledger fit (layout.ts).
 import { computed, ref } from "vue";
 import { catWords, cmpWord, itemNoun, lastText, type CatPage, type CatRow, type CatalogKind } from "../../lib/categories";
 import { normText } from "../../lib/catalog";
 import { hideTip, showTip, tip, tipRow, tipTitle, tipDivider } from "../../lib/charts";
+import { categoryTarget, reminderItem } from "../../lib/reminders";
 import type { Sel } from "../../lib/time";
 import { openMenu } from "../../lib/ui";
 import { Button, Popover, SearchInput, Segmented } from "../ui";
@@ -89,7 +90,7 @@ function rowTip(ev: MouseEvent, r: CatRow) {
       ...all.map((m) => tipRow(null, m.short, dur(m.total), { icon: m.iconFile, kind, muted: true })),
       hits.length > 0 && tipDivider(),
       hits.length > 0 && `<div style="font-size:11px;color:var(--foreground)">匹配：${hits.slice(0, 6).join("、")}</div>`,
-      `<div style="font-size:10.5px;color:var(--subtle-foreground);margin-top:4px">${r.id ? "点一下看成员 · 右键编辑或删除" : "点一下看成员"}</div>`,
+      `<div style="font-size:10.5px;color:var(--subtle-foreground);margin-top:4px">${r.id ? "点一下看成员 · 右键编辑、设提醒或删除" : "点一下看成员"}</div>`,
     ),
   );
 }
@@ -101,6 +102,7 @@ function menu(ev: MouseEvent, r: CatRow) {
   hideTip();
   openMenu(ev, [
     { label: "编辑…", icon: "edit", run: () => emit("edit", r.id) },
+    reminderItem(categoryTarget(props.kind, r.info)),
     { label: "删除", icon: "trash", danger: true, run: () => emit("remove", r.id) },
   ]);
 }

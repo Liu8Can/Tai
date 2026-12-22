@@ -4,6 +4,7 @@ import { api, type App, type WebSite } from "./api";
 import { state, toast, fail, saveConfig } from "./store";
 import { confirm, copyText, openMenu, prompt, type MenuEntry } from "./ui";
 import { NEW_CATEGORY } from "./newCategory";
+import { appTarget, reminderItem, siteTarget } from "./reminders";
 
 // blank / whitespace-only alias or description (seen in real data: " ") must not win over the process name
 export const displayName = (a: App) => a.alias?.trim() || a.description?.trim() || a.name;
@@ -101,6 +102,7 @@ export async function appMenu(ev: MouseEvent, a: App, router: Router, after?: ()
     { label: "启动应用", icon: "play", disabled: !a.file, run: () => api.openPath(a.file).catch(fail) },
     "-",
     { label: "设置别名", icon: "edit", run: async () => (await editAppAlias(a)) && after?.() },
+    reminderItem(appTarget(a)),
     { label: "复制应用名称", icon: "copy", run: () => copyText(a.name).then(() => toast("已复制")) },
     { label: "复制应用路径", icon: "copy", disabled: !a.file, run: () => copyText(a.file).then(() => toast("已复制")) },
     { label: "打开应用所在目录", icon: "folder", disabled: !a.file, run: () => api.revealInFolder(a.file).catch(fail) },
@@ -123,6 +125,7 @@ export async function siteMenu(ev: MouseEvent, s: WebSite, router: Router, after
     { label: "打开网站", icon: "external", run: () => api.openUrl(s.domain).catch(fail) },
     "-",
     { label: "设置别名", icon: "edit", run: async () => (await editSiteAlias(s)) && after?.() },
+    reminderItem(siteTarget(s)),
     { label: "复制域名", icon: "copy", run: () => copyText(s.domain).then(() => toast("已复制")) },
     "-",
     ig.byRegex
@@ -157,7 +160,7 @@ function categoryMenuAt(x: number, y: number, cats: { id: number; name: string }
   ]);
 }
 
-/** 应用 row: 打开详情 · 改分类 › · 设置别名… · 打开所在文件夹 · 复制进程名 · ─ · 忽略这个应用 / 取消忽略 ·
+/** 应用 row: 打开详情 · 改分类 › · 设置别名… · 设提醒… · 打开所在文件夹 · 复制进程名 · ─ · 忽略这个应用 / 取消忽略 ·
  *  加入白名单 / 移出白名单 (white-list mode only) · 清空统计. */
 export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
   const { clientX: x, clientY: y } = ev;
@@ -167,6 +170,7 @@ export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
     { label: "打开详情", icon: "chart", shortcut: "Enter", run: c.open },
     { label: "改分类", icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, c.categories, c.current, (id) => void c.setCategory(id)) },
     { label: "设置别名…", icon: "edit", run: async () => (await editAppAlias(a)) && c.after?.() },
+    reminderItem(appTarget(a)),
     { label: "打开所在文件夹", icon: "folder", disabled: !a.file, run: () => api.revealInFolder(a.file).catch(fail) },
     { label: "复制进程名", icon: "copy", run: () => copyText(a.name).then(() => toast("已复制")) },
     "-",
@@ -196,7 +200,7 @@ export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
   ]);
 }
 
-/** 网站 row: 打开详情 · 改分类 › · 设置别名… · 在浏览器里打开 · 复制域名 · ─ · 忽略这个网站 / 取消忽略. */
+/** 网站 row: 打开详情 · 改分类 › · 设置别名… · 设提醒… · 在浏览器里打开 · 复制域名 · ─ · 忽略这个网站 / 取消忽略. */
 export async function siteListMenu(ev: MouseEvent, s: WebSite, c: ListMenuCtx) {
   const { clientX: x, clientY: y } = ev;
   const ig = await api.urlIgnoreState(s.domain).catch(() => ({ ignored: false, byRegex: false, whiteListed: false }));
@@ -204,6 +208,7 @@ export async function siteListMenu(ev: MouseEvent, s: WebSite, c: ListMenuCtx) {
     { label: "打开详情", icon: "chart", shortcut: "Enter", run: c.open },
     { label: "改分类", icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, c.categories, c.current, (id) => void c.setCategory(id)) },
     { label: "设置别名…", icon: "edit", run: async () => (await editSiteAlias(s)) && c.after?.() },
+    reminderItem(siteTarget(s)),
     { label: "在浏览器里打开", icon: "external", run: () => api.openUrl(s.domain).catch(fail) },
     { label: "复制域名", icon: "copy", run: () => copyText(s.domain).then(() => toast("已复制")) },
     "-",
