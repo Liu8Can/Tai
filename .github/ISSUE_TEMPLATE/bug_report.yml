@@ -25,6 +25,6 @@ body:
     attributes:
       label: Version of Tai and Windows / Tai 和 Windows 的版本
       description: Not needed with the diagnostic info. / 贴了诊断信息就不用填。
-      placeholder: Tai 2.1.0, Windows 11 24H2
+      placeholder: Tai 2.2.0, Windows 11 24H2
     validations:
       required: false
