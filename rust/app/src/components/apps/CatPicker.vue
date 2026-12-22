@@ -3,6 +3,7 @@
 // the inline 分类 cell dropdown, the batch bar 改分类 ▾ and the website page. 7 px colour dot (black / grey categories →
 // neutral ink), 未分类 = hollow ring, always last. Keyboard: ↑/↓ + Enter. `create` adds 新建分类… at the bottom (#160),
 // which emits `pick(NEW_CATEGORY)`; the caller opens the editor and assigns the new category.
+// `follow` (windows of an app): the entry above the others that puts nothing in a category of its own → `pick(0)`.
 // `appCats` (websites): a second group, the app category the website is counted in (#400) → `pickApp`, 0 = in none.
 import { t } from "../../i18n";
 import { NEW_CATEGORY } from "../../lib/newCategory";
@@ -24,6 +25,8 @@ const props = withDefaults(
     check?: boolean;
     /** Show 新建分类… at the bottom (pickers that assign a category). */
     create?: boolean;
+    /** The first entry, for id 0; `cats` has no 未分类 then. */
+    follow?: CatLook;
     /** App categories to count the website(s) in; empty = no second group. */
     appCats?: CatLook[];
     /** The one checked there (0 / null = none). */
@@ -42,6 +45,8 @@ const entries = computed(() => {
     list = list
       .filter((x) => (c.get(x.id) ?? 0) > 0)
       .sort((a, b) => (a.id === 0 ? 1 : 0) - (b.id === 0 ? 1 : 0) || (c.get(b.id) ?? 0) - (c.get(a.id) ?? 0) || a.id - b.id);
+  } else if (props.follow) {
+    list = [props.follow, ...list];
   } else {
     list = [...list.filter((x) => x.id !== 0), ...list.filter((x) => x.id === 0)];
   }

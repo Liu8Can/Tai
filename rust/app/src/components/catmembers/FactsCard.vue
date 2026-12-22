@@ -5,7 +5,7 @@
 import { computed } from "vue";
 import { t } from "../../i18n";
 import { iconUrl, type CatalogKind, type Category } from "../../lib/api";
-import { codeSite, nMembers, type AnyCategory, type CatInfo, type CatWords } from "../../lib/categories";
+import { codeSite, codeTitle, nMembers, type AnyCategory, type CatInfo, type CatWords } from "../../lib/categories";
 import { categoryTarget, kindLabel, reminderItem } from "../../lib/reminders";
 import { openMenu } from "../../lib/ui";
 import Icon from "../Icon.vue";
@@ -28,6 +28,8 @@ const emit = defineEmits<{ edit: []; remove: []; create: [] }>();
 const records = computed(() => props.rows.reduce((s, r) => s + r.ids.length, 0));
 /** Websites counted in this app category. */
 const sites = computed(() => props.rows.reduce((s, r) => s + (codeSite(r.ids[0]) !== null ? r.ids.length : 0), 0));
+/** Other apps with windows counted in it. */
+const windows = computed(() => props.rows.reduce((s, r) => s + (codeTitle(r.ids[0]) !== null ? r.ids.length : 0), 0));
 const used = computed(() => props.rows.filter((r) => r.period > 0).length);
 const period = computed(() => props.rows.reduce((s, r) => s + r.period, 0));
 const prev = computed(() => props.rows.reduce((s, r) => s + r.prev, 0));
@@ -45,8 +47,8 @@ const facts = computed<Fact[]>(() => {
   const out: Fact[] = [
     {
       k: t("members.title"),
-      v: sites.value
-        ? t("members.fact.countSites", { what: nMembers(props.kind, records.value - sites.value, sites.value), used: used.value, period: within })
+      v: sites.value + windows.value
+        ? t("members.fact.countSites", { what: nMembers(props.kind, records.value - sites.value - windows.value, sites.value, windows.value), used: used.value, period: within })
         : t("members.fact.count", { n: records.value, used: used.value, period: within }),
     },
     p > 0 ? { k: w.pw, v: durx(p), b: true } : { k: w.pw, v: "", m: t("members.fact.none") },

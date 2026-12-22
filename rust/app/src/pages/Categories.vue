@@ -17,7 +17,7 @@ import {
   fallbackRange,
   groupCatalog,
   isLowData,
-  itemPath,
+  itemLink,
   knownCats,
   loadCatItems,
   loadCatPage,
@@ -197,11 +197,11 @@ function openCat(id: number) {
 }
 function openItem(id: number) {
   hideTip();
-  router.push({ path: itemPath(kind.value, id), query: periodQuery() });
+  router.push(itemLink(kind.value, id, periodQuery()));
 }
 function openItemMonth(p: { id: number; month: string }) {
   hideTip();
-  router.push({ path: itemPath(kind.value, p.id), query: { p: "month", d: `${p.month}-01` } });
+  router.push(itemLink(kind.value, p.id, { p: "month", d: `${p.month}-01` }));
 }
 function openDay(day: string) {
   hideTip();

@@ -28,6 +28,8 @@ pub struct CategoryFile {
     sites: BTreeMap<String, String>,
     /// Domain -> name of the app category its time counts for.
     sites_in_app_categories: BTreeMap<String, String>,
+    /// Windows sorted by their title.
+    title_rules: Vec<TitleEntry>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -48,6 +50,16 @@ struct SiteEntry {
     color: String,
     icon: String,
     rules: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+struct TitleEntry {
+    /// Process name.
+    app: String,
+    title: String,
+    /// "" = they count with the app, whatever wider rules say.
+    category: String,
 }
 
 /// What an import added, or would add.
@@ -198,6 +210,14 @@ pub fn export_categories(db: &Db) -> Result<CategoryFile> {
         "SELECT i.Domain, TRIM(c.Name) FROM SiteAppCategoryModels m JOIN WebSiteModels i ON i.ID=m.SiteID JOIN CategoryModels c ON c.ID=m.CategoryID
          WHERE COALESCE(i.Domain,'')<>'' AND TRIM(COALESCE(c.Name,''))<>'' ORDER BY i.ID",
     )?;
+    let mut s = c.prepare(
+        "SELECT r.Process, r.Pattern, TRIM(COALESCE(c.Name,'')) FROM CategoryRuleModels r LEFT JOIN CategoryModels c ON c.ID=r.CategoryID
+         WHERE r.Kind='title' AND r.Process<>'' AND (r.CategoryID=0 OR TRIM(COALESCE(c.Name,''))<>'') ORDER BY r.ID",
+    )?;
+    let mut rows = s.query([])?;
+    while let Some(r) = rows.next()? {
+        out.title_rules.push(TitleEntry { app: r.get(0)?, title: r.get(1)?, category: r.get(2)? });
+    }
     Ok(out)
 }
 
@@ -265,6 +285,10 @@ pub fn import_categories(db: &Db, f: &CategoryFile, dry_run: bool) -> Result<Cat
         out.mapped_sites += to.count_site_in(site(domain)?, &cat)? as usize;
     }
 
+    for x in &f.title_rules {
+        to.window_rule(&x.app, &x.title, app_cats.get(&x.category).as_ref())?;
+    }
+
     (out.categories, out.rules, out.skipped_rules) = (to.created, to.added, to.skipped);
     if dry_run {
         return Ok(out); // dropping the transaction takes everything back
@@ -274,6 +298,7 @@ pub fn import_categories(db: &Db, f: &CategoryFile, dry_run: bool) -> Result<Cat
     drop(c);
     db.apps_changed();
     db.web_changed();
+    db.titles_changed();
     log::info!("categories imported: {out:?}");
     Ok(out)
 }
@@ -325,13 +350,15 @@ mod tests {
         id
     }
 
-    /// Work with Code and a folder, Games; Video with a rule; github.com counts for Work.
+    /// Work with Code and a folder, Games; Video with a rule; github.com counts for Work, some windows of Code for Games.
     fn full() -> Db {
         let db = Db::open_in_memory().unwrap();
         let work = app_cat(&db, "Work", &["devenv*", "*\\JetBrains\\*"], &["D:\\Dev", "E:\\Src"]);
-        app_cat(&db, "Games", &[], &[]);
+        let games = app_cat(&db, "Games", &[], &[]);
         let video = site_cat(&db, "Video", "#ef4444", &["*.bilibili.com"]);
-        app(&db, "Code", work);
+        let code = app(&db, "Code", work);
+        db.save_window_rule(None, code, "*fun*", games).unwrap();
+        db.save_window_rule(None, code, "fun.rs", 0).unwrap();
         app(&db, "alone", 0);
         site(&db, "www.bilibili.com", video);
         let github = site(&db, "github.com", 0);
@@ -365,10 +392,11 @@ mod tests {
             assert!(text.contains(part), "{part} in {text}");
         }
         assert!(!text.contains("alone"));
+        assert_eq!(file.title_rules.iter().map(|x| (x.title.as_str(), x.category.as_str())).collect::<Vec<_>>(), [("*fun*", "Games"), ("fun.rs", "")]);
         let new = Db::open_in_memory().unwrap();
         assert_eq!(
             import_categories(&new, &parse(&text), false).unwrap(),
-            CategoryImport { categories: 3, rules: 5, apps: 1, sites: 1, mapped_sites: 1, ..Default::default() }
+            CategoryImport { categories: 3, rules: 7, apps: 1, sites: 1, mapped_sites: 1, ..Default::default() }
         );
         assert_eq!(export_categories(&new).unwrap(), file);
         // again: nothing more
@@ -417,6 +445,28 @@ mod tests {
         // a category that is only mentioned
         let f = parse(r#"{"Format":"tai-categories","Version":1,"Apps":{"new":"Other"}}"#);
         assert_eq!(import_categories(&db, &f, false).unwrap(), CategoryImport { categories: 1, apps: 1, ..Default::default() });
+    }
+
+    #[test]
+    fn window_rules_of_a_file() {
+        let db = Db::open_in_memory().unwrap();
+        let mine = app_cat(&db, "Mine", &[], &[]);
+        let word = app(&db, "WINWORD", mine);
+        db.save_window_rule(None, word, "*Plan*", mine).unwrap();
+        let f = parse(
+            r#"{"Format":"tai-categories","Version":1,"TitleRules":[
+                {"App":"winword.exe","Title":"*plan*","Category":"Other"},{"App":"WINWORD","Title":"*fun*","Category":"Fun"},
+                {"App":"WINWORD","Title":"a.docx","Category":""},{"App":"WINWORD","Title":"*","Category":"Fun"},{"App":" ","Title":"x","Category":"Fun"}]}"#,
+        );
+        let gen = db.title_gen.load(std::sync::atomic::Ordering::Relaxed);
+        // "Other" has only a rule that is here already: not created
+        assert_eq!(import_categories(&db, &f, false).unwrap(), CategoryImport { categories: 1, rules: 2, skipped_rules: 1, ..Default::default() });
+        assert!(db.title_gen.load(std::sync::atomic::Ordering::Relaxed) > gen);
+        let name = |id: i64| db.categories().unwrap().into_iter().find(|c| c.id == id).map(|c| c.name).unwrap_or_default();
+        let rules: Vec<_> = db.window_rules().unwrap().into_iter().map(|r| (r.pattern, name(r.category_id))).collect();
+        let want = [("*Plan*", "Mine"), ("*fun*", "Fun"), ("a.docx", "")];
+        assert_eq!(rules, want.map(|(a, b)| (a.to_string(), b.to_string())));
+        assert_eq!(import_categories(&db, &f, false).unwrap(), CategoryImport { skipped_rules: 1, ..Default::default() });
     }
 
     #[test]

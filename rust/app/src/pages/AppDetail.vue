@@ -284,7 +284,7 @@ const jumpWord = computed(() => t(`period.back.${period.value === "custom" ? "ye
           <RunsCard v-else :sel="sel" :color="color" :runs="d.runs" :first-day="d.day0" :busy="busy" />
         </div>
         <div class="cell c">
-          <WindowsCard v-if="light && card === 'win'" :sel="sel" :app-id="id" :name="name" :windows="win!" :busy="busy" @changed="onChanged">
+          <WindowsCard v-if="light && card === 'win'" :sel="sel" :app-id="id" :name="name" :category="d.app.categoryId" :windows="win!" :busy="busy" @changed="onChanged">
             <template #tools><Segmented v-model="card" size="sm" :options="cardOpts" /></template>
           </WindowsCard>
           <DotsCard v-else-if="light" :sel="sel" :color="color" :hours="d.hoursAll" :stops="d.stops" :day0="d.day0" :busy="busy" @drill="drill">
@@ -294,7 +294,7 @@ const jumpWord = computed(() => t(`period.back.${period.value === "custom" ? "ye
         </div>
         <div v-if="!light" class="cell i">
           <InsideCard v-if="d.inside" :sel="sel" :color="color" :name="name" :inside="d.inside" :sites="d.sites" :busy="busy" />
-          <WindowsCard v-else-if="card === 'win'" :sel="sel" :app-id="id" :name="name" :windows="win!" :busy="busy" @changed="onChanged">
+          <WindowsCard v-else-if="card === 'win'" :sel="sel" :app-id="id" :name="name" :category="d.app.categoryId" :windows="win!" :busy="busy" @changed="onChanged">
             <template #tools><Segmented v-model="card" size="sm" :options="cardOpts" /></template>
           </WindowsCard>
           <ShareCard v-else :sel="sel" :color="color" :share="d.share" :monthly="d.trend.unit === 'month'" :busy="busy" @drill="drill">

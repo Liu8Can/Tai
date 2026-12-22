@@ -150,19 +150,24 @@ async function categories(ui) {
   }
   for (const d of ['', '2026-12-16', '2026-12-15', '2026-12-06', '2025-11-02']) put(`categories.day/${d || 'never'}`, [m.lastText(d), m.sinceText(d), m.recentText(d)]);
   const app = (id, name, categoryId, period) => ({ app: { id, name, alias: '', description: '', file: '', iconFile: '', categoryId }, firstDay: '2026-12-01', lastDay: '2026-12-16', lastUsed: '2026-12-16 10:00', days: 3, total: 2 * period, period, prev: 0, background: false, ignored: false });
-  const shared = { items: [app(7, 'chrome', 0, 5 * H), app(8, 'Code', 1, H)], month0: '2026-11', sites: [siteShare(12, 1, 2 * H), siteShare(13, 2, 600), siteShare(14, 2, 0)], browsers: [{ id: 7, period: 2 * H + 600, prev: 0, total: 4 * H + 1200, d30: Array(30).fill(2), months: [1, 4] }] };
+  const shared = { items: [app(7, 'chrome', 0, 5 * H), app(8, 'Code', 1, H)], month0: '2026-11', sites: [siteShare(12, 1, 2 * H), siteShare(13, 2, 600), siteShare(14, 2, 0)], browsers: [{ id: 7, period: 2 * H + 600, prev: 0, total: 4 * H + 1200, d30: Array(30).fill(2), months: [1, 4] }],
+    hosts: [{ id: 8, period: 1500, prev: 0, total: 3000, d30: Array(30).fill(1), months: [0, 1] }],
+    windows: [{ ...siteShare(0, 2, 1500), app: 8, count: 3 }] };
   const items = m.sharedItems(shared);
   const monthly = new Map([[7, [5, 5]], [8, [1, 1]]]);
-  m.shareSeries(monthly, shared, 'months');
+  m.shareSeries(monthly, shared, 'months', 2);
   put('categories.shared', {
     items: items.map((i) => [i.kind, m.codeSite(i.id) ?? i.id, i.name, i.categoryId, i.period, i.total]),
     taken: m.takenText(items),
-    none: m.takenText([items[1]]),
+    takenWindows: m.takenText([items[1]]),
+    none: m.takenText([items[2]]),
     paths: items.map((i) => m.itemPath('app', i.id)),
     rows: m.groupCatalog('app', items, { cats: [] }).map((r) => [r.info.name, r.members, r.sites, r.period, r.rows.map((x) => x.key)]),
-    members: [m.nMembers('app', 9, 3), m.nMembers('app', 9, 0), m.nMembers('app', 0, 3), m.nMembers('app', 0, 0), m.nMembers('app', 1, 1)],
+    members: [m.nMembers('app', 9, 3), m.nMembers('app', 9, 0), m.nMembers('app', 0, 3), m.nMembers('app', 0, 0), m.nMembers('app', 1, 1), m.nMembers('app', 9, 0, 2), m.nMembers('app', 0, 0, 1)],
     selected: m.nRows('app', [{ ids: [7] }, { ids: [m.siteCode(12)] }]),
     series: [...monthly].map(([id, v]) => [m.codeSite(id) ?? id, v]),
+    link: m.itemLink('app', m.titleCode(8), { p: 'day' }),
+    titleCodes: [m.codeTitle(-1), m.codeTitle(1), m.codeTitle(m.titleCode(1)), m.codeTitle(m.siteCode(1)), m.codeSite(m.titleCode(1))],
     codes: [m.codeSite(-1), m.codeSite(1), m.codeSite(m.siteCode(1)), m.codeSite(-2_000_000_000)],
   });
   put('categories.hours', [0, 20, 45 * M, 8.4 * H, 679 * H].map((s) => m.hoursText(s)));

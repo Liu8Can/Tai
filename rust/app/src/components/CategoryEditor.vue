@@ -6,6 +6,8 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t, tn } from "../i18n";
 import { api, emojiIconFile, iconUrl, EMOJI_COUNT, type Category, type RulePreview, type WebCategory } from "../lib/api";
 import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
+import { displayName } from "../lib/actions";
+import { shortName } from "../lib/catalog";
 import { confirmDeleteCategory } from "../lib/deleteCategory";
 import { normalizeColor, parseRgb, resolveColor } from "../lib/charts";
 import { oklch } from "../lib/palette";
@@ -96,6 +98,14 @@ if (editing)
   }, fail);
 const folders = computed(() => (kind === "app" && form.isDirectoryMatch ? form.directories : []));
 
+// Windows that count here by their title. They are added in the window list of an app; here they can only be taken out.
+const dropped = ref(new Set<number>());
+const windowRules = computed(() => (kind === "app" && editing ? state.windowRules.filter((r) => r.categoryId === form.id && !dropped.value.has(r.id)) : []));
+const processKey = (s: string) => s.trim().toLowerCase().replace(/\.exe$/, "");
+const appNames = ref(new Map<string, string>());
+if (windowRules.value.length) api.allApps().then((all) => (appNames.value = new Map(all.map((a) => [processKey(a.name), shortName(displayName(a))]))), fail);
+const windowRule = (r: { process: string; pattern: string }) => `${appNames.value.get(processKey(r.process)) ?? r.process} · ${r.pattern}`;
+
 const preview = ref<RulePreview | null>(null);
 let asked = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -181,6 +191,7 @@ async function save(apply: number[] = []) {
         ? await api.saveCategory({ ...base, isDirectoryMatch: form.isDirectoryMatch, directories: form.directories }, list, apply)
         : await api.saveWebCategory(base, list, apply);
     savedId = id;
+    for (const rule of dropped.value) await api.deleteWindowRule(rule);
     await loadCategories();
     if (moved.length)
       toastUndo(tn(`catEdit.sorted.${kind}`, moved.length, { name }), async () => {
@@ -347,6 +358,17 @@ async function remove() {
           :empty-text="t('catEdit.noRules')"
           :max-height="92"
         />
+      </div>
+
+      <!-- windows of apps, by title -->
+      <div v-if="windowRules.length" class="fr top">
+        <label class="fl">{{ t('catEdit.windows') }}</label>
+        <div class="fc wrs scroll-thin">
+          <span v-for="r in windowRules" :key="r.id" class="wr" :title="windowRule(r)">
+            <span class="truncate">{{ windowRule(r) }}</span>
+            <button type="button" :title="t('common.remove')" @click="dropped.add(r.id)"><Icon name="close" :size="9" :stroke="2.4" /></button>
+          </span>
+        </div>
       </div>
 
       <!-- directory match (apps only) -->
@@ -563,6 +585,37 @@ async function remove() {
 .hint {
   font-size: 12px;
   color: var(--muted-foreground);
+}
+.wrs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-height: 92px;
+  overflow-y: auto;
+}
+.wr {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  height: 20px;
+  padding: 0 3px 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 11px;
+}
+.wr button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  color: var(--muted-foreground);
+}
+.wr button:hover {
+  background: var(--hover-strong);
+  color: var(--foreground);
 }
 .dirs {
   display: flex;

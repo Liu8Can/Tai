@@ -44,8 +44,15 @@ export const codeTitle = (id: number): number | null => (id < -2 * CODE ? -id - 
 /** Detail page of a member. */
 export function itemPath(kind: CatalogKind, id: number): string {
   const site = codeSite(id);
-  return site !== null ? `/site/${site}` : `/${kind}/${id}`;
+  return site !== null ? `/site/${site}` : `/${kind}/${codeTitle(id) ?? id}`;
 }
+/** The same with the period; for the windows of an app their list is opened. */
+export const itemLink = (kind: CatalogKind, id: number, query: Record<string, string>) => ({
+  path: itemPath(kind, id),
+  query: codeTitle(id) === null ? query : { ...query, card: "win" },
+});
+/** `Word 的窗口`. */
+export const windowsOf = (app: string) => tx("cat.windows", { app: shortName(app) });
 
 // ------------------------------------------------------------------ thresholds (16 §5 / §6 / §7)
 
@@ -83,8 +90,8 @@ export function catNamed(items: CatalogItem[]): CatalogItem[] {
 export async function loadCatCatalog(kind: CatalogKind, range: CatalogRange): Promise<CatalogItem[]> {
   return catNamed(await loadCatalog(kind, range));
 }
-/** The members of all categories of a kind. For apps: browsers without the time that websites took to their app
- *  category, and those websites as rows of their own (`id` = `siteCode`). */
+/** The members of all categories of a kind. For apps: without the time that websites and windows took to their own
+ *  category, and those as rows of their own (`id` = `siteCode` / `titleCode`). */
 export async function loadCatItems(kind: CatalogKind, range: CatalogRange, monthsEnd = range.dataEnd): Promise<{ items: CatalogItem[]; shared: SharedCatalog | null }> {
   if (kind === "site") return { items: await loadCatCatalog(kind, range), shared: null };
   const { start, end, prevStart, prevEnd, prevCutHour, dataEnd } = range;
@@ -92,29 +99,44 @@ export async function loadCatItems(kind: CatalogKind, range: CatalogRange, month
   return { items: sharedItems(shared), shared };
 }
 export function sharedItems(s: SharedCatalog): CatalogItem[] {
-  const gave = new Map(s.browsers.map((b) => [b.id, b]));
+  const gave = new Map([...s.browsers, ...s.hosts].map((b) => [b.id, b]));
+  const hosts = new Set(s.hosts.map((h) => h.id));
   const apps = s.items.map((r) => {
     const it = appItem(r);
     const b = gave.get(it.id);
     if (!b) return it;
     const less = (a: number, x: number) => Math.max(0, a - x);
-    return { ...it, period: less(it.period, b.period), prev: less(it.prev, b.prev), total: less(it.total, b.total), taken: { period: b.period, prev: b.prev, total: b.total } };
+    return { ...it, period: less(it.period, b.period), prev: less(it.prev, b.prev), total: less(it.total, b.total), taken: { period: b.period, prev: b.prev, total: b.total, windows: hosts.has(it.id) } };
   });
   const sites = s.sites.map((x) => ({ ...siteItem({ ...x, days: 0, local: false, ignored: false, topTitle: "" }), id: siteCode(x.id), categoryId: x.catId }));
-  return [...apps, ...catNamed(sites)];
+  const by = new Map(apps.map((a) => [a.id, a]));
+  const windows = s.windows.flatMap((w): CatalogItem[] => {
+    const a = by.get(w.app);
+    if (!a) return [];
+    const { firstDay, lastDay, lastUsed, period, prev, total } = w;
+    return [{
+      kind: "app", id: titleCode(w.app), name: windowsOf(a.name), sub: tn("cat.nWindows", w.count), key: a.key, iconFile: a.iconFile, categoryId: w.catId,
+      firstDay, lastDay, lastUsed, days: 0, total, period, prev, hidden: false, ignored: false,
+    }];
+  });
+  return [...apps, ...catNamed(sites), ...windows];
 }
-/** Daily / monthly seconds per record, moved the same way. */
-export function shareSeries(of: Map<number, number[]>, shared: SharedCatalog | null, what: "d30" | "months") {
-  for (const b of shared?.browsers ?? []) {
+/** Daily / monthly seconds per record, moved the same way. `cat`: the category on show, the only one whose windows are
+ *  put in (their code is the same in all of them). */
+export function shareSeries(of: Map<number, number[]>, shared: SharedCatalog | null, what: "d30" | "months", cat: number) {
+  if (!shared) return;
+  for (const b of [...shared.browsers, ...shared.hosts]) {
     const own = of.get(b.id);
     if (own) of.set(b.id, own.map((v, i) => Math.max(0, v - (b[what][i] ?? 0))));
   }
-  for (const s of shared?.sites ?? []) of.set(siteCode(s.id), s[what]);
+  for (const s of shared.sites) of.set(siteCode(s.id), s[what]);
+  for (const w of shared.windows) if (w.catId === cat) of.set(titleCode(w.app), w[what]);
 }
-/** `另有 2h 10m 算到了网站上` of a browser in the period, else "". */
+/** `另有 2h 10m 算到了网站上` of a browser in the period, `… 算到了其他分类` of an app with windows there, else "". */
 export function takenText(items: CatalogItem[]): string {
-  const s = items.reduce((a, i) => a + (i.taken?.period ?? 0), 0);
-  return s > 0 ? tx("cat.taken", { dur: durShort(s) }) : "";
+  const sum = (windows: boolean) => items.reduce((a, i) => a + (i.taken?.windows === windows ? i.taken.period : 0), 0);
+  const [web, win] = [sum(false), sum(true)];
+  return [web > 0 && tx("cat.taken", { dur: durShort(web) }), win > 0 && tx("cat.takenWin", { dur: durShort(win) })].filter(Boolean).join(" · ");
 }
 /** Items that count in the category totals: with 设置 › 行为 「统计里不算已忽略的应用」 on (default), ignored apps are
  *  left out like tai-core leaves them out of every total (the 明细 list keeps them). Sites are unaffected. */
@@ -122,8 +144,8 @@ export function statsItems(items: CatalogItem[]): CatalogItem[] {
   return state.config?.General.HideIgnoredInStats === false ? items : items.filter((i) => i.kind !== "app" || !i.ignored);
 }
 /** Merge key of a catalogue item: the same display name tai-core merges by (apps: `item.name`; sites: `siteDisplay`).
- *  A website in an app category never shares a row with an app of the same name. */
-export const itemKey = (it: CatalogItem) => (codeSite(it.id) !== null ? "s:" : "") + nameKey(it.site ? siteDisplay(it.site) : it.name);
+ *  A website in an app category, or windows, never share a row with an app of the same name. */
+export const itemKey = (it: CatalogItem) => (codeSite(it.id) !== null ? "s:" : codeTitle(it.id) !== null ? "w:" : "") + nameKey(it.site ? siteDisplay(it.site) : it.name);
 
 // ------------------------------------------------------------------ categories + colours
 
@@ -175,13 +197,15 @@ export function catNameWord(name: string): string {
 export const itemNoun = (k: CatalogKind) => tx(k === "app" ? "common.app" : "common.site");
 /** 3 个应用 / 3 个网站. */
 export const nItems = (k: CatalogKind, n: number) => tn(k === "app" ? "common.nApps" : "common.nSites", n);
-/** `9 个应用 · 3 个网站`: `sites` = websites in an app category, named only when there are some. */
-export const nMembers = (k: CatalogKind, n: number, sites: number, sep = " · ") =>
-  [n || !sites ? nItems(k, n) : "", sites ? nItems("site", sites) : ""].filter(Boolean).join(sep);
+/** `9 个应用 · 3 个网站 · 2 个应用的窗口`: websites in an app category and apps with windows there are named only when there
+ *  are some. */
+export const nMembers = (k: CatalogKind, n: number, sites: number, windows = 0, sep = " · ") =>
+  [n || !(sites + windows) ? nItems(k, n) : "", sites ? nItems("site", sites) : "", windows ? tn("cat.nWindowsOf", windows) : ""].filter(Boolean).join(sep);
 /** The same for a selection of rows. */
 export function nRows(k: CatalogKind, rows: { ids: number[] }[], sep = tx("common.listSep")): string {
   const sites = rows.filter((r) => codeSite(r.ids[0]) !== null).length;
-  return nMembers(k, rows.length - sites, sites, sep);
+  const windows = rows.filter((r) => codeTitle(r.ids[0]) !== null).length;
+  return nMembers(k, rows.length - sites - windows, sites, windows, sep);
 }
 
 // ------------------------------------------------------------------ period wording (§9)
@@ -264,8 +288,8 @@ export interface CatMember {
   items: CatalogItem[];
 }
 /** One ledger row: a category (or 未分类) with its period sums. `members` counts every record filed there (from the
- *  timeline, used or not), `sites` the websites counted in an app category; `rows` are the merged items with any time
- *  ever, biggest in the period first. */
+ *  timeline, used or not), `sites` the websites and `windows` the other apps' windows counted in an app category; `rows`
+ *  are the merged items with any time ever, biggest in the period first. */
 export interface CatRow {
   info: CatInfo;
   id: number;
@@ -274,6 +298,7 @@ export interface CatRow {
   total: number;
   members: number;
   sites: number;
+  windows: number;
   rows: CatMember[];
   used: number;
   /** Last day with any time ("" = never). */
@@ -344,14 +369,16 @@ export function groupCatalog(kind: CatalogKind, items: CatalogItem[], timeline: 
     merged.sort((a, b) => b.period - a.period || b.total - a.total || a.ids[0] - b.ids[0]);
     const line = lines.get(info.id);
     const sites = its.filter((x) => codeSite(x.id) !== null).length;
+    const windows = its.filter((x) => codeTitle(x.id) !== null).length;
     return {
       info,
       id: info.id,
       period: its.reduce((s, x) => s + x.period, 0),
       prev: its.reduce((s, x) => s + x.prev, 0),
       total: its.reduce((s, x) => s + x.total, 0),
-      members: line?.members ?? its.length - sites,
+      members: line?.members ?? its.length - sites - windows,
       sites: line?.sites ?? sites,
+      windows: line?.windows ?? windows,
       rows: merged,
       used: merged.filter((m) => m.period > 0).length,
       lastAny: line?.lastAny ?? its.reduce((m, x) => (x.lastDay > m ? x.lastDay : m), ""),

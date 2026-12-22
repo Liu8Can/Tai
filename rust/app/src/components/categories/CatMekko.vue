@@ -99,7 +99,7 @@ function blockRect(o: Out, x: number, y: number, w: number, h: number, r: CatRow
     ...(r.id === 0 ? { stroke: "var(--chart-uncategorized)", dash: "3 2", sw: 1 } : {}),
   });
 }
-/** A browser: what is counted under websites. */
+/** What of an app is counted under websites or in other categories. */
 function taken(m: CatMember): string {
   const s = takenText(m.items);
   return s && tipNote(s, "color:var(--muted-foreground)");

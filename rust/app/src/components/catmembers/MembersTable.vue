@@ -8,7 +8,7 @@
 import { computed, ref, watch } from "vue";
 import { lang, t as tx } from "../../i18n";
 import type { CatalogKind } from "../../lib/api";
-import { codeSite, itemNoun, nItems, nRows, recentText, takenText, type CatWords } from "../../lib/categories";
+import { codeSite, codeTitle, itemNoun, nItems, nRows, recentText, takenText, type CatWords } from "../../lib/categories";
 import { durShort, normText } from "../../lib/catalog";
 import { itemColor } from "../../lib/iconColor";
 import AppIcon from "../AppIcon.vue";
@@ -69,10 +69,13 @@ const picked = computed(() => props.rows.filter((r) => sel.value.has(r.key)));
 const pickedIds = computed(() => picked.value.flatMap((r) => r.ids));
 const pickedLabel = computed(() => (picked.value.length === 1 ? picked.value[0].short : nRows(props.kind, picked.value)));
 const pickedSecs = computed(() => picked.value.reduce((s, r) => s + r.period, 0));
-const allOn = computed(() => shown.value.length > 0 && shown.value.every((r) => sel.value.has(r.key)));
-const someOn = computed(() => !allOn.value && shown.value.some((r) => sel.value.has(r.key)));
+/** Windows of an app are here by their title: they are changed in its window list, not moved. */
+const fixed = (r: MRow) => codeTitle(r.ids[0]) !== null;
+const free = computed(() => shown.value.filter((r) => !fixed(r)));
+const allOn = computed(() => free.value.length > 0 && free.value.every((r) => sel.value.has(r.key)));
+const someOn = computed(() => !allOn.value && free.value.some((r) => sel.value.has(r.key)));
 function toggleAll() {
-  sel.value = allOn.value ? new Set() : new Set(shown.value.map((r) => r.key));
+  sel.value = allOn.value ? new Set() : new Set(free.value.map((r) => r.key));
 }
 function clearSel() {
   sel.value = new Set();
@@ -103,7 +106,7 @@ const sparkMax = computed(() => {
   return m;
 });
 const sparkOf = sparkSum;
-/** Everything a merged row stands for; of a browser also what is counted under websites. */
+/** Everything a merged row stands for, and what of it is counted elsewhere. */
 const rowTitle = (r: MRow) =>
   [r.ids.length > 1 ? r.items.map((x) => x.name + (x.sub ? " · " + x.sub : "")).join("\n") : r.name, takenText(r.items)].filter(Boolean).join("\n");
 const removeTip = (r: MRow) => tx(codeSite(r.ids[0]) !== null ? "members.remove.tipSite" : "members.remove.tip");
@@ -225,7 +228,7 @@ const has = (k: "prev" | "bars" | "ever" | "last") => !cols.value.out.has(k);
           @click="emit('open', r.ids[0])"
           @contextmenu.prevent="emit('menu', $event, r.ids[0])"
         >
-          <div class="c" @click.stop><Checkbox :model-value="sel.has(r.key)" @change="(v: boolean) => toggle(r.key, v)" /></div>
+          <div class="c" @click.stop><Checkbox v-if="!fixed(r)" :model-value="sel.has(r.key)" @change="(v: boolean) => toggle(r.key, v)" /></div>
           <div class="c nmc">
             <AppIcon :file="r.iconFile" :name="r.name" :size="16" :radius="4" outline />
             <span class="nm">{{ r.short }}</span>
@@ -251,7 +254,7 @@ const has = (k: "prev" | "bars" | "ever" | "last") => !cols.value.out.has(k);
           <div v-if="has('ever')" class="c r">{{ r.total > 0 ? durShort(r.total) : "—" }}</div>
           <div v-if="has('last')" class="c mu">{{ recentText(r.lastDay) }}</div>
           <div class="c">
-            <button v-if="!isUnc" type="button" class="ib x" :title="removeTip(r)" @click.stop="emit('remove', r.ids, r.short)">
+            <button v-if="!isUnc && !fixed(r)" type="button" class="ib x" :title="removeTip(r)" @click.stop="emit('remove', r.ids, r.short)">
               <Icon name="x" :size="12" />
             </button>
           </div>

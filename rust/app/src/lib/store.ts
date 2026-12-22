@@ -2,7 +2,7 @@
 import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, isTauri, type BackupStatus, type Category, type Config, type Release, type Status, type WebCategory } from "./api";
+import { api, isTauri, type BackupStatus, type Category, type Config, type Release, type Status, type TitleRule, type WebCategory } from "./api";
 import { backupWarning } from "./backup";
 import { errText } from "./err";
 import { logError } from "./errlog";
@@ -15,6 +15,8 @@ export const state = reactive({
   webCategories: [] as WebCategory[],
   /** Website -> the app category it is counted in. */
   siteAppCats: new Map<number, number>(),
+  /** Windows that count in another category than their app, by their title. */
+  windowRules: [] as TitleRule[],
   status: { state: "idle", process: null } as Status,
   /** Bumped whenever the tracker writes data; pages re-query on change. */
   tick: 0,
@@ -78,8 +80,11 @@ export function fail(e: unknown) {
 export async function loadSiteAppCats() {
   state.siteAppCats = new Map(await api.siteAppCategories());
 }
+export async function loadWindowRules() {
+  state.windowRules = await api.windowRules();
+}
 export async function loadCategories() {
-  [state.categories, state.webCategories] = await Promise.all([api.categories(), api.webCategories(), loadSiteAppCats()]);
+  [state.categories, state.webCategories] = await Promise.all([api.categories(), api.webCategories(), loadSiteAppCats(), loadWindowRules()]);
   // Deleting a category also deletes its reminders: pick that up, or the next save would bring them back.
   if (state.config?.Reminders.length) state.config = await api.config();
 }

@@ -8,8 +8,8 @@
 // Top bar: "‹ 分类 / 社交" in #tb-title, PeriodNav 日/周/月/年/自定义 in #tb-period (URL ?p=&d= · ?p=custom&s=&e=).
 // Data per period: app_catalog / site_catalog (period sums of every record) + all_apps / all_sites (members never used),
 // catalog_sparks (近 30 天), category_hours, category_changes, category_near, uncategorized_hints, insight_lifelines.
-// An app category also lists the websites counted in it (#400): app_catalog_shared has their numbers and what they took
-// out of the browsers.
+// An app category also lists the websites (#400) and the windows of other apps counted in it: app_catalog_shared has
+// their numbers and what they took out of their apps.
 // Every move (加入 / 移出 / 移到… / drag) records [(id, old category)] and offers 撤销 (lib/categories moveTo / undoMove).
 import { computed, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -23,7 +23,8 @@ import {
   catOfId,
   catWords,
   codeSite,
-  itemPath,
+  codeTitle,
+  itemLink,
   knownCats,
   loadCatCatalog,
   loadCatItems,
@@ -139,7 +140,7 @@ async function load(silent = false) {
     if (my !== seq) return;
     const known = knownCats(kind);
     const ids = new Set(cat0.map((i) => i.id));
-    const mine = [...cat0, ...recs.filter((r) => !ids.has(r.id))].filter((i) => catOf(i, known) === catId && codeSite(i.id) === null).map((i) => i.id);
+    const mine = [...cat0, ...recs.filter((r) => !ids.has(r.id))].filter((i) => catOf(i, known) === catId && i.id > 0).map((i) => i.id);
     // one call: tai-core filters the 30-day rows by id in a single pass (the batched loop cost ~120 round trips on
     // the site 未分类 page)
     const sp = new Map<number, number[]>();
@@ -147,8 +148,8 @@ async function load(silent = false) {
     const lf = mine.length ? await api.lifelines(kind, mine, mm.end) : { month0: "", rows: [] };
     if (my !== seq) return;
     const mo = new Map(lf.rows.map((r) => [r.id, r.months]));
-    shareSeries(sp, shared, "d30");
-    shareSeries(mo, shared, "months");
+    shareSeries(sp, shared, "d30", catId);
+    shareSeries(mo, shared, "months", catId);
     items.value = cat0;
     allRecs.value = recs;
     hours.value = hrs;
@@ -187,7 +188,8 @@ watch(
 const byId = computed(() => {
   const m = new Map<number, CatalogItem>();
   for (const r of allRecs.value) m.set(r.id, r);
-  for (const r of items.value) m.set(r.id, r);
+  // windows of one app have the same code in every category
+  for (const r of items.value) if (codeTitle(r.id) === null || r.categoryId === catId) m.set(r.id, r);
   return m;
 });
 // 从网站里加: every website by its code, read when that part is first opened
@@ -345,7 +347,7 @@ const addPanel = ref<InstanceType<typeof AddPanel>>();
 
 // ------------------------------------------------------------------ navigation + menus
 function openItem(id: number) {
-  router.push({ path: itemPath(kind, id), query: selToQuery(sel.value, "p", "week") });
+  router.push(itemLink(kind, id, selToQuery(sel.value, "p", "week")));
 }
 function itemMenu(ev: MouseEvent, id: number) {
   const it = recOf(id);
@@ -353,6 +355,7 @@ function itemMenu(ev: MouseEvent, id: number) {
   const after = () => load(true);
   if (it.app) appMenu(ev, it.app, router, after).catch(fail);
   else if (it.site) siteMenu(ev, it.site, router, after).catch(fail);
+  else if (codeTitle(id) !== null) openMenu(ev, [{ label: tx("cat.windows.show"), icon: "eye", run: () => openItem(id) }]);
 }
 function back() {
   const prev = String(window.history.state?.back ?? "");

@@ -11,7 +11,8 @@ import { today } from "../../lib/time";
 /** One members-table row: records with the same display name (+ §8.2 接替 pairs) merged, biggest record first. */
 export interface MRow {
   key: string;
-  /** "site" also for a website counted in an app category (its ids are codes then, see `siteCode`). */
+  /** "site" also for a website counted in an app category (its ids are codes then, see `siteCode`; those of windows are
+   *  `titleCode`s). */
   kind: CatalogKind;
   /** `ids[0]` = icon / detail page; move them all. */
   ids: number[];

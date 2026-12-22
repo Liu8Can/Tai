@@ -865,6 +865,7 @@ function openHour(date: string, hour: number) {
           :cats="d?.catTotals ?? []"
           :apps="d?.apps ?? []"
           :share="d?.siteShare ?? null"
+          :windows="d?.windowShare ?? null"
           :norm="catNorm"
           :defs="catDefs"
           :label="catLabel"

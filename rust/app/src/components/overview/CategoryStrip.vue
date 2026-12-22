@@ -6,9 +6,10 @@
 import { computed, ref } from "vue";
 import { t, tn } from "../../i18n";
 import { cap } from "../../i18n/core";
-import type { AppUsage, CategoryTotal, SiteAppUsage } from "../../lib/api";
+import type { AppUsage, CategoryTotal, SiteAppUsage, WindowUsage } from "../../lib/api";
 import { state } from "../../lib/store";
 import { displayName, siteName } from "../../lib/actions";
+import { titleCode, windowsOf } from "../../lib/categories";
 import { hexToOklch, oklch } from "../../lib/palette";
 import { esc, hideTip, showTip, textPx, tip, tipDivider, tipRow } from "../../lib/charts";
 import AppIcon from "../AppIcon.vue";
@@ -30,6 +31,8 @@ const props = defineProps<{
   apps: AppUsage[];
   /** websites counted in app categories */
   share: SiteAppUsage | null;
+  /** windows counted in other categories than their app */
+  windows: WindowUsage | null;
   /** usual values; null while loading */
   norm: CatNorm | null;
   /** the user's categories (without 未分类) */
@@ -79,7 +82,7 @@ const lowData = computed(() => props.live && !props.week && total.value < 30 * M
 /** what "平时" is, inside tooltip sentences */
 const refWord = computed(() => refIn(props.base));
 
-/** An app, or a website counted in an app category. */
+/** An app, or a website or windows (`id` < 0) counted in an app category. */
 interface Member { kind: "app" | "site"; id: number; name: string; iconFile: string; seconds: number }
 const appsBy = computed(() => {
   const m = new Map<number, Member[]>();
@@ -89,11 +92,16 @@ const appsBy = computed(() => {
     if (!m.has(k)) m.set(k, []);
     m.get(k)!.push(x);
   };
-  const gave = new Map((props.share?.browsers ?? []).map((b) => [b.id, b.seconds]));
+  const gave = new Map([...(props.share?.browsers ?? []), ...(props.windows?.hosts ?? [])].map((b) => [b.id, b.seconds]));
   for (const { app, seconds } of props.apps)
     add(app.categoryId, { kind: "app", id: app.id, name: displayName(app), iconFile: app.iconFile, seconds: seconds - (gave.get(app.id) ?? 0) });
   for (const { site, catId, seconds } of props.share?.sites ?? []) add(catId, { kind: "site", id: site.id, name: siteName(site), iconFile: site.iconFile, seconds });
-  if (props.share) for (const v of m.values()) v.sort((a, b) => b.seconds - a.seconds);
+  const byId = new Map(props.windows ? props.apps.map((a) => [a.app.id, a.app]) : []);
+  for (const { app: id, catId, seconds } of props.windows?.windows ?? []) {
+    const app = byId.get(id);
+    if (app) add(catId, { kind: "app", id: titleCode(id), name: windowsOf(displayName(app)), iconFile: app.iconFile, seconds });
+  }
+  if (props.share || props.windows) for (const v of m.values()) v.sort((a, b) => b.seconds - a.seconds);
   return m;
 });
 const memberTip = (a: Member) => tipRow(null, a.name, tot(a.seconds), { icon: a.iconFile ?? "", kind: a.kind });
@@ -294,7 +302,7 @@ function rowTip(r: Row): string {
     lines.push(tipDivider());
     for (const a of top) lines.push(memberTip(a));
     const rest = r.apps.slice(5);
-    if (rest.length) lines.push(`<div style="font-size:11px;color:var(--muted-foreground)">${esc(tn(rest.some((a) => a.kind === "site") ? "cats.otherItems" : "ov.cats.tip.more", rest.length))}</div>`);
+    if (rest.length) lines.push(`<div style="font-size:11px;color:var(--muted-foreground)">${esc(tn(rest.some((a) => a.kind === "site" || a.id < 0) ? "cats.otherItems" : "ov.cats.tip.more", rest.length))}</div>`);
   }
   if (r.key === UNCAT) lines.push(`<div style="font-size:11px;color:var(--muted-foreground);margin-top:3px">${esc(t("ov.cats.tip.go"))}</div>`);
   return tip(head, ...lines);

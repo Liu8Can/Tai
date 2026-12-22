@@ -84,7 +84,7 @@ function rowTip(ev: MouseEvent, r: CatRow) {
   showTip(
     ev,
     tip(
-      tipTitle(`${r.info.name} · ${nMembers(props.kind, r.members, r.sites)}`),
+      tipTitle(`${r.info.name} · ${nMembers(props.kind, r.members, r.sites, r.windows)}`),
       per.length > 0 && tipNote(tx("cats.most", { period: W.value.within }), HEAD),
       ...per.map((m) => tipRow(null, m.short, dur(m.period), { icon: m.iconFile, kind: m.kind })),
       all.length > 0 && tipDivider(),
@@ -167,7 +167,7 @@ const rowStyle = computed(() => ({
         @drop="onDrop($event, r.id)"
       >
         <span class="e"><CatIcon :id="r.id" :icon-file="r.info.iconFile" :color="r.info.color" :size="17" /></span>
-        <span class="n"><b>{{ r.info.name }}</b><em>{{ tx("cats.list.n", { n: r.members + r.sites }) }}</em></span>
+        <span class="n"><b>{{ r.info.name }}</b><em>{{ tx("cats.list.n", { n: r.members + r.sites + r.windows }) }}</em></span>
         <span class="tm">{{ dur(r.period) }}</span>
         <span class="sh">{{ share(r) }}</span>
         <span class="cmp" :class="cmp(r).kind">{{ cmp(r).text }}<span v-if="cmp(r).ratio" class="x"> {{ cmp(r).ratio }}</span></span>
@@ -197,7 +197,7 @@ const rowStyle = computed(() => ({
               @drop="onDrop($event, r.id)"
             >
               <CatIcon :id="r.id" :icon-file="r.info.iconFile" :color="r.info.color" :size="15" :op="0.55" />
-              <span class="n">{{ r.info.name }}<em>{{ tx("cats.list.n", { n: r.members + r.sites }) }}</em></span>
+              <span class="n">{{ r.info.name }}<em>{{ tx("cats.list.n", { n: r.members + r.sites + r.windows }) }}</em></span>
               <span class="lw">{{ lastText(r.lastAny) }}</span>
             </div>
           </div>
@@ -224,7 +224,7 @@ const rowStyle = computed(() => ({
               @drop="onDrop($event, r.id)"
             >
               <CatIcon :id="r.id" :icon-file="r.info.iconFile" :color="r.info.color" :size="15" :op="0.55" />
-              <span class="n">{{ r.info.name }}<em>{{ tx("cats.list.n", { n: r.members + r.sites }) }}</em></span>
+              <span class="n">{{ r.info.name }}<em>{{ tx("cats.list.n", { n: r.members + r.sites + r.windows }) }}</em></span>
               <span class="lw">{{ lastText(r.lastAny) }}</span>
             </div>
           </div>

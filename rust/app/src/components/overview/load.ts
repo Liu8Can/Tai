@@ -9,7 +9,7 @@
 // totals, rolling 7-day app totals (live morning), site trends, per-app hour profiles — everything the 洞察 templates need
 // and no card shows. Results for ranges that end before today are cached.
 import { shallowReactive } from "vue";
-import { api, dataGen, type AppUsage, type Bucket, type CategoryTotal, type SiteAppUsage, type SiteUsage, type Summary, type WebSummary } from "../../lib/api";
+import { api, dataGen, type AppUsage, type Bucket, type CategoryTotal, type SiteAppUsage, type SiteUsage, type Summary, type WebSummary, type WindowUsage } from "../../lib/api";
 import { insights, type AppTrend, type NewApp, type SiteHourRow, type SiteTrend, type WebHour } from "../../lib/insights";
 import { state } from "../../lib/store";
 import { lang } from "../../i18n";
@@ -149,6 +149,8 @@ export interface BData {
   catTotals: CategoryTotal[];
   /** websites counted in app categories and what they took out of the browsers; null = there are none */
   siteShare: SiteAppUsage | null;
+  /** the same for windows counted in other categories than their app */
+  windowShare: WindowUsage | null;
   /** previous comparable period per category id (same scaling as prevApps) */
   prevCats: Map<number, number>;
   /** 1 in the day view; recorded (non-empty) elapsed days in the week / range view */
@@ -207,7 +209,7 @@ export async function loadBento(r: CRange, webEnabled: boolean): Promise<BData> 
   const prevDays = range ? [] : daysBetween(r.prevStart, r.prevEnd);
   const hourDays = range ? (r.live ? [r.today] : []) : [...r.elapsed, sd(r.refDay, 1), ...prevDays];
 
-  const [summary, apps, catTotals, prevCatsArr, dailyB, hourMap, newApps, prevAppsArr, trends, siteShare] = await Promise.all([
+  const [summary, apps, catTotals, prevCatsArr, dailyB, hourMap, newApps, prevAppsArr, trends, siteShare, windowShare] = await Promise.all([
     api.appSummary(r.start, r.refDay, r.prevStart, r.prevEnd),
     settle(api.appUsage(r.start, r.refDay, 80), [] as AppUsage[]),
     settle(api.categoryTotals(r.start, r.refDay), [] as CategoryTotal[]),
@@ -218,6 +220,7 @@ export async function loadBento(r: CRange, webEnabled: boolean): Promise<BData> 
     settle(api.appUsage(r.prevStart, r.prevEnd, 300), [] as AppUsage[]),
     settle(insights.appTrends(trendStart, r.refDay, 40), [] as AppTrend[]),
     settle(state.siteAppCats.size ? api.siteAppUsage(r.start, r.refDay) : null, null as SiteAppUsage | null),
+    settle(state.windowRules.length ? api.windowUsage(r.start, r.refDay) : null, null as WindowUsage | null),
   ]);
   const hoursOf = (d: string) => hourMap.get(d) ?? zero24();
   const daily = byDay(dailyB);
@@ -287,6 +290,7 @@ export async function loadBento(r: CRange, webEnabled: boolean): Promise<BData> 
     prevApps,
     catTotals,
     siteShare,
+    windowShare,
     prevCats,
     n: nData,
     hours: dayH,

@@ -8,7 +8,7 @@ use anyhow::Result;
 use rusqlite::{params, Connection};
 
 use crate::filter::process_key;
-use crate::rules::{clean_folder, clean_rule, path_key, rule_key, RuleKind, Target};
+use crate::rules::{clean_folder, clean_rule, has_word, path_key, rule_key, RuleKind, Target};
 use crate::titles::TITLE_MAX_CHARS;
 
 /// The colours of the category editor (`CategoryEditor.vue`: twelve OKLCH hues), for a website category whose colour is
@@ -151,7 +151,7 @@ impl<'a> Adder<'a> {
     /// Add a rule for windows of an app. `cat` None: they stay with the app.
     pub fn window_rule(&mut self, process: &str, text: &str, cat: Option<&NewCategory>) -> Result<()> {
         let (process, text) = (process.trim(), text.trim());
-        if process.is_empty() || text.is_empty() || text.chars().count() > TITLE_MAX_CHARS {
+        if process.is_empty() || !has_word(text) || text.chars().count() > TITLE_MAX_CHARS {
             return Ok(());
         }
         let key = (process_key(process), text.to_lowercase());
