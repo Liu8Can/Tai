@@ -121,6 +121,7 @@ export const itemNoun = (k: CatalogKind) => (k === "app" ? "应用" : "网站");
 // ------------------------------------------------------------------ period wording (§9)
 
 export interface CatWords {
+  period: Sel["period"];
   /** 本期词 PW: 今天 / 这天 / 本周 / 那周 / 本月 / 11 月 / 今年 / 2025 年 / 这 28 天. */
   pw: string;
   /** PW in descriptions: a past week reads `12/7 那周`, otherwise = pw. */
@@ -175,7 +176,7 @@ export function catWords(sel: Sel): CatWords {
   const yr = r.start.getFullYear() !== t.getFullYear() || r.end.getFullYear() !== t.getFullYear();
   const f = (d: Date) => (yr ? `${d.getFullYear()}/` : "") + md(d);
   const dates = span === 1 ? f(r.start) : `${f(r.start)}–${f(r.end)}`;
-  return { pw, pwLong, prev, prevNone, tag: `${pw} · ${dates}`, tagNarrow: dates, live };
+  return { period: sel.period, pw, pwLong, prev, prevNone, tag: `${pw} · ${dates}`, tagNarrow: dates, live };
 }
 /** §9 names: 本期词 / 上期词 / 上期没用. */
 export const catWord = (sel: Sel) => catWords(sel).pw;

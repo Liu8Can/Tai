@@ -193,7 +193,7 @@ const colTpl = computed(() =>
         <div class="c"><Checkbox :model-value="allOn" :indeterminate="someOn" @change="toggleAll" /></div>
         <div class="c">{{ noun }}</div>
         <div class="c r">{{ words.pw }}</div>
-        <div class="c r">{{ prevHeader(words.prev) }}</div>
+        <div class="c r">{{ prevHeader(words) }}</div>
         <div class="c">近 30 天</div>
         <div class="c r">一共</div>
         <div class="c">最近用</div>

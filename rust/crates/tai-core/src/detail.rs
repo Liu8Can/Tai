@@ -379,7 +379,7 @@ pub struct PageRow {
     pub section: String,
 }
 
-/// Page section: `/` (root), `/video` (first path segment) or `@动态` (a sub-domain). `label` = the tab
+/// Page section: `/` (root), `/video` (first path segment) or `@t` (a sub-domain). `label` = the tab
 /// name (首页 / 视频 / 动态 / 搜索 …) or "" for sections without a plain name.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -1311,7 +1311,7 @@ fn section_of(url: &str, main: &str) -> String {
     if is_sub {
         let sub = &host[..host.len() - main.len() - 1];
         let sub = sub.rsplit('.').next().unwrap_or(sub);
-        return format!("@{}", sub_label(sub));
+        return format!("@{sub}");
     }
     match path.trim_matches('/').split('/').next() {
         Some(s) if !s.is_empty() => format!("/{s}"),
@@ -1322,7 +1322,7 @@ fn section_of(url: &str, main: &str) -> String {
 /// Tab name of a section key ("" = no plain name).
 pub fn section_label(key: &str) -> String {
     if let Some(s) = key.strip_prefix('@') {
-        return s.to_string();
+        return sub_label(s).to_string();
     }
     match key {
         "/" => "首页",
@@ -2063,12 +2063,13 @@ mod tests {
     fn url_parts_titles_sections() {
         assert_eq!(split_url("https://www.bilibili.com/video/BV1?x=1"), ("www.bilibili.com".into(), "/video/BV1".into()));
         assert_eq!(split_url("http://localhost:5173"), ("localhost".into(), "".into()));
-        assert_eq!(section_of("https://t.bilibili.com/123", "bilibili.com"), "@动态");
-        assert_eq!(section_of("https://search.bilibili.com/all?k=1", "bilibili.com"), "@搜索");
+        assert_eq!(section_of("https://t.bilibili.com/123", "bilibili.com"), "@t");
+        assert_eq!(section_of("https://search.bilibili.com/all?k=1", "bilibili.com"), "@search");
         assert_eq!(section_of("https://www.bilibili.com/", "bilibili.com"), "/");
         assert_eq!(section_of("https://www.bilibili.com/video/BV1", "bilibili.com"), "/video");
         assert_eq!(section_label("/video"), "视频");
-        assert_eq!(section_label("@动态"), "动态");
+        assert_eq!(section_label("@t"), "动态");
+        assert_eq!(section_label("@abc"), "abc");
         assert_eq!(section_label("/x"), "");
         assert_eq!(clean_title("(3 条消息) 标题 - 知乎", "https://zhihu.com/q"), "标题");
         assert_eq!(clean_title("视频_哔哩哔哩_bilibili", "u"), "视频");
@@ -2286,7 +2287,7 @@ mod tests {
         assert_eq!(s.pages.len(), 2);
         assert_eq!(s.pages[0].title, "视频一");
         assert_eq!(s.pages[0].section, "/video");
-        assert_eq!(s.pages[1].section, "@动态");
+        assert_eq!(s.pages[1].section, "@t");
         assert_eq!(s.url_count, 2);
         assert_eq!(s.url_count_all, 2);
         assert_eq!(s.sections.iter().map(|x| x.label.as_str()).collect::<Vec<_>>(), ["视频", "动态"]);

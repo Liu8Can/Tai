@@ -3,7 +3,7 @@ import { dur, parseYmd, today, weekStart, ymd } from "../../lib/time";
 import { sd, type CRange } from "./data";
 
 /** "6h 39m" / "45m" / "8s". */
-export const durShort = (s: number) => dur(s, true).replace(/^(\d+)小时$/, "$1h");
+export const durShort = (s: number) => dur(s, true);
 /** Signed "+1h 12m" / "−20m". */
 export const signedDur = (s: number) => (s >= 0 ? "+" : "−") + durShort(Math.abs(s));
 export const hh2 = (h: number) => `${String(h).padStart(2, "0")}:00`;
@@ -22,37 +22,52 @@ export function md(date: string): string {
   return `${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
+/** Which name a day has; "day" = its date. */
+export const dayId = (date: string, t = ymd(today())) => (date === t ? "today" : date === sd(t, -1) ? "yesterday" : date === sd(t, -2) ? "dayBefore" : "day");
+/** Which name a week has; "week" = its dates. */
+export function weekId(r: CRange): "thisWeek" | "lastWeek" | "week" {
+  const tw = ymd(weekStart(parseYmd(r.today)));
+  return r.start === tw ? "thisWeek" : r.start === sd(tw, -7) ? "lastWeek" : "week";
+}
+
 export function dayTitle(date: string, t = ymd(today())): string {
-  if (date === t) return "今天";
-  if (date === sd(t, -1)) return "昨天";
-  if (date === sd(t, -2)) return "前天";
+  const id = dayId(date, t);
+  if (id === "today") return "今天";
+  if (id === "yesterday") return "昨天";
+  if (id === "dayBefore") return "前天";
   const d = parseYmd(date);
   const y = d.getFullYear() === parseYmd(t).getFullYear() ? "" : `${d.getFullYear()}年`;
   return `${y}${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
 export function weekTitle(r: CRange): string {
-  const tw = ymd(weekStart(parseYmd(r.today)));
-  if (r.start === tw) return "本周";
-  if (r.start === sd(tw, -7)) return "上周";
+  const id = weekId(r);
+  if (id === "thisWeek") return "本周";
+  if (id === "lastWeek") return "上周";
   const s = parseYmd(r.start);
   const e = parseYmd(r.end);
   const y = s.getFullYear() === parseYmd(r.today).getFullYear() ? "" : `${s.getFullYear()}年`;
   return `${y}${s.getMonth() + 1}月${s.getDate()}日–${e.getMonth() === s.getMonth() ? "" : `${e.getMonth() + 1}月`}${e.getDate()}日`;
 }
 
-/** noun = "今天"/"本周"/"12月3日"/"这 25 天"; prev = what Δ compares with ("昨天同时"/"上周同期"/"前一天"/"前 25 天"). */
-export function wordsOf(r: CRange): { noun: string; prev: string } {
+/** noun = "今天"/"本周"/"12月3日"/"这 25 天"; prev = what Δ compares with ("昨天同时"/"上周同期"/"前一天"/"前 25 天");
+ *  prevName = the whole previous period, for legends ("昨天"/"上周"). */
+export function wordsOf(r: CRange): { noun: string; prev: string; prevName: string } {
+  const same = (noun: string, prev: string) => ({ noun, prev, prevName: prev });
   if (r.mode === "range") {
     const n = r.days.length;
-    return { noun: `这 ${n} 天`, prev: `前 ${n} 天` };
+    return same(`这 ${n} 天`, `前 ${n} 天`);
   }
   if (r.mode === "week") {
-    const n = weekTitle(r);
-    return { noun: n, prev: n === "本周" ? (r.live ? "上周同期" : "上周") : n === "上周" ? "上上周" : "前一周" };
+    const noun = weekTitle(r);
+    const id = weekId(r);
+    if (id === "thisWeek") return { noun, prev: r.live ? "上周同期" : "上周", prevName: "上周" };
+    return same(noun, id === "lastWeek" ? "上上周" : "前一周");
   }
-  const n = dayTitle(r.anchor, r.today);
-  return { noun: n, prev: n === "今天" ? "昨天同时" : n === "昨天" ? "前天" : "前一天" };
+  const noun = dayTitle(r.anchor, r.today);
+  const id = dayId(r.anchor, r.today);
+  if (id === "today") return { noun, prev: "昨天同时", prevName: "昨天" };
+  return same(noun, id === "yesterday" ? "前天" : "前一天");
 }
 
 /** Category data colour as a CSS variable (09-shadcn-random §2: categories use --chart-1..8 by their stable position in

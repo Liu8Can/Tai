@@ -18,6 +18,8 @@ const props = defineProps<{
   pages: PageRow[];
   pagesAll: PageRow[];
   sections: PageSection[];
+  /** of all history: the older pages may be in one the period has not */
+  sectionsAll: PageSection[];
   urlCount: number;
   /** 12/13 · 本周 … */
   ps: string;
@@ -36,7 +38,7 @@ const named = computed(() => {
   const st = props.sections.reduce((a, s) => a + s.secs, 0) || 1;
   return props.sections.filter((s) => s.label && s.secs / st >= 0.02).slice(0, 4);
 });
-const labelOf = (key: string) => props.sections.find((s) => s.key === key)?.label || "";
+const labelOf = (key: string) => [...props.sections, ...props.sectionsAll].find((s) => s.key === key)?.label || "";
 const list = computed(() => (sec.value ? props.pages.filter((p) => p.section === sec.value) : props.pages));
 
 const ROW = 26;

@@ -468,7 +468,7 @@ export interface NewOldCol {
 }
 /** Pages with the same cleaned title are one row. `hours` = distinct clock hours; `last` = "yyyy-MM-dd HH:00:00". */
 export interface PageRow { title: string; url: string; secs: number; hours: number; last: string; section: string }
-/** Section keys: "/" (首页), "/video" (first path segment), "@动态" (a sub-domain). `label` = tab name or "" (no plain name). */
+/** Section keys: "/" (首页), "/video" (first path segment), "@t" (a sub-domain). `label` = tab name or "" (no plain name). */
 export interface PageSection { key: string; label: string; secs: number }
 /** Per-URL totals in the period: < 1 min, 1–5, 5–20, 20 min+; ref = 90 days before (>= 15 URLs, not month unit) or all before. */
 export interface UrlBin { count: number; secs: number; refCount: number; refSecs: number }

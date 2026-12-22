@@ -50,7 +50,8 @@ const foot = computed(() => {
   const g = props.g;
   let s = "";
   if (g.usualStart != null && g.usualEnd != null) {
-    s = `${lead(winWord.value)}多在 <b>${hourWord(g.usualStart)}</b>开始、<b>${hourWord(g.usualEnd)}</b>收工`;
+    const usual = `多在 <b>${hourWord(g.usualStart)}</b>开始、<b>${hourWord(g.usualEnd)}</b>收工`;
+    s = mode.value === "year" ? usual : `${lead(winWord.value)}${usual}`;
     if (mode.value === "day" && g.rows[0]) {
       const hrs = g.rows[0].hours;
       let idx = hrs.map((v, i) => (v >= USE ? i : -1)).filter((i) => i >= 0);
@@ -60,7 +61,7 @@ const foot = computed(() => {
   }
   if (mode.value === "year") {
     const used = g.rows.filter((r) => r.total > 0).length;
-    s = `${lead(PS.value)}有 ${used} 个月看过` + (s ? ` · ${s.replace(/^.*?多在/, "多在")}` : "");
+    s = `${lead(PS.value)}有 ${used} 个月看过` + (s ? ` · ${s}` : "");
   }
   return s;
 });

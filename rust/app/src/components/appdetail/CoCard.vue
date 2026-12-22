@@ -7,7 +7,7 @@ import { useRouter } from "vue-router";
 import type { App, CoList, WebSite } from "../../lib/api";
 import { displayName, siteName } from "../../lib/actions";
 import { showTip, tip, tipIconTitle, tipRow, tipSub } from "../../lib/charts";
-import { coMultiplier, isPeriodWindow, periodShort, windowWord, type DetailKind } from "../../lib/detail";
+import { coMultiplier, coText, isPeriodWindow, periodShort, rollingDays, windowWord, type DetailKind } from "../../lib/detail";
 import { itemColor } from "../../lib/iconColor";
 import { selToQuery, type Sel } from "../../lib/time";
 import AppIcon from "../AppIcon.vue";
@@ -45,14 +45,13 @@ const rows = computed<Row[]>(() => {
     const file = it?.iconFile ?? "";
     const share = r.hours / n;
     const mult = coMultiplier(share, r.base);
-    return { id: r.id, name, file, color: itemColor(file, null, i, name), hours: r.hours, share, base: r.base, mult, up: mult === "新" || (r.base != null && r.base > 0 && share / r.base >= 1.5) };
+    return { id: r.id, name, file, color: itemColor(file, null, i, name), hours: r.hours, share, base: r.base, mult, up: mult === "new" || (r.base != null && r.base > 0 && share / r.base >= 1.5) };
   });
 });
 const win = computed(() => {
   const p = periodShort(props.sel);
   if (isPeriodWindow(props.sel, props.co.from, props.co.to)) return p;
-  const w = windowWord(props.co.from, props.co.to);
-  return /–/.test(w) && props.sel.period !== "custom" ? p : w;
+  return props.sel.period !== "custom" && !rollingDays(props.co.from, props.co.to) ? p : windowWord(props.co.from, props.co.to);
 });
 const thr = computed(() => (props.kind === "site" ? 3 : 5));
 const desc = computed(
@@ -118,7 +117,7 @@ function hover(ev: MouseEvent, r: Row) {
               <b v-if="r.base != null" class="tk" :style="{ left: Math.min(100, (100 * r.base) / F.top) + '%' }" />
             </span>
             <span class="pv"><b>{{ r.hours }}</b><span class="m"> 时</span></span>
-            <span v-if="!F.nar" class="mx" :class="{ up: r.up }">{{ r.mult ?? "" }}</span>
+            <span v-if="!F.nar" class="mx" :class="{ up: r.up }">{{ r.mult ? coText(r.mult) : "" }}</span>
           </button>
         </template>
       </div>

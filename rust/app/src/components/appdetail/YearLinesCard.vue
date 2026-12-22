@@ -45,12 +45,13 @@ const nowV = computed(() => at(curves.value.get(Y.value), doyNow.value));
 const endLabel = computed(() => (Y.value === endD.value.getFullYear() ? md(endD.value) : "12/31"));
 
 const chip = computed(() => {
+  const ref = narrow.value ? "去年" : "去年同期";
   const py = curves.value.get(Y.value - 1);
   if (py && py[py.length - 1][0] >= doyNow.value - 1 && at(py, doyNow.value) > 0) {
     const pv = at(py, doyNow.value);
     const d = nowV.value - pv;
-    if (Math.abs(d) <= 0.08 * Math.max(pv, 1)) return { t: "和去年同期差不多", up: false };
-    return { t: d > 0 ? `比去年同期多 ${dur(d)}` : `比去年同期少 ${dur(-d)}`, up: d > 0 };
+    if (Math.abs(d) <= 0.08 * Math.max(pv, 1)) return { t: `和${ref}差不多`, up: false };
+    return { t: d > 0 ? `比${ref}多 ${dur(d)}` : `比${ref}少 ${dur(-d)}`, up: d > 0 };
   }
   if (py) return { t: `去年这时还没${V.value}`, up: false };
   return { t: `今年才开始${V.value}`, up: false };
@@ -223,7 +224,7 @@ function onTap(L: L, x: number) {
   <DCard :desc="narrow ? `粗线 = ${Y} 年，灰线 = 往年` : `每年从 1 月 1 日起累计 · 粗线 = ${Y} 年，灰线 = 往年 · 平的一段 = 没${V}`" :foot="foot" :busy="busy">
     <template #title>
       <span>{{ narrow ? `${Y} 年一共` : `${Y} 年到 ${endLabel} 一共${V}了` }} {{ dur(nowV) }}</span>
-      <span class="chip" :class="{ up: chip.up }">{{ narrow ? chip.t.replace("去年同期", "去年") : chip.t }}</span>
+      <span class="chip" :class="{ up: chip.up }">{{ chip.t }}</span>
     </template>
     <template #default="{ w, h }">
       <template v-for="L in [layout(w, h)]" :key="'l'">

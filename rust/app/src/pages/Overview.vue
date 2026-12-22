@@ -29,7 +29,7 @@ import { REST_ID } from "../components/charts/TreemapChart.vue";
 import HourPopover from "../components/overview/HourPopover.vue";
 import { catInfos } from "../lib/categories";
 import { daysBetween, rangeFor, sd, sum, type Mode } from "../components/overview/data";
-import { dayTitle, deltaOf, durShort, md, pctOf, rangeTitle, signedDur, siteLabel, weekTitle, weekdayOf, wordsOf, MIN_HOUR_SEC } from "../components/overview/fmt";
+import { dayId, dayTitle, deltaOf, durShort, md, pctOf, rangeTitle, signedDur, siteLabel, weekId, weekTitle, weekdayOf, wordsOf, MIN_HOUR_SEC } from "../components/overview/fmt";
 import { clearCaches, loadBento, loadInsightExtra, monthsBack, topAppsAt, type BData, type InsightExtra } from "../components/overview/load";
 import { buildInsights, markShown, type Insight, type InsightResult } from "../components/overview/insights";
 import BCard from "../components/overview/BCard.vue";
@@ -227,7 +227,7 @@ const web = computed(() => d.value?.web ?? null);
 const webTotal = computed(() => web.value?.summary?.totalSeconds ?? 0);
 const appCount = computed(() => summary.value?.appCount ?? 0);
 /** the previous period in words for legends ("前天" / "上周") */
-const prevWord = computed(() => words.value.prev.replace(/同时|同期/, ""));
+const prevWord = computed(() => words.value.prevName);
 
 const cats = computed(() => catInfos("app"));
 const catById = computed(() => new Map(cats.value.map((c) => [c.id, c])));
@@ -253,7 +253,7 @@ const topTitle = computed(() => {
   if (isRange.value) return `${rangeTitle(r.value)} · ${rlen.value} 天`;
   // 今天 / 上周 … need their date behind them; for other days and weeks the name is the date
   const name = isWeek.value ? weekTitle(r.value) : dayTitle(r.value.anchor, r.value.today);
-  const isDate = /^\d/.test(name);
+  const isDate = isWeek.value ? weekId(r.value) === "week" : dayId(r.value.anchor, r.value.today) === "day";
   if (isWeek.value) return isDate ? name : `${name} · ${md(r.value.start)} – ${md(r.value.end)}`;
   return `${isDate ? name : `${name} · ${md(r.value.anchor)}`} ${weekdayOf(r.value.anchor)}`;
 });

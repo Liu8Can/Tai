@@ -16,6 +16,7 @@ const emit = defineEmits<{ drill: [d: Drill] }>();
 
 const monthly = computed(() => props.monthly);
 const U = computed(() => (monthly.value ? "个月" : "周"));
+const per = computed(() => (monthly.value ? "月" : "周"));
 const sh = computed(() => props.share.map((p) => (p.all ? (100 * p.secs) / p.all : 0)));
 /** 平时 = the used points BEFORE the period (USUAL_NOTE); none before (e.g. year view) → no 平时 line */
 const med = computed(() => {
@@ -111,8 +112,8 @@ const foot = computed<FootPart[]>(() => {
 });
 const desc = computed(() =>
   narrow.value
-    ? `每${U.value === "周" ? "周" : "月"}占所有应用时间的几成 · 虚线 = 平时`
-    : `每${U.value === "周" ? "周" : "月"}它占所有应用时间的比例 · 虚线 = 之前${verb(props.kind)}过的${U.value === "周" ? "周" : "月"}的中位 · 点越大${verb(props.kind)}得越久 · 深色 = ${periodShort(props.sel)}`,
+    ? `每${per.value}占所有应用时间的几成 · 虚线 = 平时`
+    : `每${per.value}它占所有应用时间的比例 · 虚线 = 之前${verb(props.kind)}过的${per.value}的中位 · 点越大${verb(props.kind)}得越久 · 深色 = ${periodShort(props.sel)}`,
 );
 
 function idxAt(L: L, x: number) {

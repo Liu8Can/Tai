@@ -8,7 +8,7 @@ import { useRouter } from "vue-router";
 import type { CoList, WebSite } from "../../lib/api";
 import { siteName } from "../../lib/actions";
 import { showTip, hideTip, tip, tipIconTitle, tipRow } from "../../lib/charts";
-import { coMultiplier } from "../../lib/detail";
+import { coMultiplier, coText } from "../../lib/detail";
 import { itemColor } from "../../lib/iconColor";
 import { webCategoryOf } from "../../lib/store";
 import AppIcon from "../AppIcon.vue";
@@ -102,7 +102,7 @@ function go(id: number) {
             <b v-if="r.tick != null" class="tk" :style="{ left: r.tick + '%' }" />
           </span>
           <span class="pv"><b>{{ r.hours }}</b><span class="m"> 时</span></span>
-          <span v-if="r.mult" class="mx" :class="{ up: r.mult === '新' || r.mult === '×10+' || Number(r.mult.slice(1)) >= 1.5 }">{{ r.mult }}</span>
+          <span v-if="r.mult" class="mx" :class="{ up: r.mult === 'new' || r.mult === '×10+' || Number(r.mult.slice(1)) >= 1.5 }">{{ coText(r.mult) }}</span>
           <span v-else />
         </div>
       </div>

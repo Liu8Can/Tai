@@ -60,7 +60,8 @@ export async function toggleIgnoreSite(s: WebSite, on: boolean) {
 }
 
 export async function clearAppData(a: App, month?: string): Promise<boolean> {
-  const scope = month ? `${month.replace("-", "年")}月的` : "全部";
+  const [y, m] = month?.split("-") ?? [];
+  const scope = month ? `${y}年${m}月的` : "全部";
   const ok = await confirm("清空统计", `确定清空「${displayName(a)}」${scope}统计数据吗？此操作无法撤销。`, { ok: "清空", danger: true });
   if (!ok) return false;
   await api.clearApp(a.id, month).catch(fail);

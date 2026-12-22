@@ -106,7 +106,7 @@ async function detail(ui) {
     put(`detail.period/${k}`, [m.periodShort(s), m.refWord(s)]);
     const p = (total, ref) => ({ total, prev: ref ?? 0, usual: ref });
     for (const kind of ['app', 'site']) {
-      put(`detail.compare/${k}/${kind}`, [p(H, null), p(H, 0), p(0, H), p(0, 0), p(H, H), p(3 * H, H), p(2.7 * H, H), p(1.5 * H, H), p(0.5 * H, H)].map((x) => m.compareText(x, s, kind)));
+      put(`detail.compare/${k}/${kind}`, [p(H, null), p(H, 0), p(0, H), p(0, 0), p(H, H), p(3 * H, H), p(2.7 * H, H), p(1.5 * H, H), p(0.5 * H, H)].map((x) => m.compareText(x, s, kind)).map((c) => ({ ...c, text: c.text.replace(/^([比是和]) (?=\d)/, '$1') })));
     }
     const r = m.detailArgs(s);
     put(`detail.window/${k}`, [m.windowFor(s, r.start, r.end), m.windowFor(s, '2026-11-17', '2026-12-16'), m.windowFor(s, '2026-09-18', '2026-12-16'), m.windowFor(s, '2026-12-01', '2026-12-13'), m.windowFor(s, '2024-01-01', '2026-12-13', '2024-02-01')]);
@@ -117,7 +117,7 @@ async function detail(ui) {
     put(`detail.trend/${unit}`, [m.trendDesc(t, 'app'), m.trendDesc(t, 'site'), ...keys.map((_, i) => m.trendKeyLabel(t, i))]);
   }
   put('detail.rank', ['app', 'site'].flatMap((k) => [m.rankText({ rank: 1, ranked: 10, total: 46, all: 100 }, k), m.rankText({ rank: 9, ranked: 10, total: 1, all: 1000 }, k), m.rankText({ rank: null }, k)]));
-  put('detail.coMultiplier', [m.coMultiplier(0.5, null), m.coMultiplier(0.5, 0), m.coMultiplier(0.7, 0.5), m.coMultiplier(0.9, 0.05), m.coMultiplier(0.5, 0.5)]);
+  put('detail.coMultiplier', [[0.5, null], [0.5, 0], [0.7, 0.5], [0.9, 0.05], [0.5, 0.5]].map(([a, b]) => m.coMultiplier(a, b)).map((x) => x && m.coText(x)));
 }
 
 const CATS = [[1, '工作'], [2, 'AI'], [3, '游戏'], [4, 'python']].map(([id, name]) => ({ id, name, iconFile: '', color: '#336699', isDirectoryMatch: false, directories: [] }));
@@ -130,7 +130,8 @@ async function categories(ui) {
   const catName = (id) => CATS.find((c) => c.id === id)?.name ?? '?';
   put('categories.names', { app: m.catInfos('app').map((c) => c.name), site: m.catInfos('site').map((c) => c.name), word: CATS.map((c) => m.catNameWord(c.name)), noun: [m.itemNoun('app'), m.itemNoun('site')] });
   for (const [k, s] of sels) {
-    put(`categories.words/${k}`, m.catWords(s));
+    const { period: _, ...words } = m.catWords(s);
+    put(`categories.words/${k}`, words);
     put(`categories.cmp/${k}`, [[0, 0], [H, 0], [0, H], [H, H + 300], [3 * H, H], [90 * M, H], [H, 2 * H]].map(([a, b]) => m.cmpWord(a, b, s)));
   }
   for (const d of ['', '2026-12-16', '2026-12-15', '2026-12-06', '2025-11-02']) put(`categories.day/${d || 'never'}`, [m.lastText(d), m.sinceText(d), m.recentText(d)]);
@@ -277,7 +278,8 @@ async function overview(ui) {
   for (const [k, s] of sels) {
     if (s.period === 'month' || s.period === 'year') continue;
     const r = d.rangeFor(s.period === 'custom' ? 'range' : s.period, s.anchor, s.end);
-    put(`fmt.range/${k}`, [f.wordsOf(r), f.weekTitle(r), f.rangeTitle(r)]);
+    const { noun, prev } = f.wordsOf(r);
+    put(`fmt.range/${k}`, [{ noun, prev }, f.weekTitle(r), f.rangeTitle(r)]);
   }
   put('fmt.spanText', [f.spanText({ first: 8, last: 24 }), f.spanText({ first: 9, last: 26 }), f.spanText({ first: 9.4, last: 22.6 }, true)]);
   put('fmt.moreLess', [f.moreLess(H, H), f.moreLess(3 * H, H), f.moreLess(H, 3 * H)]);
@@ -300,7 +302,7 @@ async function insights(ui, back) {
   put('insights.clockWord', Array.from({ length: 30 }, (_, h) => m.clockWord(h)));
   put('insights.ago', [3, 13, 20, 28, 59, 60, 89, 90, 179, 180].map((n) => m.ago(n)));
   put('insights.frac', [0.03, 0.25, 0.54, 0.75, 0.9].map((n) => m.frac(n)));
-  for (const p of PAIRS) put(`insights.vs/${pairName(p)}`, ['平时', '前几周', '前几周这时候', '之前'].map((ref) => m.vs(...p, ref)));
+  for (const p of PAIRS) put(`insights.vs/${pairName(p)}`, ['usual', 'weeks', 'weeksNow', 'before'].map((id) => m.vs(...p, { id })));
 
   const firstHourOf = (day, hours) => {
     const i = (hours.get(day) ?? []).findIndex((v, k) => k >= 5 && v >= MIN_HOUR_SEC);

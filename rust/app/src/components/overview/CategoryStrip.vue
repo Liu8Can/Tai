@@ -13,7 +13,7 @@ import AppIcon from "../AppIcon.vue";
 import { useSize } from "./useSize";
 import { sum } from "./data";
 import type { CatNorm } from "./catNorm";
-import { frac, tot, vsLong, vsShort } from "./words";
+import { frac, fracOf, tot, vsLong, vsShort } from "./words";
 
 export interface CatDef {
   id: number;
@@ -189,7 +189,7 @@ const mainSegs = computed(() => segsOf(cur.value));
 const usualSegs = computed(() => segsOf(usualCut.value));
 const barW = computed(() => Math.max(0, W.value - (compact.value ? 0 : 30)));
 /** rough text width at 11.5px (CJK ≈ 11.5, other ≈ 6.5) */
-const textW = (s: string) => [...s].reduce((w, c) => w + (/[　-鿿＀-￯]/.test(c) ? 11.5 : 6.5), 0);
+const textW = (s: string) => [...s].reduce((w, c) => w + (c.codePointAt(0)! > 0x2e80 ? 11.5 : 6.5), 0);
 const showLabel = (s: Seg) => s.share * barW.value >= textW(s.name) + 16;
 
 const tintPct = computed(() => (state.dark ? 35 : 28));
@@ -222,25 +222,21 @@ const restColors = (r: Row) => r.ids.map(colorOf);
 const idle = computed(() => (lowData.value ? [] : defsL.value.filter((d) => (cur.value.get(d.id) ?? 0) < M && (usualFull.value.get(d.id) ?? 0) >= 5 * M)));
 const footer = computed(() => {
   const T = total.value;
-  if (!(T > 0)) return { text: "", link: "" };
+  if (!(T > 0)) return { text: "", bare: "", link: "" };
   const lead = idle.value.length ? `${idle.value.map((d) => d.name).join("、")}${props.noun ?? (props.week ? "这周" : "")}没用 · ` : "";
   const f0 = footer0(T);
-  return { ...f0, text: lead + f0.text };
+  return { ...f0, text: lead + f0.text, bare: f0.text };
 });
 function footer0(T: number) {
   const p = ((cur.value.get(UNCAT) ?? 0) / T) * 100;
   if (p <= 0) return { text: "全部应用都分好类了", link: "" };
   if (p < 5) return { text: "差不多都分好类了", link: "分类" };
-  const f = frac(p);
-  return { text: `${f}${f.endsWith("%") ? " " : ""}的时间还没分类`, link: "去分类" };
+  return { text: `${frac(p)}${fracOf(p).k === "pct" ? " " : ""}的时间还没分类`, link: "去分类" };
 }
 /** the footer words that fit next to the link: all of it, else without the idle lead, else none */
 const footText = computed(() => {
   const room = W.value - (footer.value.link ? 70 : 0);
-  const t = footer.value.text;
-  if (textW(t) <= room) return t;
-  const bare = t.includes(" · ") ? t.slice(t.indexOf(" · ") + 3) : t;
-  return textW(bare) <= room ? bare : "";
+  return [footer.value.text, footer.value.bare].find((t) => textW(t) <= room) ?? "";
 });
 
 // ------------------------------------------------------------------ hover + tooltip (§9.4.7)
@@ -256,7 +252,7 @@ const dimRow = (r: Row) => hoverKey.value != null && hoverKey.value !== r.key;
 /** "大约一半多的时间" / "大约 16% 的时间" */
 function shareWords(q: number): string {
   const f = frac(q * 100);
-  return f.endsWith("%") ? `大约 ${f} 的时间` : `大约${f}的时间`;
+  return fracOf(q * 100).k === "pct" ? `大约 ${f} 的时间` : `大约${f}的时间`;
 }
 function rowTip(r: Row): string {
   const T = total.value;

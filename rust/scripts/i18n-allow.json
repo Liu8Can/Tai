@@ -6,6 +6,10 @@
     "/\\s*[（(][^)）]*[)）]\\s*$/": "reads names in both kinds of brackets",
     "/^(Google|Microsoft|Mozilla|Adobe|Apple|JetBrains|Tencent|腾讯)\\s+(.+)$/i": "reads company names in front of app names"
   },
+  "app/src/components/categories/CatUncCard.vue": {
+    "其他": "a category name to look up",
+    "其它": "a category name to look up"
+  },
   "app/src/components/ui/SearchInput.vue": {
     "Ctrl F": "keys"
   },

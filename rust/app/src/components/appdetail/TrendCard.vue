@@ -46,11 +46,7 @@ function laneItem(c: LaneCell | null | undefined): { name: string; file: string;
   return a ? { name: displayName(a), file: a.iconFile, round: false } : null;
 }
 
-const cmp = computed(() => {
-  const c = compareText(props.period, props.sel, props.kind);
-  // a space between a CJK word and a number ("比 11 月同期少")
-  return { ...c, text: c.text.replace(/^(比|是|和)(\d)/, "$1 $2") };
-});
+const cmp = computed(() => compareText(props.period, props.sel, props.kind));
 const rank = computed(() => {
   const p = props.period;
   if (!p.rank) return null;
@@ -227,6 +223,7 @@ function layout(w: number, h: number): L {
   }
   // x labels
   const td = ymd(today());
+  const soFar = `今天 到 ${new Date().getHours()} 点`;
   for (const sl of slots) {
     if (sl.k !== "b") continue;
     const cx = sl.x + sl.w / 2;
@@ -242,7 +239,7 @@ function layout(w: number, h: number): L {
           t: "x",
           x: cx,
           y: bot + 12,
-          s: k === td ? `今天 到 ${new Date().getHours()} 点` : `${weekday(d)} ${md(d)}`,
+          s: k !== td ? `${weekday(d)} ${md(d)}` : tw(soFar, 10) > bw * 1.3 ? "今天" : soFar,
           a: "middle",
           cls: k === td ? "ax b" : "ax",
         });
@@ -251,8 +248,6 @@ function layout(w: number, h: number): L {
         S.push({ t: "x", x: cx, y: bot + 12, s: n > 31 ? md(d) : String(d.getDate()), a: "middle", cls: "ax" });
     } else S.push({ t: "x", x: cx, y: bot + 12, s: `${Number(t.keys[sl.a].slice(5, 7))}月`, a: "middle", cls: "ax" });
   }
-  // the future-days label when bars are too thin for "今天 到 13 点"
-  for (const s of S) if (s.t === "x" && s.s.startsWith("今天 到") && tw(s.s, 10) > bw * 1.3) s.s = "今天";
   return { shapes: S, icons, slots };
 }
 
@@ -262,7 +257,7 @@ const foot = computed<FootPart[]>(() => {
   const t = props.trend;
   const L = stats.value;
   const out: FootPart[] = [];
-  const u1 = unitWord.value.replace("个钟点", "个");
+  const u1 = HOUR.value ? "个" : unitWord.value;
   if (L.used) {
     out.push(`${V.value}到的 ${L.used} ${unitWord.value}`);
     if (L.anyBand) {

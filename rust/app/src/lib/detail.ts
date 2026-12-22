@@ -110,16 +110,18 @@ export type CmpTone = "up" | "down" | "same" | "none";
 export function compareText(p: DetailPeriod, sel: Sel, kind: DetailKind): { text: string; tone: CmpTone } {
   const ref = sel.period === "day" ? p.usual : p.prev;
   const w = refWord(sel);
+  // a space between a CJK word and a number: 比 11 月同期少
+  const sp = sel.period === "month" || (sel.period === "year" && !isLiveRange(rangeOf(sel.period, sel.anchor, sel.end))) ? " " : "";
   const v = verb(kind);
   const cur = p.total;
   if (ref == null) return { text: "", tone: "none" };
   if (ref <= 0 && cur > 0) return { text: `${w}没${v}`, tone: "up" };
   if (cur <= 0) return { text: ref > 0 ? `${w} ${dur(ref)}` : `${w}也没${v}`, tone: "none" };
   const r = cur / ref;
-  if (r >= 0.85 && r <= 1.15) return { text: `和${w}差不多`, tone: "same" };
-  if (r >= 1.8) return { text: `是${w}的 ${r.toFixed(1).replace(/\.0$/, "")} 倍`, tone: "up" };
-  if (r > 1) return { text: `比${w}多 ${dur(cur - ref)}`, tone: "up" };
-  return { text: `比${w}少 ${dur(ref - cur)}`, tone: "down" };
+  if (r >= 0.85 && r <= 1.15) return { text: `和${sp}${w}差不多`, tone: "same" };
+  if (r >= 1.8) return { text: `是${sp}${w}的 ${r.toFixed(1).replace(/\.0$/, "")} 倍`, tone: "up" };
+  if (r > 1) return { text: `比${sp}${w}多 ${dur(cur - ref)}`, tone: "up" };
+  return { text: `比${sp}${w}少 ${dur(ref - cur)}`, tone: "down" };
 }
 
 /** Bar vs its 平时 band: above (深色) / below / inside; tolerance = min(30 s, 3 % of the axis max). */
@@ -159,13 +161,14 @@ export function rankText(p: DetailPeriod, kind: DetailKind): { rank: string; sha
   return { rank: `第 ${p.rank} / ${p.ranked} 个${w}`, share: sh >= 0.01 ? `占全部${w} ${Math.round(sh * 100)}%` : `不到全部${w}的 1%` };
 }
 
-/** Co-use multiplier vs 平时: "新" (平时 0), "×1.4", "×10+"; null when there is no 平时. `share` = hours / own hours. */
+/** Co-use multiplier vs 平时: "new" (平时 0), "×1.4", "×10+"; null when there is no 平时. `share` = hours / own hours. */
 export function coMultiplier(share: number, base: number | null): string | null {
   if (base == null) return null;
-  if (base <= 0) return "新";
+  if (base <= 0) return "new";
   const x = share / base;
   return x >= 10 ? "×10+" : `×${x.toFixed(1).replace(/\.0$/, "")}`;
 }
+export const coText = (mult: string) => (mult === "new" ? "新" : mult);
 
 /** Run bins labels (f card). */
 export const RUN_BINS = ["1 小时", "2 小时", "3 小时", "4–5 小时", "6 小时+"];
@@ -174,11 +177,16 @@ export const URL_BINS = ["不到 1 分钟", "1–5 分钟", "5–20 分钟", "20
 /** A run this long is probably a window left open. */
 export const RUN_IDLE_HOURS = 8;
 
+/** 30 or 90 when `from..to` is that many days, else 0. */
+export function rollingDays(from: string, to: string): number {
+  const n = Math.round((parseYmd(to).getTime() - parseYmd(from).getTime()) / 86400000) + 1;
+  return n === 30 || n === 90 ? n : 0;
+}
 /** Window words of a backend window `from..to` ending at the period end: 近 30 天 / 近 90 天 / 全部记录 / 12/1–12/13. */
 export function windowWord(from: string, to: string, firstDay?: string): string {
-  const n = Math.round((parseYmd(to).getTime() - parseYmd(from).getTime()) / 86400000) + 1;
   if (firstDay && from <= firstDay) return "全部记录";
-  if (n === 30 || n === 90) return `近 ${n} 天`;
+  const n = rollingDays(from, to);
+  if (n) return `近 ${n} 天`;
   return `${md(from)}–${md(to)}`;
 }
 

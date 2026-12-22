@@ -2,7 +2,7 @@
 // Data comes from lib/categories (period words, merge keys, undo) + lib/catalog (period sums); nothing here talks to
 // the backend. Seconds everywhere; days "yyyy-MM-dd".
 import type { CatalogKind, MemberChange, NearItem } from "../../lib/api";
-import { itemKey, mergeItems, nameKey } from "../../lib/categories";
+import { itemKey, mergeItems, nameKey, type CatWords } from "../../lib/categories";
 import { shortName, type CatalogItem } from "../../lib/catalog";
 import { parseYmd, today } from "../../lib/time";
 
@@ -157,4 +157,4 @@ export function clockWord(h: number): string {
   return `${h < 18 ? "下午" : "晚上"} ${h - 12} 点`;
 }
 /** 上期 column header: `上周这时` reads `上周同期` in a column (§8.3), the rest as the facts word. */
-export const prevHeader = (prev: string) => (prev === "上周这时" ? "上周同期" : prev);
+export const prevHeader = (w: CatWords) => (w.period === "week" && w.live ? "上周同期" : w.prev);

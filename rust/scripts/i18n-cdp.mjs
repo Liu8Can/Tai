@@ -126,7 +126,6 @@ async function dump(file, only) {
   const { send, run, errors, close } = await connect();
   const call = (cmd, args = {}) => run(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
   if (!(await call('app_info', { retry: false })).sandbox) throw new Error('this is not a test instance (TAI_ROOT)');
-  if ((await run('document.visibilityState')) !== 'visible') throw new Error('the page is not drawn: show the window');
   if ((await call('get_status')).state !== 'paused') await call('set_paused', { paused: true });
   const month = { start: '2026-11-01', end: '2026-11-30' };
   const top = await call('app_usage', { ...month, take: 60 });
@@ -141,6 +140,8 @@ async function dump(file, only) {
     cat: top.find((u) => u.app.categoryId)?.app.categoryId ?? 0,
     webCat: sites.find((u) => u.site.categoryId)?.site.categoryId ?? 0,
   };
+  // the number of rows depends on the size of the page
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 0, mobile: false });
   const clock = (await send('Page.addScriptToEvaluateOnNewDocument', { source: SETUP })).result.identifier;
   const out = {};
   for (const [name, path] of Object.entries(PAGES(ids))) {
@@ -149,10 +150,12 @@ async function dump(file, only) {
     await run(`history.replaceState(null, '', ${JSON.stringify(`#${path}`)}), 0`);
     await send('Page.reload');
     const { last, still } = await settled(run);
+    if ((await run('document.visibilityState')) !== 'visible') throw new Error(`${name}: the page is not drawn (window minimized or in the tray)`);
     out[name] = JSON.parse(last);
     console.log(`${name}: ${out[name].length} texts${still ? '' : ' (still changing)'}`);
   }
   await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: clock });
+  await send('Emulation.clearDeviceMetricsOverride');
   await send('Page.reload');
   writeFileSync(file, JSON.stringify(out, null, 1) + '\n');
   if (errors.length) console.log(`console:\n${[...new Set(errors)].join('\n')}`);

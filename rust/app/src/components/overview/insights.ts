@@ -22,7 +22,7 @@ import { parseYmd } from "../../lib/time";
 import { dayDiff, daysBetween, lenOf, sd, soFar, sum, windowStarts, type CRange } from "./data";
 import { durShort, siteLabel, spanOf } from "./fmt";
 import { RANGE_HOUR_DAYS, type BData, type InsightExtra } from "./load";
-import { amt as amtW, frac as fracW, tot as totW } from "./words";
+import { amt as amtW, amtOf, frac as fracW, fracOf, tot as totW, wordFirst, type Ref } from "./words";
 
 export type Group = 1 | 2 | 3;
 export type Family =
@@ -134,10 +134,15 @@ export function clockWord(h: number): string {
 }
 const partOf = (h: number) => (h < 5 ? "凌晨" : h < 10 ? "早上" : h < 12 ? "上午" : h < 13 ? "中午" : h < 18 ? "下午" : "晚上");
 const h12 = (h: number) => (h > 12 ? h - 12 : h);
-/** a usual hour that may be a half (7.5): "8 点前后"; a whole one: "早上 8 点" */
+/** a usual hour that may be a half (7.5 → around 8) */
+const usualAt = (u: number) => ({ around: u % 1 !== 0, h: Math.ceil(u) });
+/** "8 点前后" / "早上 8 点" */
 function usualWord(u: number): string {
-  return u % 1 ? `${Math.ceil(u) > 24 ? Math.ceil(u) - 24 : Math.ceil(u)} 点前后` : clockWord(u);
+  const { around, h } = usualAt(u);
+  return around ? `${h > 24 ? h - 24 : h} 点前后` : clockWord(h);
 }
+/** "平时早上 8 点", but a space before a number: "平时 8 点前后" */
+const usualTag = (u: number) => `平时${usualAt(u).around ? " " : ""}${usualWord(u)}`;
 /** span [a, b) of clock hours: "下午 2–4 点" when both ends share a part of the day, else "上午 9 点到下午 1 点" */
 function spanWord(a: number, b: number): string {
   if (partOf(a) === partOf(b) && b <= 24 && a !== 12) return `${partOf(a)} ${h12(a)}–${h12(b)} 点`;
@@ -149,41 +154,79 @@ const spanPart = (a: number, b: number) => partOf(Math.floor((a + b - 1) / 2));
 export const amt = amtW;
 /** a total, one unit style on every card: 11h 18m / 40m / 3437 小时 */
 export const tot = totW;
-/** "多 1.5 小时" / "多了快一小时": a number gets a space, a word ("快…") takes 了 and no space */
-const more = (w: string, le: string, a: string) => (/^\d/.test(a) ? `${w}${le} ${a}` : `${w}了${a}`);
-/** compare x with u, phrased against `ref` (平时 / 前几周这时候 / 前几周 / 之前 / 平常的周X) */
-export function vs(x: number, u: number, ref: string): string {
-  const le = /前几周/.test(ref) ? "了" : "";
-  if (u < 3 * M) return x >= 10 * M ? `${ref}几乎不用` : `和${ref}差不多`;
-  const r = x / u;
-  if (Math.abs(x - u) < 3 * M || (r >= 0.95 && r < 1.05)) return `和${ref}差不多`;
-  if (r >= 1.9) {
-    const n = r < 3 ? Math.round(r * 2) / 2 : Math.round(r);
-    return `是${ref}的 ${n} 倍`;
+export function refName(ref: Ref): string {
+  switch (ref.id) {
+    case "usual": return "平时";
+    case "usualNow": return "平时这时候";
+    case "weeks": return "前几周";
+    case "weeksNow": return "前几周这时候";
+    case "before": return "之前";
+    case "spans": return "前几段";
+    case "prevDays": return `前 ${ref.n} 天`;
+    case "usualWeekday": return `平常的${WD[ref.wd]}`;
   }
-  if (r >= 1.7) return `比${ref}多了快一倍`;
-  if (r >= 1.05) return `比${ref}${more("多", le, amt(x - u))}`;
-  if (r >= 0.65) return `比${ref}${more("少", le, amt(u - x))}`;
-  if (r >= 0.5) return `只有${ref}的一半多`;
-  if (r >= 0.4) return `不到${ref}的一半`;
-  if (r >= 0.25) return `大约${ref}的三分之一`;
-  if (r >= 0.2) return `只有${ref}的四分之一左右`;
-  if (r >= 0.1) return `不到${ref}的五分之一`;
-  return "几乎没开";
+}
+const isWeeks = (ref: Ref) => ref.id === "weeks" || ref.id === "weeksNow";
+type VsStep = "rare" | "same" | "times" | "nearDouble" | "more" | "less" | "halfPlus" | "underHalf" | "third" | "fourth" | "scrap" | "none";
+/** how x compares with u; finer around "the same" than the category card (./words vsKind) */
+function vsStep(x: number, u: number): VsStep {
+  if (u < 3 * M) return x >= 10 * M ? "rare" : "same";
+  const r = x / u;
+  if (Math.abs(x - u) < 3 * M || (r >= 0.95 && r < 1.05)) return "same";
+  if (r >= 1.9) return "times";
+  if (r >= 1.7) return "nearDouble";
+  if (r >= 1.05) return "more";
+  if (r >= 0.65) return "less";
+  if (r >= 0.5) return "halfPlus";
+  if (r >= 0.4) return "underHalf";
+  if (r >= 0.25) return "third";
+  if (r >= 0.2) return "fourth";
+  return r >= 0.1 ? "scrap" : "none";
+}
+/** 2.5 / 3 / 4: halves only below three times */
+const timesOf = (r: number) => (r < 3 ? Math.round(r * 2) / 2 : Math.round(r));
+/** "多 1.5 小时" / "多了快一小时": a number gets a space, a word takes 了 and no space */
+const more = (w: string, le: string, d: number) => (wordFirst(amtOf(d)) ? `${w}了${amt(d)}` : `${w}${le} ${amt(d)}`);
+/** compare x with u, phrased against `ref` */
+export function vs(x: number, u: number, ref: Ref): string {
+  const w = refName(ref);
+  const le = isWeeks(ref) ? "了" : "";
+  switch (vsStep(x, u)) {
+    case "rare": return `${w}几乎不用`;
+    case "same": return `和${w}差不多`;
+    case "times": return `是${w}的 ${timesOf(x / u)} 倍`;
+    case "nearDouble": return `比${w}多了快一倍`;
+    case "more": return `比${w}${more("多", le, x - u)}`;
+    case "less": return `比${w}${more("少", le, u - x)}`;
+    case "halfPlus": return `只有${w}的一半多`;
+    case "underHalf": return `不到${w}的一半`;
+    case "third": return `大约${w}的三分之一`;
+    case "fourth": return `只有${w}的四分之一左右`;
+    case "scrap": return `不到${w}的五分之一`;
+    case "none": return "几乎没开";
+  }
 }
 /** G1 sentence with the comparison as the bold part (the total itself is on the 屏幕时间 card):
  *  周一比平时多用了 **1.5 小时** / 这周比前几周这时候少了 **4 个多小时** / 昨天只用了平时的 **一半多** */
-function vsHead(who: string, x: number, u: number, ref: string): string {
+function vsHead(who: string, x: number, u: number, ref: Ref): string {
   if (u < 3 * M) return `${who}用了 ${B(tot(x))}`;
-  const r = x / u;
-  const le = /前几周/.test(ref) ? "了" : "用了";
-  if (Math.abs(x - u) < 3 * M || (r >= 0.95 && r < 1.05)) return `${who}用得和${ref}${B("差不多")}`;
-  if (r >= 1.9) return `${who}用的时间是${ref}的 ${B(`${r < 3 ? Math.round(r * 2) / 2 : Math.round(r)} 倍`)}`;
-  if (r >= 1.7) return `${who}比${ref}多用了${B("快一倍")}`;
-  if (r >= 1.05) return `${who}比${ref}多${le} ${B(amt(x - u))}`;
-  if (r >= 0.65) return `${who}比${ref}少${le} ${B(amt(u - x))}`;
-  const part = r >= 0.5 ? "一半多" : r >= 0.4 ? "不到一半" : r >= 0.25 ? "三分之一左右" : r >= 0.1 ? "零头" : "一点点";
-  return `${who}只用了${ref}的 ${B(part)}`;
+  const w = refName(ref);
+  const le = isWeeks(ref) ? "了" : "用了";
+  const only = (part: string) => `${who}只用了${w}的 ${B(part)}`;
+  switch (vsStep(x, u)) {
+    case "rare": // only below 3 minutes, handled above
+    case "same": return `${who}用得和${w}${B("差不多")}`;
+    case "times": return `${who}用的时间是${w}的 ${B(`${timesOf(x / u)} 倍`)}`;
+    case "nearDouble": return `${who}比${w}多用了${B("快一倍")}`;
+    case "more": return `${who}比${w}多${le} ${B(amt(x - u))}`;
+    case "less": return `${who}比${w}少${le} ${B(amt(u - x))}`;
+    case "halfPlus": return only("一半多");
+    case "underHalf": return only("不到一半");
+    case "third": return only("三分之一左右");
+    case "fourth":
+    case "scrap": return only("零头");
+    case "none": return only("一点点");
+  }
 }
 /** a share in plain words (0..1): 一半多 / 三分之二 / 四分之三, otherwise 62% */
 export const frac = (p: number) => fracW(p * 100);
@@ -340,7 +383,9 @@ function derive(c: InsightCtx) {
     cmp = { mode: "day", cur: periodSec, base: toMap(x.baseApps, Math.max(1, baseDays.length) / frac), weeks: [], curDays: [], prevDays: [] };
   }
   /** the word for "usual" in app rows */
-  const ref = range ? (nWin > 1 ? "前几段" : `前 ${len} 天`) : cmp.mode === "week" ? (r.live ? "前几周这时候" : "前几周") : cmp.mode === "roll" ? "之前" : liveDay ? "平时这时候" : "平时";
+  const ref: Ref = range
+    ? nWin > 1 ? { id: "spans" } : { id: "prevDays", n: len }
+    : { id: cmp.mode === "week" ? (r.live ? "weeksNow" : "weeks") : cmp.mode === "roll" ? "before" : liveDay ? "usualNow" : "usual" };
   /** what "平时" means, in words (tooltip line 2) */
   const basisTip = range
     ? nWin > 1 ? `前几段 = 这 ${len} 天之前的 ${nWin} 段，每段 ${len} 天` : `前 ${len} 天 = ${md(r.prevStart)}–${md(r.prevEnd)}`
@@ -392,7 +437,7 @@ function g1(c: InsightCtx, d: D): Cand[] {
     const m = mean(prev);
     return [{
       ...base, key: `g1r:${Math.round((cur - m) / 900)}`,
-      headline: vsHead(d.pnoun, cur, m, d.ref), context: `${d.ref} ${tot(m)}`,
+      headline: vsHead(d.pnoun, cur, m, d.ref), context: `${refName(d.ref)} ${tot(m)}`,
       short: { headline: `${d.pnoun} ${B(tot(cur))}`, context: `平时 ${tot(m)}` },
       visual: { kind: "pair", now: cur, usual: m, live: r.live },
       tip: [`${lead} ${tot(cur)}，${avgTip}`, d.basisTip, prev.length > 1 ? `前几段分别是 ${prev.map((v) => tot(v)).join("、")}，平均 ${tot(m)}` : "", r.live ? "今天还没过完" : ""].filter(Boolean),
@@ -415,10 +460,10 @@ function g1(c: InsightCtx, d: D): Cand[] {
       return [{ ...base, key: "g1w:none", headline: `${lead} ${B(tot(cur))}`, context: "下周起和前几周比", short: { headline: `这周 ${B(tot(cur))}`, context: "下周起再比" }, tip: [] }];
     }
     const m = mean(prev);
-    const ref = r.live ? "前几周这时候" : "前几周";
+    const ref: Ref = { id: r.live ? "weeksNow" : "weeks" };
     return [{
       ...base, key: `g1w:${Math.round((cur - m) / 900)}`,
-      headline: vsHead("这周", cur, m, ref), context: `${ref} ${tot(m)}`,
+      headline: vsHead("这周", cur, m, ref), context: `${refName(ref)} ${tot(m)}`,
       short: { headline: `这周 ${B(tot(cur))}`, context: `平时 ${tot(m)}` },
       visual: { kind: "pair", now: cur, usual: m, live: r.live },
       tip: [`${lead} ${tot(cur)}`, d.basisTip, `前 4 周分别是 ${prev.map((v) => tot(v)).join("、")}，平均 ${tot(m)}`],
@@ -443,19 +488,20 @@ function g1(c: InsightCtx, d: D): Cand[] {
   if (d.liveDay) {
     return [{
       ...base, key: `g1:live:${Math.round((cur - m) / 600)}`,
-      headline: cur >= 30 * M ? vsHead("今天到现在", cur, m, "平时这时候") : `今天到现在用了 ${B(tot(cur))}`, context: `平时这时候 ${tot(m)}`,
+      headline: cur >= 30 * M ? vsHead("今天到现在", cur, m, { id: "usualNow" }) : `今天到现在用了 ${B(tot(cur))}`, context: `平时这时候 ${tot(m)}`,
       short: { headline: `到现在 ${B(tot(cur))}`, context: `平时 ${tot(m)}` },
       visual: { kind: "pair", now: cur, usual: m, live: true },
       tip: [`今天到现在一共 ${tot(cur)}`, `${d.basisTip}，平均到这时候 ${tot(m)}`],
     }];
   }
-  let refWord = "平时";
+  let ref: Ref = { id: "usual" };
   let ctx = `平时 ${tot(m)}`;
   let shortCtx = ctx;
   let u = m;
   const tip = [`${d.basisTip}，平均每天 ${tot(m)}`];
   // G7: same weekday over the previous 8 weeks (day view only)
-  const wd = WD[parseYmd(r.anchor).getDay()];
+  const wdi = parseYmd(r.anchor).getDay();
+  const wd = WD[wdi];
   const same = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => sd(r.anchor, -7 * k)).filter(d.rec).map(d.dailyOf);
   if (same.length >= 4) {
     const wm = mean(same);
@@ -464,7 +510,7 @@ function g1(c: InsightCtx, d: D): Cand[] {
     tip.unshift(`${d.noun}一共用了 ${tot(cur)}`);
     tip.push(`平常的${wd}（前 ${same.length} 个${wd}）平均 ${tot(wm)}`);
     if (Math.abs(dw) >= 10 * M && (Math.sign(dw) !== Math.sign(delta) || Math.abs(dw) >= 2 * Math.abs(delta))) {
-      refWord = `平常的${wd}`;
+      ref = { id: "usualWeekday", wd: wdi };
       ctx = `平常${wd} ${tot(wm)}`;
       shortCtx = `${wd} ${tot(wm)}`;
       u = wm;
@@ -472,7 +518,7 @@ function g1(c: InsightCtx, d: D): Cand[] {
   }
   return [{
     ...base, key: `g1:${Math.round((cur - u) / 600)}`,
-    headline: vsHead(d.noun, cur, u, refWord), context: ctx,
+    headline: vsHead(d.noun, cur, u, ref), context: ctx,
     short: { headline: `用了 ${B(tot(cur))}`, context: shortCtx },
     visual: { kind: "pair", now: cur, usual: u }, tip,
   }];
@@ -543,12 +589,12 @@ function g3(c: InsightCtx, d: D): Cand[] {
   if (t.kind === "start") {
     headline = `${pre}${cw}${later ? "才" : "就"}开始用电脑，${later ? "晚" : "早"}了 ${dh}`;
     short = `${pre}${cw}${later ? "才" : "就"}开始`;
-    ctx = `平时${usualWord(uf).includes("前后") ? " " : ""}${usualWord(uf)}`;
+    ctx = usualTag(uf);
     sctx = `平时 ${hu(uf)}`;
   } else {
     headline = later ? `${pre}一直用到${cw}，晚了 ${dh}` : `${pre}${cw}就停了，早了 ${dh}`;
     short = later ? `${pre}用到${cw}` : `${pre}${cw}就停了`;
-    ctx = `平时${usualWord(ul).includes("前后") ? " " : ""}${usualWord(ul)}停`;
+    ctx = `${usualTag(ul)}停`;
     sctx = `平时 ${hu(ul)}停`;
   }
   const hrs = d.hoursOf(t.day);
@@ -683,7 +729,7 @@ function g6(c: InsightCtx, d: D): Cand[] {
   const clause = diff <= -8 ? "，时间比平时分散" : diff >= 8 ? "，比平时更集中" : "";
   return [{
     id: "concentration", family: "conc", group: 1, key: `g6:${Math.round(cur.share * 20)}`, mark: "layers",
-    headline: `最常用的 3 个应用占了 ${B(frac(cur.share))}${clause}`, context: `平时占${frac(u).endsWith("%") ? " " : ""}${frac(u)}`,
+    headline: `最常用的 3 个应用占了 ${B(frac(cur.share))}${clause}`, context: `平时占${fracOf(u * 100).k === "pct" ? " " : ""}${frac(u)}`,
     short: { headline: `前 3 个应用 ${B(frac(cur.share))}`, context: `平时 ${Math.round(u * 100)}%` },
     visual: { kind: "pair", now: cur.share, usual: u },
     tip: [`${names.join("、")}，一共占 ${Math.round(cur.share * 100)}%，平时 ${Math.round(u * 100)}%`],
@@ -712,7 +758,7 @@ function g8(c: InsightCtx, d: D): Cand[] {
     else if (s.first - Math.floor(uf) <= -2) startTxt = `，${clockWord(s.first)}就开始了`;
   }
   const r = x / u;
-  const headline = r < 0.9 ? `昨天只用了 ${B(tot(x))}${startTxt || `，${vs(x, u, "平时")}`}` : `昨天用了 ${B(tot(x))}，${vs(x, u, "平时")}`;
+  const headline = r < 0.9 ? `昨天只用了 ${B(tot(x))}${startTxt || `，${vs(x, u, { id: "usual" })}`}` : `昨天用了 ${B(tot(x))}，${vs(x, u, { id: "usual" })}`;
   return [{
     id: "yesterday_recap", family: "recap", group: 1, key: `g8:${y}`, mark: "calendar",
     headline, context: `平时 ${tot(u)}`, short: { headline: `昨天 ${B(tot(x))}`, context: `平时 ${tot(u)}` },
@@ -758,7 +804,7 @@ function gRoll(_c: InsightCtx, d: D): Cand[] {
   const p = mean(prev);
   return [{
     id: "roll_total", family: "total", group: 2, key: `roll:${Math.round((a - p) / 600)}`, mark: "sigma", pin: true,
-    headline: `最近一周每天用 ${B(tot(a))}，${vs(a, p, "之前")}`, context: `之前每天 ${tot(p)}`,
+    headline: `最近一周每天用 ${B(tot(a))}，${vs(a, p, { id: "before" })}`, context: `之前每天 ${tot(p)}`,
     short: { headline: `最近每天 ${B(tot(a))}`, context: `之前 ${tot(p)}` },
     visual: { kind: "spark14", values: daysBetween(sd(d.y1, -13), d.y1).map((x) => (d.rec(x) ? d.dailyOf(x) : null)) },
     tip: [d.basisTip],
@@ -773,8 +819,7 @@ function aMovers(_c: InsightCtx, d: D): Cand[] {
   const ids = new Set<number>([...cm.cur.keys(), ...cm.base.keys()]);
   const minAbs = cm.mode === "week" ? 30 * M : 15 * M;
   const scale = 1.5 * H;
-  const ref = d.ref;
-  const tagRef = cm.mode === "roll" ? "之前每天" : ref;
+  const tagRef = cm.mode === "roll" ? "之前每天" : refName(d.ref);
   const shortRef = cm.mode === "roll" ? "之前" : "平时";
   for (const id of ids) {
     const app = d.apps.get(id);
@@ -811,12 +856,12 @@ function aMovers(_c: InsightCtx, d: D): Cand[] {
         }
       }
     }
-    const phrase = vs(xv, bv, ref);
+    const phrase = vs(xv, bv, d.ref);
     let headline: string;
     if (cm.mode === "roll") headline = `${N(name)} 最近每天 ${B(tot(xv))}，${phrase}`;
     else if (cm.mode === "week") headline = `${N(name)} ${d.pnoun} ${B(tot(xv))}，${phrase}`;
     else if (up) headline = `${N(name)} 用了 ${B(tot(xv))}，${phrase}${where}`;
-    else headline = phrase === "几乎没开" ? `${N(name)} 几乎没开，只用了 ${B(tot(xv))}` : `${N(name)} 只用了 ${B(tot(xv))}，${phrase}`;
+    else headline = vsStep(xv, bv) === "none" ? `${N(name)} 几乎没开，只用了 ${B(tot(xv))}` : `${N(name)} 只用了 ${B(tot(xv))}，${phrase}`;
     out.push({
       id: up ? "app_riser" : "app_faller", family: up ? "riser" : "faller", group: 2, key: `a1:${id}:${Math.round(dd / 600)}`,
       subject: appSubject(app), mark: appSubject(app), headline, context: `${tagRef} ${tot(bv)}`,
@@ -1010,7 +1055,7 @@ function aSite(c: InsightCtx, d: D): Cand[] {
     const sub: Subject = { kind: "site", id: t.site.id, icon: t.site.iconFile || undefined, name };
     out.push({
       id: "site_shift", family: "site", group: 2, key: `a8:${t.site.id}:${Math.round(dd / 600)}`, subject: sub, mark: sub,
-      headline: `${N(name)} ${d.day ? "" : d.pnoun}看了 ${B(tot(xv))}，${vs(xv, bv, "平时")}`, context: `平时 ${tot(bv)}`,
+      headline: `${N(name)} ${d.day ? "" : d.pnoun}看了 ${B(tot(xv))}，${vs(xv, bv, { id: "usual" })}`, context: `平时 ${tot(bv)}`,
       short: { headline: `${N(name)} ${B(tot(xv))}`, context: `平时 ${tot(bv)}` },
       visual: { kind: "pair", now: xv, usual: bv, live: d.liveDay },
       tip: [`平时 = 过去 4 周里用过电脑的 ${d.baseDays.length} 天`],
@@ -1310,7 +1355,7 @@ function select(all: Insight[], n: number, morning: boolean): Insight[] {
 export function buildInsights(c: InsightCtx, limit: number): InsightResult {
   const d = derive(c);
   const { r } = c;
-  const basis = d.day ? "和你平时比" : d.range ? `和${d.ref}比` : "和前几周比";
+  const basis = d.day ? "和你平时比" : d.range ? `和${refName(d.ref)}比` : "和前几周比";
   if (d.recordedAll < 7) return { groups: [], young: d.recordedAll, basis };
   const seen = r.live ? readSeen() : {};
   const y2 = sd(r.today, -2);

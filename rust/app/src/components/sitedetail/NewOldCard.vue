@@ -23,11 +23,7 @@ const props = defineProps<{
 const emit = defineEmits<{ month: [ym: string]; back: [] }>();
 
 const PS = computed(() => periodShort(props.sel));
-const cmp = computed(() => {
-  const c = compareText(props.d.period, props.sel, "site");
-  // "是2 月的" → "是 2 月的" (mock: a space between a Chinese word and a number)
-  return { ...c, text: c.text.replace(/^(比|是|和)(\d)/, "$1 $2") };
-});
+const cmp = computed(() => compareText(props.d.period, props.sel, "site"));
 const rank = computed(() => rankText(props.d.period, "site"));
 const cols = computed(() => props.d.newOld);
 const tots = computed(() => cols.value.map((c) => c.newSecs + c.oldSecs));

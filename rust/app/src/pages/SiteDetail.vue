@@ -141,11 +141,11 @@ const jumpedFrom = ref("");
 let jumpedAnchor = "";
 const jump = computed(() => {
   if (!jumpedFrom.value || !d.value) return null;
-  const unit = { day: "一天", week: "一周", month: "个月", year: "一年", custom: "一段" }[period.value];
+  const unit = { day: "一天", week: "一周", month: "一个月", year: "一年", custom: "一段" }[period.value];
   const back = { day: "回到今天", week: "回到本周", month: "回到本月", year: "回到今年", custom: "回到今天" }[period.value];
   const webEnd = d.value.dataEnd.slice(0, 10);
   const stop = webEnd && webEnd < ymd(today()) ? `网页记录停在 ${md(webEnd)} · ` : "";
-  return { text: `${stop}已跳到最近看过的${unit === "个月" ? "一个月" : unit}`, back };
+  return { text: `${stop}已跳到最近看过的${unit}`, back };
 });
 function backToToday() {
   jumpedFrom.value = "";
@@ -246,6 +246,7 @@ function afterChange() {
           :pages="d.pages"
           :pages-all="d.pagesAll"
           :sections="d.sections"
+          :sections-all="d.sectionsAll"
           :url-count="d.urlCount"
           :ps="ps"
           :sel="sel"

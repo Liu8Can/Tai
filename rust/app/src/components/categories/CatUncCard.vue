@@ -16,6 +16,7 @@ import {
   hintWord,
   itemNoun,
   lastText,
+  nameKey,
   sinceText,
   staircase,
   type Backlog,
@@ -264,7 +265,9 @@ function moveSel(ev: MouseEvent) {
   moveMenu(ev, selIds.value, label);
 }
 
-const other = computed(() => cats.value.find((c) => c.id !== 0 && c.name === "其他") ?? null);
+/** the user's own category for the rest, whatever language it was named in */
+const OTHER = ["其他", "其它", "other", "others"];
+const other = computed(() => cats.value.find((c) => c.id !== 0 && OTHER.includes(nameKey(c.name))) ?? null);
 const junk = computed(() => backlog.value?.junk ?? []);
 const junkLabel = computed(() => `${junk.value.length} 个${props.kind === "app" ? "安装程序" : "本机地址"}`);
 function moveJunk(ev: MouseEvent) {

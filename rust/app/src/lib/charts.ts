@@ -1159,7 +1159,7 @@ export const WEEK_SHORT = ["一", "二", "三", "四", "五", "六", "日"];
 export const pad2 = (n: number) => String(n).padStart(2, "0");
 export const hourRange = (h: number, end = h + 1) => `${pad2(h)}:00–${pad2(end)}:00`;
 /** Short duration for axes/chips: "2h 3m" / "10h" / "45m" / "8s". */
-export const durShort = (s: number) => dur(s, true).replace(/^(\d+)小时$/, "$1h");
+export const durShort = (s: number) => dur(s, true);
 export const pct = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
 /** Monday = 0. */
 export const weekdayIndex = (d: Date) => (d.getDay() + 6) % 7;
