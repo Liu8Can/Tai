@@ -30,6 +30,12 @@ const SOUND_TICKS: u32 = 30;
 /// A gap between ticks longer than this means the machine was suspended.
 pub const SUSPEND_GAP_SECS: i64 = 15;
 
+/// Idle time in whole seconds, rounded up. Ticks are whole seconds and idle time is not: a segment that ends at a
+/// fraction loses that fraction, because only whole seconds are stored.
+fn idle_span(ms: u64) -> Duration {
+    Duration::seconds(ms.div_ceil(1000) as i64)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observed {
     pub process: String,
@@ -218,7 +224,7 @@ impl Engine {
             if away_now {
                 if !self.away {
                     // Silent idle: drop the idle minutes. Audio for 2 h (C# rule): count up to now.
-                    let end = if o.audio_playing { o.now } else { o.now - Duration::milliseconds(o.idle_ms as i64) };
+                    let end = if o.audio_playing { o.now } else { o.now - idle_span(o.idle_ms) };
                     self.close(end, &mut out);
                     self.asleep_since.get_or_insert(self.idle_counted_to.map_or(end, |t| t.max(end)));
                     self.away = true;
@@ -263,7 +269,7 @@ impl Engine {
                 c.heard = c.heard.saturating_sub(1);
             }
             let sound = o.audio_playing && (o.idle_ms >= self.away_ms || c.heard >= SOUND_TICKS);
-            let end = if idle && !sound && !o.fullscreen { o.now - Duration::milliseconds(o.idle_ms as i64) } else { o.now };
+            let end = if idle && !sound && !o.fullscreen { o.now - idle_span(o.idle_ms) } else { o.now };
             let secs = (end - c.start).num_seconds();
             if secs >= FLUSH_EVERY_SECS {
                 out.push(Segment { process: c.process.clone(), exe_path: c.exe_path.clone(), start: c.start, seconds: secs });
@@ -512,6 +518,34 @@ mod tests {
         });
         segs.extend(e.finish(t("10:05:00")));
         assert_eq!(total(&segs, "a"), 300);
+    }
+
+    /// Reading or watching a page scroll by: every write falls into a moment without input. No second gets lost
+    /// between two segments.
+    #[test]
+    fn fractions_of_idle_seconds_are_not_lost() {
+        let mut e = Engine::new();
+        e.tick(&obs("10:00:00", Some("a")));
+        for i in 1..70 {
+            let mut o = obs("10:00:00", Some("a"));
+            o.now += Duration::seconds(i);
+            o.idle_ms = 60_000; // never a full minute up to the last input
+            assert!(e.tick(&o).is_empty());
+        }
+        let mut o = obs("10:01:10", Some("a"));
+        o.idle_ms = 5_400;
+        let s = e.tick(&o);
+        assert_eq!((s[0].start, s[0].seconds), (t("10:00:00"), 64), "5.4 s without input count as 6");
+        let s = e.finish(t("10:01:20"));
+        assert_eq!((s[0].start, s[0].seconds), (t("10:01:04"), 16));
+
+        let mut e = Engine::new();
+        let mut segs = run(&mut e, "10:00:00", 3600, |o, _| {
+            app_a(o);
+            o.idle_ms = 1_400;
+        });
+        segs.extend(e.finish(t("11:00:00")));
+        assert_eq!(total(&segs, "a"), 3600);
     }
 
     #[test]
