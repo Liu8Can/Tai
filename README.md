@@ -68,10 +68,11 @@
 | Website time | With the browser extension (Chrome / Edge / Firefox) it records the time and title of each page |
 | Periods | Every page can show a day, week, month, year or your own range, compared with the period before |
 | Insights | Says in plain words what is different today, such as “1.5 hours more than usual” |
-| Categories | Group apps and websites. Apps can be sorted by folder automatically. Categorize many at once or by dragging, with undo |
-| Ignore list and allowlist | Leave out apps and websites by process name, address or regular expression, or track only the apps on the allowlist |
+| Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo |
+| Ignore list and allowlist | Leave out apps and websites by process name, address or regular expression, or track only the apps or websites on the allowlist |
 | Linked apps | For work on several screens: a group of apps counts time together |
 | Reminders | Set minutes per day for an app, a website or a category and get a Windows notification when you reach them |
+| Backup and merging | Saves a copy to a folder of your choice automatically, a cloud folder works too. Records of another computer can be merged in without counting anything twice |
 | Export | Saves any period as CSV (UTF-8 with BOM, opens in Excel), or copies it as a table to paste |
 | Languages | English and Simplified Chinese. New installs follow Windows, and you can change it in Settings → General |
 | Appearance | Light, dark or like Windows. Chart colors come from the icons of your apps and websites. Zoom and font can be changed |
@@ -114,16 +115,31 @@ winget is not available yet.
    - Firefox: install [Tai Sentry](https://addons.mozilla.org/firefox/addon/tai-sentry/) from the Mozilla store (maintained by the community). After you come back to the PC, version 0.2 in the store counts again only once you switch tabs or windows. [WebExtensions/Firefox](WebExtensions/Firefox) in this repository has the fix but is not in the store yet
 3. The extension sends the time of the current page to Tai over `ws://127.0.0.1:8908/TaiWebSentry` on your own PC. No other server is involved
 
-### 3. Move from 1.x
+### 3. Import old data, change computers
 
-Tai 2 reads the data of 1.x and offers to move it for you:
+**Move from 1.x**
 
 1. Quit 1.x (right-click the tray icon)
 2. On its first start, Tai 2 looks for the data of 1.x and asks whether to import it (records, icons, settings). It only copies, the old files stay as they are
-3. If it finds nothing, choose the folder of 1.x yourself in Settings → Data → Import from 1.x
+3. If it finds nothing, choose the folder of 1.x yourself in Settings → Data → Import data
 4. Then turn off “start with Windows” in 1.x, or both versions run at the same time. Tai reminds you of this after the import
 
-> By hand: copy the folders `Data`, `AppIcons` and `WebFavicons` from the 1.x folder into the program folder of Tai 2.
+**Merge or replace**
+
+When Tai 2 already has records, you can choose:
+
+- **Merge** adds the records you do not have yet and keeps your settings. Importing the same data again counts nothing twice. If both computers were used at the same time, the time is added up, at most 1 hour per app per hour
+- **Replace** puts that data in place of all your records and categories
+
+Both save your present records in `Data\backup` first.
+
+**Back up and restore**
+
+Choose a folder in Settings → Data → Automatic backup, and Tai saves a copy of your records there from time to time. A cloud folder works too. To restore, choose the backup file in Import data, then “Replace”. A backup holds records and categories, not settings and icons.
+
+**Take only the categories**
+
+Settings → Data → Categories exports the categories, their rules and what is sorted into them as a file for another computer. It contains app names and website domains, but no times.
 
 ### 4. Uninstall
 
