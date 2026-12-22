@@ -229,6 +229,7 @@ pub fn diagnostics_text(app: AppHandle, st: State<AppState>) -> String {
     line("Autostart (system)", autostart_os);
     line("Log level", log::max_level().to_string());
     line("Settings", cfg.summary());
+    line("Backup", st.backup.summary());
     out.push_str(&format!("\n--- last {DIAG_LINES} log lines ---\n"));
     for l in diag::tail_lines(&diag::log_dir(root), DIAG_LINES) {
         out.push_str(&l);

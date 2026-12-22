@@ -2,10 +2,11 @@
 import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { api, isTauri, type Category, type Config, type Release, type Status, type WebCategory } from "./api";
+import { api, isTauri, type BackupStatus, type Category, type Config, type Release, type Status, type WebCategory } from "./api";
+import { backupWarning } from "./backup";
 import { errText } from "./err";
 import { logError } from "./errlog";
-import { refreshDay } from "./time";
+import { refreshDay, today, ymd } from "./time";
 import { langs, setLang, t as tx } from "../i18n";
 
 export const state = reactive({
@@ -20,6 +21,7 @@ export const state = reactive({
   dark: false,
   /** A newer version of Tai (null = none known): dot on 设置, 打开下载页 in 设置 › 关于. */
   update: null as Release | null,
+  backup: null as BackupStatus | null,
 });
 
 export const toasts = ref<{ id: number; text: string; kind: "info" | "error" }[]>([]);
@@ -180,6 +182,15 @@ function setPolling(on: boolean) {
       }, 3000)
     : undefined;
 }
+/** At most once a day. */
+let warnedOn = "";
+function warnBackup() {
+  const text = backupWarning(state.backup, state.config);
+  const day = ymd(today());
+  if (!text || warnedOn === day) return;
+  warnedOn = day;
+  toast(text, "error");
+}
 /** Hidden: no status polling and no re-queries. Shown again: catch up with one refresh. */
 function setShown(v: boolean) {
   if (v === shown) return;
@@ -188,6 +199,7 @@ function setShown(v: boolean) {
   if (!v) return;
   loadStatus();
   refresh();
+  warnBackup();
 }
 
 // ------------------------------------------------------------------ boot
@@ -218,6 +230,8 @@ export async function boot() {
   // The check after starting comes ~30 s later; what an earlier one found is known at once.
   await listen<Release>("tai://update", (e) => (state.update = e.payload));
   state.update = await api.knownUpdate();
+  await listen<BackupStatus>("tai://backup", (e) => (state.backup = e.payload));
+  state.backup = await api.backupStatus();
   setPolling(true);
   // Sent by the shell when the window is hidden to the tray or shown again; an autostart begins hidden.
   let told = false;
@@ -227,4 +241,5 @@ export async function boot() {
   });
   const visible = await getCurrentWindow().isVisible();
   if (!told) setShown(visible);
+  if (shown) warnBackup();
 }

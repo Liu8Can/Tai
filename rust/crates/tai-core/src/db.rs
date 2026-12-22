@@ -5,6 +5,7 @@
 //! old C# build can still read what we write.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -137,12 +138,23 @@ pub struct Db {
     pub(crate) host: std::sync::OnceLock<String>,
     /// An import is running ([`Db::begin_import`]). Only changed while the connection is locked.
     importing: std::sync::atomic::AtomicBool,
+    /// Held while the database is copied ([`Db::snapshot_to`]) or its content replaced: SQLite refuses to do both.
+    /// Locked before the connection.
+    snapshot: Mutex<()>,
 }
 
 /// Something was written between [`Db::begin_import`] and the replacement of the content, which was not started.
 #[derive(Debug, thiserror::Error)]
 #[error("records were written while the import was prepared")]
 pub(crate) struct Written;
+
+/// [`Db::snapshot_to`] was told to stop.
+#[derive(Debug, thiserror::Error)]
+#[error("cancelled")]
+pub struct Cancelled;
+
+/// Pages (of 4 KB) copied by [`Db::snapshot_to`] before others get the connection.
+const SLICE_PAGES: i32 = 512;
 
 /// See [`Db::begin_import`].
 pub(crate) struct ImportHold<'a> {
@@ -208,6 +220,7 @@ impl Db {
             cleared: Default::default(),
             host: Default::default(),
             importing: Default::default(),
+            snapshot: Default::default(),
         }
     }
 
@@ -270,14 +283,90 @@ impl Db {
         )?)
     }
 
-    /// Copy the live database to a new file with the online backup API (consistent snapshot, no file copy of the open DB).
+    /// Copy the live database to the new file `dst`. It appears under that name when it is complete.
     pub fn backup_to(&self, dst: &Path) -> Result<()> {
         if let Some(dir) = dst.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
         }
-        self.conn()
-            .backup(rusqlite::MAIN_DB, dst, None)
-            .with_context(|| format!("backup to {}", dst.display()))
+        let mut part = dst.as_os_str().to_owned();
+        part.push(".part");
+        let part = PathBuf::from(part);
+        self.snapshot_to(&part, &AtomicBool::new(false))?;
+        std::fs::rename(&part, dst).with_context(|| format!("backup to {}", dst.display()))
+    }
+
+    /// Copy the live database to the file `dst` (replaced when there) with the online backup API: a consistent copy that
+    /// includes what is written meanwhile. The connection is free again after every slice, so recording goes on; copying
+    /// a large database in one go would hold it for seconds. `cancel` stops it with [`Cancelled`]. An error leaves no
+    /// file.
+    pub fn snapshot_to(&self, dst: &Path, cancel: &AtomicBool) -> Result<()> {
+        self.snapshot_slices(dst, cancel, SLICE_PAGES, || std::thread::sleep(Duration::from_millis(2)))
+    }
+
+    /// `between` runs after every slice, with the connection free.
+    fn snapshot_slices(&self, dst: &Path, cancel: &AtomicBool, pages: i32, between: impl FnMut()) -> Result<()> {
+        let _one = self.snapshot.lock();
+        let _ = std::fs::remove_file(dst);
+        let r = self.copy_slices(dst, cancel, pages, between).with_context(|| format!("copy the database to {}", dst.display()));
+        if r.is_err() {
+            let _ = std::fs::remove_file(dst);
+        }
+        r
+    }
+
+    fn copy_slices(&self, dst: &Path, cancel: &AtomicBool, pages: i32, mut between: impl FnMut()) -> Result<()> {
+        use rusqlite::ffi;
+        let fail = |rc: i32| rusqlite::Error::SqliteFailure(ffi::Error::new(rc), None);
+        let out = Connection::open(dst)?;
+        out.execute_batch("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;")?;
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Cancelled.into());
+        }
+        let until = Instant::now() + Duration::from_secs(600);
+        let mut waits = 0;
+        let mut c = self.conn();
+        // rusqlite's own `Backup` borrows the connection until it is done, so it could not be given back in between.
+        // SAFETY: both connections outlive the backup, which is finished below on every way out of the loop; `out` is
+        // used by nothing else meanwhile, and the live connection only while its lock is held.
+        let b = unsafe { ffi::sqlite3_backup_init(out.handle(), c"main".as_ptr(), c.handle(), c"main".as_ptr()) };
+        if b.is_null() {
+            // SAFETY: `out` is open.
+            return Err(fail(unsafe { ffi::sqlite3_errcode(out.handle()) }).into());
+        }
+        let r: Result<()> = loop {
+            // SAFETY: see above.
+            let rc = unsafe { ffi::sqlite3_backup_step(b, pages) };
+            let busy = matches!(rc, ffi::SQLITE_BUSY | ffi::SQLITE_LOCKED);
+            match rc {
+                ffi::SQLITE_DONE => break Ok(()),
+                ffi::SQLITE_OK => {}
+                _ if busy && waits < 50 => waits += 1,
+                rc => break Err(fail(rc).into()),
+            }
+            // Fair: somebody who waits for the connection gets it now.
+            MutexGuard::unlock_fair(c);
+            if busy {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            between();
+            c = self.conn();
+            if cancel.load(Ordering::Relaxed) {
+                break Err(Cancelled.into());
+            }
+            if Instant::now() > until {
+                break Err(anyhow::anyhow!("took longer than ten minutes"));
+            }
+        };
+        // SAFETY: see above; `b` is not used again.
+        let rc = unsafe { ffi::sqlite3_backup_finish(b) };
+        drop(c);
+        r?;
+        if rc != ffi::SQLITE_OK {
+            return Err(fail(rc).into());
+        }
+        out.close().map_err(|(_, e)| e)?;
+        std::fs::OpenOptions::new().write(true).open(dst)?.sync_all()?;
+        Ok(())
     }
 
     /// Replace the whole content of the live database with the database file `src`, in place: the file is opened
@@ -299,6 +388,7 @@ impl Db {
     /// counted by [`Db::begin_import`], it fails with [`Written`] before touching anything when there were more.
     pub(crate) fn replace_from_conn(&self, source: &Connection, expect: Option<u64>) -> Result<()> {
         use rusqlite::backup::{Backup, StepResult};
+        let _one = self.snapshot.lock();
         let result = (|| -> Result<()> {
             let mut c = self.conn();
             if expect.is_some_and(|n| n != c.total_changes()) {
@@ -322,11 +412,7 @@ impl Db {
             self.cleared.lock().forget();
             let report = migrate(&c)?;
             log::info!("database content replaced; {report}");
-            let check: String = c.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
-            if check != "ok" {
-                anyhow::bail!("integrity check failed: {check}");
-            }
-            Ok(())
+            quick_check(&c)
         })();
         // Whatever happened, cached results may describe the old content.
         *self.site_days.lock() = None;
@@ -336,6 +422,15 @@ impl Db {
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         result
     }
+}
+
+/// An error when the database file is damaged.
+pub(crate) fn quick_check(c: &Connection) -> Result<()> {
+    let r: String = c.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+    if r != "ok" {
+        anyhow::bail!("integrity check failed: {r}");
+    }
+    Ok(())
 }
 
 /// Open the database file `src` read-only for [`Db::replace_from`] and check that it looks like a Tai database
@@ -540,6 +635,58 @@ mod tests {
         db.replace_from_conn(&empty, Some(hold.changes)).unwrap();
         drop(hold);
         assert!(!db.has_rows().unwrap());
+    }
+
+    fn sum(c: &Connection) -> i64 {
+        c.query_row("SELECT SUM(Time) FROM DailyLogModels", [], |r| r.get(0)).unwrap()
+    }
+
+    /// Recording goes on while the database is copied, and the copy has all of it.
+    #[test]
+    fn a_copy_has_what_is_written_meanwhile() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Db::open(&tmp.path().join("data.db")).unwrap();
+        db.ensure_app("a", "", "", "").unwrap();
+        {
+            let c = db.conn();
+            let tx = c.unchecked_transaction().unwrap();
+            for i in 0..5000 {
+                tx.execute("INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES ('2020-01-01 00:00:00', 10, ?1)", [i + 1000]).unwrap();
+            }
+            tx.commit().unwrap();
+        }
+        let dst = tmp.path().join("copy.db");
+        let mut slices = 0;
+        db.snapshot_slices(&dst, &AtomicBool::new(false), 5, || {
+            slices += 1;
+            if slices % 5 == 0 && slices <= 15 {
+                db.record_app_duration("a", 60, parse_dt("2026-01-05 10:00:00").unwrap() + chrono::Duration::hours(slices)).unwrap();
+            }
+        })
+        .unwrap();
+        assert!(slices > 20, "{slices}");
+        let c = Connection::open(&dst).unwrap();
+        quick_check(&c).unwrap();
+        assert_eq!((sum(&c), sum(&db.conn())), (50_180, 50_180));
+    }
+
+    #[test]
+    fn a_cancelled_copy_leaves_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = Db::open(&tmp.path().join("data.db")).unwrap();
+        db.ensure_app("a", "", "", "").unwrap();
+        let (dst, cancel) = (tmp.path().join("copy.db"), AtomicBool::new(false));
+        let e = db.snapshot_slices(&dst, &cancel, 1, || cancel.store(true, Ordering::Relaxed)).unwrap_err();
+        assert!(e.is::<Cancelled>());
+        assert!(!dst.exists());
+        // the next one has a flag of its own, like the backup an import makes
+        db.snapshot_to(&dst, &AtomicBool::new(false)).unwrap();
+        db.backup_to(&tmp.path().join("deep").join("b.db")).unwrap();
+        assert!(!tmp.path().join("deep").join("b.db.part").exists());
+        for p in [dst, tmp.path().join("deep").join("b.db")] {
+            assert_eq!(Connection::open(p).unwrap().query_row("SELECT Name FROM AppModels", [], |r| r.get::<_, String>(0)).unwrap(), "a");
+        }
+        db.replace_with_empty().unwrap();
     }
 
     /// Only categories so far: an import still makes a backup first.

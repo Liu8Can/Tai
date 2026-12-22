@@ -90,6 +90,8 @@ export interface IgnoredData { apps: number; appSeconds: number; sites: number; 
 /** A Tai 1.x folder found on this machine (从 1.x 导入). Days are yyyy-MM-dd. */
 export interface LegacyCandidate {
   dir: string;
+  /** `dir` is a database file (a backup), not a folder. */
+  file: boolean;
   dbBytes: number;
   firstDay: string | null;
   lastDay: string | null;
@@ -157,10 +159,23 @@ export interface Reminder {
 export interface ReminderInfo { id: number; name: string; iconFile: string; color: string; seconds: number; fired: boolean; missing: boolean; ignored: boolean }
 /** `blocked`: notifications are switched off in the Windows settings. */
 export interface ReminderState { rules: ReminderInfo[]; blocked: boolean }
+/** Automatic backup (#221); `error` = the last one failed, `need` = bytes needed when the disk is full. */
+export interface BackupStatus {
+  running: boolean;
+  lastOk: string | null;
+  lastBytes: number | null;
+  error: { at: string; code: string; need: number | null } | null;
+  /** Backups in the folder. */
+  count: number;
+  dbBytes: number;
+}
+
 export interface Config {
   Links: Link[];
   /** New in 2.0. */
   Reminders: Reminder[];
+  /** New in 2.0. `Folder` empty = not chosen. */
+  Backup: { IsEnabled: boolean; Folder: string; EveryDays: number; KeepCount: number };
   General: {
     IsStartatboot: boolean;
     Theme: number;
@@ -694,12 +709,17 @@ export const api = {
   setCategory: (kind: CatalogKind, ids: number[], categoryId: number) =>
     kind === "app" ? change<void>("set_app_category", { appIds: ids, categoryId }) : change<void>("set_site_category", { siteIds: ids, categoryId }),
 
-  // ---- 从 1.x 导入 (components/LegacyImport.vue)
+  // ---- 自动备份 (设置 › 数据)
+  backupStatus: () => call<BackupStatus>("backup_status"),
+  /** Works while the automatic one is off; needs a folder. */
+  backupNow: () => call<BackupStatus>("backup_now"),
+
+  // ---- 导入数据 (components/LegacyImport.vue)
   legacyStatus: () => call<LegacyStatus>("legacy_status"),
   legacyScan: () => call<LegacyCandidate[]>("legacy_scan"),
-  /** Validate a picked folder; rejects with "这个文件夹里没有 Tai 1.x 的数据". */
+  /** Validate a picked folder or database file. */
   legacyInspect: (dir: string) => call<LegacyCandidate>("legacy_inspect", { dir }),
-  /** Rejects with a short Chinese message that says whether 2.0's records were kept, restored or left broken. */
+  /** The error says whether the present records were kept, restored or left broken. */
   legacyImport: (dir: string) => call<LegacyImportResult>("legacy_import", { dir }),
   legacyDismiss: () => call<void>("legacy_dismiss"),
   /** false = Windows refused (no admin rights) or sandbox. */

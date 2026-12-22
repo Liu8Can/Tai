@@ -1,4 +1,5 @@
-//! "从 1.x 导入": IPC commands around `tai_core::legacy` (discovery, import, marker, 1.x autostart).
+//! 导入数据, from a 1.x folder or a backup file: IPC commands around `tai_core::legacy` (discovery, import, marker, 1.x
+//! autostart).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -6,7 +7,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::json;
-use tai_core::legacy::{self, Env, ImportError, LegacyCandidate, LegacyStatus};
+use tai_core::legacy::{self, Env, ImportError, LegacyCandidate, LegacyStatus, PickError, Source};
 use tai_core::reminders;
 use tai_core::tracker::Tracker;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -42,12 +43,21 @@ pub async fn legacy_scan(st: State<'_, AppState>) -> R<Vec<LegacyCandidate>> {
     blocking(move || Ok(legacy::scan(&root, is_sandbox()))).await
 }
 
-/// Validate a folder the user picked (the 1.x folder or its `Data` folder).
+fn pick_error(cmd: &'static str) -> impl Fn(PickError) -> String {
+    move |e| {
+        let code = match e {
+            PickError::NotTai => "notTai",
+            PickError::OwnData => "ownData",
+        };
+        coded(cmd, code, json!({}))
+    }
+}
+
+/// Validate what the user picked: the 1.x folder or its `Data` folder, or a database file.
 #[tauri::command]
 pub async fn legacy_inspect(st: State<'_, AppState>, dir: String) -> R<LegacyCandidate> {
     let root = root(&st);
-    blocking(move || legacy::inspect_picked(Path::new(&dir), &root).ok_or_else(|| coded("legacy_inspect", "notTai", json!({}))))
-        .await
+    blocking(move || legacy::inspect_picked(Path::new(&dir), &root).map_err(pick_error("legacy_inspect"))).await
 }
 
 #[tauri::command]
@@ -82,7 +92,8 @@ pub struct ImportSummary {
     reminders_lost: usize,
 }
 
-/// Import the 1.x folder `dir`: database content (in place), missing icons, settings. Runs off the main thread.
+/// Import `dir`, off the main thread. A 1.x folder: database content (in place), missing icons, settings. A database
+/// file: the content only.
 #[tauri::command]
 pub async fn legacy_import(app: AppHandle, dir: String) -> R<ImportSummary> {
     if IMPORTING.swap(true, Ordering::SeqCst) {
@@ -109,14 +120,18 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
     let st = app.state::<AppState>();
     let shared = st.shared.clone();
     let root = shared.data_dir.clone();
-    let dir = legacy::resolve_dir(dir).ok_or_else(|| coded(CMD, "notTai", json!({})))?;
-    if legacy::path_key(&dir) == legacy::path_key(&root) {
-        return Err(coded(CMD, "ownData", json!({})));
-    }
-    if Env::current().running_in(&dir) {
+    let source = legacy::resolve_source(dir, &root).map_err(pick_error(CMD))?;
+    // The 1.x folder; None = a file.
+    let folder = match &source {
+        Source::Folder(d) => Some(d.as_path()),
+        Source::File(_) => None,
+    };
+    if folder.is_some_and(|d| Env::current().running_in(d)) {
         return Err(coded(CMD, "legacyRunning", json!({})));
     }
-    log::info!("legacy import started");
+    log::info!("import started, from a {}", if folder.is_some() { "1.x folder" } else { "file" });
+    // Until the end: a backup in between would keep half of it.
+    let _no_backup = st.backup.hold();
 
     // Stop writers: the web server first, then the tracker (flushes the open session).
     let web = st.web.lock().take();
@@ -142,7 +157,7 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
         }
     };
 
-    let report = match legacy::import_data(&shared.db, &root, &dir) {
+    let report = match legacy::import_data(&shared.db, &root, &source) {
         Ok(r) => r,
         Err(e) => {
             log::error!("legacy import: {e}");
@@ -156,7 +171,7 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
     };
 
     // Settings: what 1.x has comes from its file, everything else stays; the reminders follow their targets.
-    let old_config = legacy::merged_config(&dir, &current);
+    let old_config = folder.and_then(|d| legacy::merged_config(d, &current));
     let config_imported = old_config.is_some();
     let mut cfg = old_config.unwrap_or_else(|| current.clone());
     let (kept, reminders_lost) = reminders::remap(&shared.db, current.reminders.clone(), &targets).unwrap_or_else(|e| {
@@ -182,8 +197,10 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
     }
 
     restart(shared.config.read().general.is_web_enabled);
-    if let Err(e) = legacy::write_marker(&root, "imported", Some(&legacy::display_path(&dir))) {
-        log::error!("legacy import: marker: {e:#}");
+    if let Some(d) = folder {
+        if let Err(e) = legacy::write_marker(&root, "imported", Some(&legacy::display_path(d))) {
+            log::error!("legacy import: marker: {e:#}");
+        }
     }
     log::info!(
         "legacy import done: {} days, {} apps, {} icons, {reminders_lost} reminder(s) without a target",
@@ -191,5 +208,5 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
         report.apps,
         report.icons_copied
     );
-    Ok(ImportSummary { autostart: Env::current().autostart_in(&dir), config_imported, reminders_lost, report })
+    Ok(ImportSummary { autostart: folder.is_some_and(|d| Env::current().autostart_in(d)), config_imported, reminders_lost, report })
 }

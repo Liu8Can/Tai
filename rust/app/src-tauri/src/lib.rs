@@ -1,6 +1,7 @@
 //! Tauri shell around `tai-core`: window, tray, single instance, autostart,
 //! background tracker + browser websocket server, and IPC commands.
 
+mod backup;
 mod commands;
 mod detail;
 mod diagnostics;
@@ -48,6 +49,7 @@ pub struct AppState {
     pub tray: Mutex<tray::TrayState>,
     /// Start time of the previous run when it did not exit cleanly (crash, killed, power loss).
     pub unclean_exit: OnceLock<String>,
+    pub backup: backup::Job,
 }
 
 /// The entries of the tray menu, which change with the pause state and the language.
@@ -392,6 +394,7 @@ pub fn run() {
             web_error: Mutex::new(None),
             tray: Mutex::default(),
             unclean_exit: OnceLock::new(),
+            backup: backup::Job::new(&root),
         })
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -475,6 +478,7 @@ pub fn run() {
             }
             tray::start_watch(handle.clone());
             update::start(handle.clone());
+            backup::start(handle.clone());
 
             if let Some(w) = app.get_webview_window("main") {
                 // Before the size is restored: the minimum applies to it.
@@ -591,6 +595,8 @@ pub fn run() {
             lang::ui_language,
             diagnostics::log_frontend,
             diagnostics::diagnostics_text,
+            backup::backup_status,
+            backup::backup_now,
             legacy::legacy_status,
             legacy::legacy_scan,
             legacy::legacy_inspect,
@@ -657,6 +663,7 @@ pub fn run() {
             // last seen by the resize events.
             save_geometry(handle);
             let st = handle.state::<AppState>();
+            st.backup.close();
             if let Some(mut w) = st.web.lock().take() {
                 w.stop();
             }

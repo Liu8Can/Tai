@@ -18,6 +18,7 @@ import { api, type AppInfo, type Config } from "../lib/api";
 import { state, fail, saveConfig, SYSTEM_FONT, toast } from "../lib/store";
 import { confirm, copyText } from "../lib/ui";
 import { openLegacyImport } from "../lib/legacy";
+import { backupLine, everyText, fileSize } from "../lib/backup";
 import { ymd, today, addDays, dur } from "../lib/time";
 import { Button, EmptyState, IconButton, Input, SearchInput, Segmented, Select, Skeleton, Switch, type SegOption, type SelectOption } from "../components/ui";
 import { durShort } from "../lib/charts";
@@ -221,6 +222,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
     behavior: { t: String(b.IgnoreProcessList.length + b.IgnoreURLList.length) },
     reminders: { t: String(c.Reminders.filter((r) => r.Enabled).length) },
     links: { t: c.Links.length ? `${liveLinks.value}/${c.Links.length}` : "0" },
+    data: c.Backup.IsEnabled && state.backup?.error ? { t: t("set.idx.backupFailed"), c: "var(--destructive)", dot: true } : undefined,
     about: state.update ? { t: t("set.idx.update"), c: "var(--primary-text)", dot: true } : { t: info.value ? `v${info.value.version}` : "" },
   };
 });
@@ -404,6 +406,42 @@ async function copyDiagnostics() {
   }
 }
 const openUrl = (u: string) => api.openUrl(u).catch(fail);
+
+// ------------------------------------------------------------------ 自动备份 (#221)
+const backingUp = ref(false);
+const backupInfo = computed(() => backupLine(state.backup, !!cfg.value?.Backup.IsEnabled));
+/** The usual values, and the present one when it was set in the file. */
+const withOwn = (list: number[], own: number) => (list.includes(own) ? list : [...list, own].sort((a, b) => a - b));
+const everyOptions = computed<SelectOption<number>[]>(() => withOwn([1, 7], cfg.value?.Backup.EveryDays ?? 1).map((n) => ({ value: n, label: everyText(n) })));
+const keepOptions = computed<SelectOption<number>[]>(() => withOwn([3, 7, 14, 30], cfg.value?.Backup.KeepCount ?? 7).map((n) => ({ value: n, label: tn("set.backup.copies", n) })));
+/** False = cancelled. */
+async function pickBackupFolder(): Promise<boolean> {
+  const b = cfg.value!.Backup;
+  const dir = await open({ directory: true, title: t("set.backup.pick"), defaultPath: b.Folder || undefined });
+  if (typeof dir !== "string") return false;
+  b.Folder = dir;
+  return true;
+}
+async function setBackup(on: boolean) {
+  const b = cfg.value!.Backup;
+  if (on && !b.Folder && !(await pickBackupFolder())) return;
+  b.IsEnabled = on;
+}
+async function backupNow() {
+  if (!cfg.value!.Backup.Folder && !(await pickBackupFolder())) return;
+  backingUp.value = true;
+  try {
+    await nextTick(); // a folder picked just now is pending only after the watcher ran
+    if (pending) await doSave(); // the backend uses the saved settings
+    const s = await api.backupNow();
+    state.backup = s;
+    toast(t("set.backup.done", { size: fileSize(s.lastBytes ?? s.dbBytes) }));
+  } catch (e) {
+    fail(e);
+  } finally {
+    backingUp.value = false;
+  }
+}
 
 // ------------------------------------------------------------------ 检查更新 (#294)
 const checking = ref(false);
@@ -857,6 +895,35 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
             </template>
             <RangeBars v-if="clearDays" :rows="clearRows" :loading="usage.loading.value" tone="danger" />
           </SettingRow>
+          <SettingRow icon="history" :label="t('set.backup')" :keywords="t('set.backup.kw')">
+            <template #description>
+              <span class="tnum" :class="{ bad: backupInfo.bad }">{{ backupInfo.text }}</span>
+            </template>
+            <template #control>
+              <Button size="sm" :loading="backingUp || state.backup?.running" @click="backupNow">{{ t("set.backup.now") }}</Button>
+              <Switch :model-value="cfg.Backup.IsEnabled" @update:model-value="setBackup" />
+            </template>
+          </SettingRow>
+          <SettingRow v-if="cfg.Backup.Folder" icon="folder" :label="t('set.backup.to')" :keywords="t('set.backup.kw')">
+            <template #description>
+              <span class="mono path ellipsis" :title="cfg.Backup.Folder">{{ cfg.Backup.Folder }}</span>
+            </template>
+            <template #control>
+              <Button size="sm" @click="pickBackupFolder">{{ t("set.backup.change") }}</Button>
+            </template>
+          </SettingRow>
+          <SettingRow
+            v-if="cfg.Backup.IsEnabled"
+            icon="calendar"
+            :label="t('set.backup.often')"
+            :description="tn('set.backup.often.d', cfg.Backup.KeepCount, { size: fileSize(state.backup?.lastBytes ?? state.backup?.dbBytes ?? 0) })"
+            :keywords="t('set.backup.kw')"
+          >
+            <template #control>
+              <Select v-model="cfg.Backup.EveryDays" :options="everyOptions" size="sm" :width="88" />
+              <Select v-model="cfg.Backup.KeepCount" :options="keepOptions" size="sm" :width="96" />
+            </template>
+          </SettingRow>
           <SettingRow icon="upload" :label="t('legacy.title.manual')" :description="t('set.import.d')" :keywords="t('set.import.kw')">
             <template #control>
               <Button size="sm" icon="upload" @click="openLegacyImport">{{ t("set.import.button") }}</Button>
@@ -1139,6 +1206,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
 }
 .stt.ok .sd {
   background: var(--success);
+}
+.tnum.bad {
+  color: var(--destructive);
 }
 .stt.bad {
   color: var(--destructive);

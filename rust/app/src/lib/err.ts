@@ -15,11 +15,13 @@ export function errCode(e: unknown): ErrCode | null {
   }
 }
 
+export function codeText(code: string, args: Params): string {
+  const k = `err.${code}`;
+  return k in zh ? t(k as Key, args) : t("err.unknown", { code });
+}
+
 export function errText(e: unknown): string {
   const c = errCode(e);
-  if (c) {
-    const k = `err.${c.code}`;
-    return k in zh ? t(k as Key, c.args) : t("err.unknown", { code: c.code });
-  }
+  if (c) return codeText(c.code, c.args);
   return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
 }

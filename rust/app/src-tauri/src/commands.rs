@@ -73,6 +73,9 @@ pub fn save_config(app: AppHandle, st: State<AppState>, config: Config) -> R<()>
     if old.general.zoom_percent() != config.general.zoom_percent() {
         crate::zoom::apply(&app);
     }
+    if old.backup != config.backup {
+        st.backup.poke();
+    }
     Ok(())
 }
 

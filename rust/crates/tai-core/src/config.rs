@@ -254,6 +254,41 @@ impl Reminder {
     }
 }
 
+/// Automatic backup (`backup.rs`, #221). New in the Rust version; 1.x ignores the unknown `Backup` key.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Backup {
+    pub is_enabled: bool,
+    /// Where the copies go; empty = not chosen.
+    pub folder: String,
+    /// See [`Backup::days`] and [`Backup::keep`].
+    pub every_days: u32,
+    pub keep_count: u32,
+}
+
+impl Default for Backup {
+    fn default() -> Self {
+        Self { is_enabled: false, folder: String::new(), every_days: 1, keep_count: 7 }
+    }
+}
+
+impl Backup {
+    /// Days between two backups, 1–30.
+    pub fn days(&self) -> u32 {
+        self.every_days.clamp(1, 30)
+    }
+
+    /// Copies to keep, 1–99.
+    pub fn keep(&self) -> usize {
+        self.keep_count.clamp(1, 99) as usize
+    }
+
+    /// For the log. The folder is a path of the user's and stays out of it.
+    fn text(&self) -> String {
+        if self.is_enabled { format!("on (every {} day(s), keep {})", self.days(), self.keep()) } else { "off".into() }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Config {
@@ -261,6 +296,7 @@ pub struct Config {
     pub general: General,
     pub behavior: Behavior,
     pub reminders: Vec<Reminder>,
+    pub backup: Backup,
 }
 
 impl Config {
@@ -327,7 +363,7 @@ impl Config {
         let (g, b) = (&self.general, &self.behavior);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), autostart {}, tray icon {}, language {}, zoom {}%, font {}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, autostart {}, tray icon {}, language {}, zoom {}%, font {}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -343,6 +379,7 @@ impl Config {
             self.links.iter().filter(|l| l.process_list.len() >= 2).count(),
             self.reminders.len(),
             self.reminders.iter().filter(|r| r.enabled).count(),
+            self.backup.text(),
             on(g.is_startatboot),
             on(g.show_tray_icon),
             g.language_kind(),
@@ -402,6 +439,13 @@ impl Config {
         if old.reminders != self.reminders {
             let on = |c: &Config| c.reminders.iter().filter(|r| r.enabled).count();
             out.push(format!("reminders {} ({} on) -> {} ({} on)", old.reminders.len(), on(old), self.reminders.len(), on(self)));
+        }
+        let (oa, na) = (old.backup.text(), self.backup.text());
+        if oa != na {
+            out.push(format!("auto backup {oa} -> {na}"));
+        }
+        if old.backup.folder != self.backup.folder {
+            out.push("backup folder changed".into());
         }
         if og.log_level != ng.log_level {
             out.push(format!("log level '{}' -> '{}'", og.log_level, ng.log_level));
@@ -466,6 +510,19 @@ mod tests {
         assert!(text.contains(r#""IsWindowMaximized":true"#), "{text}");
         let old: Config = serde_json::from_str(r#"{"General":{"IsSaveWindowSize":true,"WindowWidth":1000.0,"WindowHeight":700.0}}"#).unwrap();
         assert_eq!(old.general.window_to_restore(), Some((Some((1000.0, 700.0)), false)), "1.x config: not maximized");
+    }
+
+    #[test]
+    fn backup_settings() {
+        let c: Config = serde_json::from_str("{}").unwrap();
+        assert_eq!((c.backup.is_enabled, c.backup.folder.as_str(), c.backup.days(), c.backup.keep()), (false, "", 1, 7));
+        let c: Config = serde_json::from_str(r#"{"Backup":{"IsEnabled":true,"Folder":"D:\\Private","EveryDays":0,"KeepCount":0}}"#).unwrap();
+        assert_eq!((c.backup.days(), c.backup.keep()), (1, 1));
+        let big = Backup { every_days: 999, keep_count: 999, ..c.backup.clone() };
+        assert_eq!((big.days(), big.keep()), (30, 99));
+        let text = format!("{} {:?}", c.summary(), c.switch_diff(&Config::default()));
+        assert!(text.contains("auto backup on (every 1 day(s), keep 1)") && text.contains("backup folder changed"), "{text}");
+        assert!(!text.contains("Private"), "{text}");
     }
 
     #[test]

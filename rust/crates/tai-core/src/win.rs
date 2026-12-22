@@ -520,6 +520,16 @@ pub fn computer_name() -> String {
     }
 }
 
+/// Free space for this user on the drive of the folder `dir`.
+pub fn free_bytes(dir: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let w: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+    let mut free = 0u64;
+    unsafe { GetDiskFreeSpaceExW(PCWSTR(w.as_ptr()), Some(&mut free), None, None) }.ok()?;
+    Some(free)
+}
+
 /// A `REG_SZ` / `REG_DWORD` value under `HKEY_LOCAL_MACHINE`.
 fn machine_value(key: &str, name: &str) -> Option<String> {
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};

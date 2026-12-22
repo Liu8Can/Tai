@@ -2,6 +2,7 @@
 //! (or any other front end) drives it through these modules.
 
 pub mod autostart;
+pub mod backup;
 pub mod cleared;
 pub mod config;
 pub mod db;

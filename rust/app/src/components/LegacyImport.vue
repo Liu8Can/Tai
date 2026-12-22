@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// 从 1.x 导入 (one instance, App.vue). At start-up: no marker + a fresh 2.0 (nothing older than 7 days) + a usable
+// 导入数据, from a 1.x folder or a backup file (one instance, App.vue). At start-up: no marker + a fresh 2.0 (nothing older than 7 days) + a usable
 // 1.x folder (readable, not empty) found → open by itself. Settings › 数据 opens it through lib/legacy.ts and always
 // scans. Whenever 2.0 has any records, the dialog warns that they will be replaced (a backup is made first).
-// Step "pick": the found folders (radio when several), 导入 / 选择文件夹… / 不用了. Step "done" (only when 1.x's
+// Step "pick": the found folders and what was chosen by hand (radio when several), 选择文件夹… / 选择备份文件… under them,
+// 导入 / 不用了 below. Step "done" (only when 1.x's
 // autostart still points at the imported folder): offer to turn it off. Every success ends with a page reload so all
 // cached views refetch; the toast survives the reload through sessionStorage.
 import { computed, onMounted, ref, watch } from "vue";
@@ -10,6 +11,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t as tx, tn } from "../i18n";
 import { dateText } from "../i18n/fmt";
 import { api, isTauri, type LegacyCandidate } from "../lib/api";
+import { fileSize } from "../lib/backup";
 import { errText } from "../lib/err";
 import { legacyDialog } from "../lib/legacy";
 import { fail, toast } from "../lib/store";
@@ -45,17 +47,11 @@ const title = computed(() => {
 const best = (cs: LegacyCandidate[]) => cs.find(usable) ?? cs[0];
 
 const day = (s: string | null) => (s ? dateText("date.ymdNum", s) : "");
-function size(b: number) {
-  const mb = b / 1024 / 1024;
-  if (mb >= 10) return `${Math.round(mb)} MB`;
-  if (mb >= 1) return `${mb.toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(b / 1024))} KB`;
-}
 function facts(c: LegacyCandidate) {
   if (c.error) return tx("legacy.unreadable");
-  if (!c.days) return tx("legacy.empty", { size: size(c.dbBytes) });
+  if (!c.days) return tx("legacy.empty", { size: fileSize(c.dbBytes) });
   const range = c.firstDay === c.lastDay ? day(c.firstDay) : tx("date.range.spaced", { a: day(c.firstDay), b: day(c.lastDay) });
-  return `${tn("period.rangeDays", c.days, { range })} · ${size(c.dbBytes)}`;
+  return `${tn("period.rangeDays", c.days, { range })} · ${fileSize(c.dbBytes)}`;
 }
 /** Truncate in the middle so both the drive and the folder name stay visible. */
 function mid(s: string, max = 52) {
@@ -141,9 +137,11 @@ async function recheck() {
   }
 }
 
-async function pickFolder() {
+async function pick(file: boolean) {
   pickError.value = "";
-  const dir = await openDialog({ directory: true, title: tx("legacy.chooseTitle") });
+  const dir = await openDialog(
+    file ? { title: tx("legacy.chooseFileTitle"), filters: [{ name: "Tai", extensions: ["db"] }] } : { directory: true, title: tx("legacy.chooseTitle") },
+  );
   if (typeof dir !== "string") return;
   try {
     const c = await api.legacyInspect(dir);
@@ -225,7 +223,7 @@ function onClosed() {
     @close="onClosed"
   >
     <template v-if="step === 'pick'">
-      <p class="lead">{{ tx('legacy.lead') }}</p>
+      <p class="lead">{{ tx(current?.file ? 'legacy.leadFile' : 'legacy.lead') }}</p>
 
       <div v-if="scanning" class="empty"><span class="spin" />{{ tx('legacy.scanning') }}</div>
       <div v-else-if="!list.length" class="empty">{{ tx('legacy.noFolder') }}</div>
@@ -247,6 +245,11 @@ function onClosed() {
             <span class="facts tnum" :class="{ bad: !!c.error }">{{ facts(c) }}</span>
           </span>
         </button>
+      </div>
+
+      <div v-if="!scanning" class="more">
+        <Button size="sm" icon="folderopen" :disabled="busy" @click="pick(false)">{{ tx('legacy.choose') }}</Button>
+        <Button size="sm" icon="database" :disabled="busy" @click="pick(true)">{{ tx('legacy.chooseFile') }}</Button>
       </div>
 
       <div v-if="current?.running" class="note warn">
@@ -277,7 +280,6 @@ function onClosed() {
     <template #footer>
       <template v-if="step === 'pick'">
         <Button variant="ghost" :disabled="busy" @click="dismiss">{{ tx(manual ? 'common.cancel' : 'legacy.noThanks') }}</Button>
-        <Button icon="folderopen" :disabled="busy" @click="pickFolder">{{ tx('legacy.choose') }}</Button>
         <Button variant="primary" icon="download" :loading="busy" :disabled="!canImport" @click="doImport">
           {{ tx(busy ? 'legacy.importing' : 'legacy.import') }}
         </Button>
@@ -308,6 +310,11 @@ function onClosed() {
 .list {
   display: flex;
   flex-direction: column;
+  gap: 6px;
+}
+.more {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .cand {

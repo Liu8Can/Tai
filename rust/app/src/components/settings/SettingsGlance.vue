@@ -12,6 +12,7 @@ import { weekdays } from "../../i18n/fmt";
 import type { AppInfo, Config, Status } from "../../lib/api";
 import { state } from "../../lib/store";
 import { addDays, change, today, ymd } from "../../lib/time";
+import { everyText } from "../../lib/backup";
 import { durShort } from "../../lib/charts";
 import Icon from "../Icon.vue";
 import Sparkline from "../charts/Sparkline.vue";
@@ -125,6 +126,7 @@ const rows = computed<Row[]>(() => [
   { k: tx("set.sec.links"), v: links.value.n ? tx("set.gl.nLive", links.value) : tx("common.none"), go: "links" },
   { k: tx("set.theme"), v: themeName(props.cfg.General.Theme), go: "appearance" },
   { k: tx("set.startPage"), v: tx((START_PAGES[props.cfg.General.StartPage] ?? START_PAGES[0]).label), go: "general" },
+  { k: tx("set.backup"), v: props.cfg.Backup.IsEnabled ? everyText(props.cfg.Backup.EveryDays) : tx("common.off"), go: "data" },
   { k: tx("set.gl.autostart"), v: tx(props.cfg.General.IsStartatboot ? "common.on" : "common.off"), go: "startup" },
 ]);
 </script>
