@@ -91,7 +91,7 @@ jobs:
             - 免安装版：下载 `Tai___VERSION___x64_portable.zip`，解压即用
             - 从 1.x 升级：启动后会自动提示导入旧数据
             - 需要 WebView2 运行时，安装包会自动下载
-            - 浏览器扩展（Chrome / Edge）：下载 `Tai___VERSION___chrome_extension.zip` 并解压，在 `chrome://extensions` 打开「开发者模式」，点「加载已解压的扩展程序」
+            - 浏览器扩展（Chrome / Edge）：下载 `Tai_extension_chrome___VERSION__.zip` 并解压，在 `chrome://extensions` 打开「开发者模式」，点「加载已解压的扩展程序」
 
       - name: Build
         if: github.ref_type != 'tag'
@@ -123,6 +123,8 @@ jobs:
           "out=$out" >> $env:GITHUB_OUTPUT
 
       # manifest.json sits at the root of each zip, as "load unpacked" and web-ext expect.
+      # Keep these names sorting after Tai_<version>_x64-setup.exe: GitHub lists assets by name, and the 1.x updater
+      # downloads the first one and unpacks it over the 1.x folder.
       - name: Zip browser extensions
         shell: pwsh
         env:
@@ -130,7 +132,7 @@ jobs:
           OUT: ${{ steps.portable.outputs.out }}
         run: |
           foreach ($name in 'Chrome', 'Firefox') {
-            $zip = Join-Path $env:OUT "Tai_${env:VERSION}_$($name.ToLower())_extension.zip"
+            $zip = Join-Path $env:OUT "Tai_extension_$($name.ToLower())_${env:VERSION}.zip"
             Get-ChildItem "WebExtensions/$name" -Force -Exclude README.md, .gitignore |
               Compress-Archive -DestinationPath $zip -Force
           }

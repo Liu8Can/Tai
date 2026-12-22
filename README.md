@@ -102,7 +102,7 @@ winget 还在准备中，暂时不能用它安装。
 1. 在 设置 → 网站统计 中打开「启用网站浏览统计」
 2. 安装浏览器扩展：
    - Chrome / Edge：
-     1. 在 [Releases](https://github.com/woijfwefw/Tai/releases/latest) 下载 `Tai_x.y.z_chrome_extension.zip`，解压到一个固定的文件夹（装好后不要删）。2.0.0 没有附带这个文件，可以直接用源码里的 [WebExtensions/Chrome](WebExtensions/Chrome) 文件夹
+     1. 在 [Releases](https://github.com/woijfwefw/Tai/releases/latest) 下载 `Tai_extension_chrome_x.y.z.zip`，解压到一个固定的文件夹（装好后不要删）。2.0.0 没有附带这个文件，可以直接用源码里的 [WebExtensions/Chrome](WebExtensions/Chrome) 文件夹
      2. 打开 `chrome://extensions`（Edge 是 `edge://extensions`），打开「开发者模式」
      3. 点「加载已解压的扩展程序」（Edge 叫「加载解压缩的扩展」），选择刚才的文件夹
    - Firefox：在 Mozilla 扩展商店安装 [Tai Sentry](https://addons.mozilla.org/firefox/addon/tai-sentry/)（社区维护），扩展源码在 [WebExtensions/Firefox](WebExtensions/Firefox)
