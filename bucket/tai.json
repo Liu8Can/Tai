@@ -1,5 +1,5 @@
 {
-    "version": "2.0.0",
+    "version": "2.1.0",
     "description": "Tracks how long you use apps and websites on Windows. All data stays on your PC.",
     "homepage": "https://github.com/woijfwefw/Tai",
     "license": "MIT",
@@ -8,8 +8,8 @@
     },
     "architecture": {
         "64bit": {
-            "url": "https://github.com/woijfwefw/Tai/releases/download/v2.0.0/Tai_2.0.0_x64_portable.zip",
-            "hash": "6235af937851d6adfefbcd95fa1d6c73a13f5651bbbb589d36843424d1666f08"
+            "url": "https://github.com/woijfwefw/Tai/releases/download/v2.1.0/Tai_2.1.0_x64_portable.zip",
+            "hash": "5c8258afad8b9a8482a888aa108ff8bac12eea252f8593f96303c704480b7431"
         }
     },
     "extract_dir": "Tai",
