@@ -4,6 +4,7 @@
 // all-history fact rows. Rows that do not fit the card's height are dropped from the end (no inner scroll); when there
 // is room the rows grow up to 30 px.
 import { computed, ref } from "vue";
+import { t } from "../../i18n";
 import { useRouter } from "vue-router";
 import { api, type IgnoreState, type WebSite } from "../../lib/api";
 import { fail, state, toast, webCategoryOf } from "../../lib/store";
@@ -30,12 +31,12 @@ const router = useRouter();
 
 const name = computed(() => (props.site ? siteName(props.site) : ""));
 const catOptions = computed<SelectOption<number>[]>(() => [
-  { value: 0, label: "未分类", color: "var(--chart-uncategorized)" },
+  { value: 0, label: t("cat.uncategorized"), color: "var(--chart-uncategorized)" },
   ...state.webCategories.map((c, i) => {
     const col = webCategoryOf(c.id).color;
     return { value: c.id, label: c.name, color: /^#[0-9a-f]{6}$/i.test(col) ? normalizeColor(col) : `var(--chart-${(i % 8) + 1})` };
   }),
-  { value: NEW_CATEGORY, label: "新建分类…", icon: "plus" },
+  { value: NEW_CATEGORY, label: t("menu.newCategory"), icon: "plus" },
 ]);
 
 async function setCategory(v: string | number | null) {
@@ -49,7 +50,7 @@ async function setCategory(v: string | number | null) {
   if (!s || id === s.categoryId) return;
   try {
     await api.setSiteCategory([s.id], id);
-    toast("已更新分类");
+    toast(t("detail.id.categorySet"));
     emit("changed");
   } catch (e) {
     fail(e);
@@ -59,7 +60,7 @@ async function editAlias() {
   if (props.site && (await editSiteAlias(props.site))) emit("changed");
 }
 function copyDomain() {
-  if (props.site) copyText(props.site.domain).then(() => toast("已复制"), fail);
+  if (props.site) copyText(props.site.domain).then(() => toast(t("common.copied")), fail);
 }
 function open() {
   if (props.site) api.openUrl(props.site.domain).catch(fail);
@@ -74,11 +75,11 @@ async function clear() {
 }
 function moreMenu(e: MouseEvent) {
   openMenu(e, [
-    { label: "复制域名", icon: "copy", run: copyDomain },
-    { label: "设置别名", icon: "edit", run: editAlias },
+    { label: t("menu.copyDomain"), icon: "copy", run: copyDomain },
+    { label: t("menu.alias"), icon: "edit", run: editAlias },
     ...(props.site ? [reminderItem(siteTarget(props.site))] : []),
     "-",
-    { label: "清空统计", icon: "trash", danger: true, run: clear },
+    { label: t("menu.clear"), icon: "trash", danger: true, run: clear },
   ]);
 }
 function ctx(e: MouseEvent) {
@@ -104,12 +105,12 @@ const fits = computed(() => (h.value > 0 ? Math.max(1, Math.floor(h.value / ROW)
         <div class="nmx">
           <span v-if="site" class="nm" :title="name">{{ name }}</span>
           <Skeleton v-else :width="120" :height="18" />
-          <button v-if="site" class="pen" type="button" title="设置别名" @click="editAlias">
+          <button v-if="site" class="pen" type="button" :title="t('menu.alias')" @click="editAlias">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
           </button>
-          <Badge v-if="ig?.ignored" variant="warning" size="sm" dot>{{ ig.byRegex ? "被正则忽略" : "已忽略" }}</Badge>
+          <Badge v-if="ig?.ignored" variant="warning" size="sm" dot>{{ t(ig.byRegex ? "detail.id.byRule" : "apps.ignored") }}</Badge>
         </div>
-        <button v-if="site" class="sub mono" type="button" :title="`${domain}（点击复制）`" @click="copyDomain">{{ domain }}</button>
+        <button v-if="site" class="sub mono" type="button" :title="t('detail.id.copyDomain', { domain })" @click="copyDomain">{{ domain }}</button>
       </div>
     </div>
     <div class="acts">
@@ -122,21 +123,21 @@ const fits = computed(() => (h.value > 0 ? Math.max(1, Math.floor(h.value / ROW)
         width="100%"
         @update:model-value="setCategory"
       />
-      <button v-if="site" class="btn" type="button" title="在浏览器打开" @click="open">
+      <button v-if="site" class="btn" type="button" :title="t('detail.openBrowser')" @click="open">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>
-        <span class="bl">在浏览器打开</span>
+        <span class="bl">{{ t("detail.openBrowser") }}</span>
       </button>
       <IconButton
         v-if="site && !ig?.byRegex"
         variant="outline"
         size="sm"
         :icon="ig?.ignored ? 'eye' : 'eyeoff'"
-        :title="ig?.ignored ? '取消忽略' : '忽略这个网站（不再记录）'"
+        :title="t(ig?.ignored ? 'menu.unignore' : 'detail.id.ignore.site')"
         @click="toggleIgnore"
       />
-      <IconButton v-if="site" variant="outline" size="sm" icon="more" title="更多" @click="moreMenu" />
+      <IconButton v-if="site" variant="outline" size="sm" icon="more" :title="t('common.more')" @click="moreMenu" />
     </div>
-    <div class="fh"><span>全部记录</span><span class="m">不跟着上面的日期变</span></div>
+    <div class="fh"><span>{{ t("detail.allRecords") }}</span><span class="m">{{ t("detail.id.fixed") }}</span></div>
     <div ref="box" class="facts">
       <template v-if="!loading">
         <div v-for="(r, i) in rows" :key="r.k" class="fr" :class="{ off: i >= fits }" :title="r.tip">

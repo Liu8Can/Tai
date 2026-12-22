@@ -56,9 +56,9 @@ const MIN = 5;
 const desc = computed(() => (props.co.light ? t("detail.co.desc.light", { period: win.value }) : t(narrow.value ? "detail.co.desc.short" : "detail.co.desc.app", { period: win.value, m: MIN })));
 const foot = computed<FootPart[]>(() => {
   const r0 = rows.value[0];
-  if (!r0) return [tn("detail.co.foot.none.app", props.co.hours)];
+  if (!r0) return [tn("detail.co.foot.none", props.co.hours)];
   const p = Math.round(r0.share * 100);
-  return [narrow.value ? tn("detail.co.foot.short", props.co.hours, { p, name: shortName(r0.name) }) : tn("detail.co.foot.app", props.co.hours, { p, name: r0.name })];
+  return [narrow.value ? tn("detail.co.foot.short", props.co.hours, { p, name: shortName(r0.name) }) : tn("detail.co.foot.of", props.co.hours, { p, name: r0.name })];
 });
 
 function fit(w: number, h: number) {

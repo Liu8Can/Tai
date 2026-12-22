@@ -3,6 +3,7 @@
 // favicon colour (13 §3).
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import { t, tn } from "../../i18n";
 import { api, type SiteUsage } from "../../lib/api";
 import { fail } from "../../lib/store";
 import { dur } from "../../lib/time";
@@ -65,10 +66,10 @@ function menu(e: MouseEvent, r: SiteUsage) {
       <div class="hp">
         <div class="hd">
           <span class="t tnum">{{ title }}</span>
-          <span v-if="total" class="s tnum">共 {{ dur(total) }}</span>
+          <span v-if="total" class="s tnum">{{ t("apps.swarm.sum", { dur: dur(total) }) }}</span>
         </div>
         <div v-if="loading" class="bd"><Skeleton :height="14" :count="4" /></div>
-        <div v-else-if="!top.length" class="none">这个小时没有网页记录</div>
+        <div v-else-if="!top.length" class="none">{{ t("web.hour.none") }}</div>
         <ul v-else class="bd">
           <li v-for="(r, i) in top" :key="r.site.id" @click="go(r)" @contextmenu.prevent="menu($event, r)">
             <Avatar kind="site" :file="r.site.iconFile" :name="avatarName(r.site.domain)" :size="16" />
@@ -78,7 +79,7 @@ function menu(e: MouseEvent, r: SiteUsage) {
             <span class="tm tnum">{{ dur(r.seconds, true) }}</span>
           </li>
         </ul>
-        <div v-if="rows.length > 8" class="more">还有 {{ rows.length - 8 }} 个网站</div>
+        <div v-if="rows.length > 8" class="more">{{ tn("web.hour.more", rows.length - 8) }}</div>
       </div>
     </Popover>
   </div>
