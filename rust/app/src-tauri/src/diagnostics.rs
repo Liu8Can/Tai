@@ -117,9 +117,10 @@ pub fn os_version() -> String {
 /// The startup info line (L11).
 pub fn log_startup(cfg: &Config, self_start: bool) {
     log::info!(
-        "system: {}; WebView2 {}; self-start {}; sandbox {}; {}",
+        "system: {}; WebView2 {}; UI language {}; self-start {}; sandbox {}; {}",
         os_version(),
         webview_version(),
+        crate::lang::ui_code(),
         self_start,
         crate::is_sandbox(),
         cfg.summary()

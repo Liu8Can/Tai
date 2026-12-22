@@ -172,6 +172,8 @@ export interface Config {
     FontFamily: string;
     /** Ask GitHub for the latest version after starting, at most once a day (new in 2.0, default false). */
     CheckUpdateOnStart: boolean;
+    /** UI language: a code of `langs` (i18n), "" = the one Windows uses (new in 2.2). */
+    Language: string;
     /** Hidden log level ("debug" / "info" / "warn"); absent = default. No UI; kept as is on save. */
     LogLevel?: string;
   };

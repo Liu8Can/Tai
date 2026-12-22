@@ -37,7 +37,7 @@
       "webviewInstallMode": { "type": "downloadBootstrapper" },
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["SimpChinese", "English"],
+        "languages": ["English", "SimpChinese"],
         "displayLanguageSelector": false
       }
     }

@@ -40,6 +40,9 @@ pub struct General {
     pub font_family: String,
     /// Ask GitHub for the latest version after starting, at most once a day (#294). New in the Rust version.
     pub check_update_on_start: bool,
+    /// Language of the UI: a code of [`crate::i18n::LANGS`], empty (or unknown) = the one Windows uses. New in the Rust
+    /// version; for a file without the key see [`Config::load`].
+    pub language: String,
     /// Log level (`debug` / `info` / `warn`; empty = default Info). Hidden: no UI, written only when set; the
     /// `TAI_LOG` environment variable wins over it. New in the Rust version; 1.x ignores the unknown key.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -53,6 +56,8 @@ pub const MIN_WINDOW_SIZE: (f64, f64) = (860.0, 560.0);
 pub const UI_ZOOM_RANGE: std::ops::RangeInclusive<u32> = 100..=125;
 /// `General.FontFamily` for 跟随系统 (the CSS keyword).
 pub const SYSTEM_FONT: &str = "system-ui";
+/// `General.Language` for a settings file from before the setting: Tai spoke only Chinese then.
+const LANGUAGE_BEFORE: &str = "zh-CN";
 
 impl General {
     /// The page zoom in percent; values outside 100–125 (a hand-edited file) are clamped.
@@ -74,6 +79,15 @@ impl General {
             "" => "default",
             SYSTEM_FONT => "system",
             _ => "custom",
+        }
+    }
+
+    /// The language choice for the log.
+    fn language_kind(&self) -> &str {
+        match self.language.as_str() {
+            "" => "default",
+            l if crate::i18n::LANGS.iter().any(|x| x.code == l) => l,
+            _ => "unknown",
         }
     }
 
@@ -127,6 +141,7 @@ impl Default for General {
             ui_zoom: 100,
             font_family: String::new(),
             check_update_on_start: false,
+            language: String::new(),
             log_level: String::new(),
         }
     }
@@ -244,13 +259,13 @@ pub struct Config {
 impl Config {
     /// Load the config; a missing file gives defaults, a corrupt one (bad JSON, not UTF-8) is backed up and replaced.
     /// An error means the file is there but could not be read or backed up: it is left as it is.
+    ///
+    /// A file without `General.Language` belongs to someone who has used Tai in Chinese: it stays Chinese. A new
+    /// install follows Windows.
     pub fn load(path: &Path) -> Result<Self> {
         match std::fs::read(path) {
             Ok(bytes) => {
-                let parsed = std::str::from_utf8(&bytes)
-                    .map_err(|e| e.to_string())
-                    .and_then(|t| serde_json::from_str::<Config>(t.trim_start_matches('\u{feff}')).map_err(|e| e.to_string()));
-                match parsed {
+                match Self::parse(&bytes) {
                     Ok(c) => Ok(c),
                     Err(e) => {
                         log::error!("config parse failed ({e}); backing up and using defaults");
@@ -269,6 +284,16 @@ impl Config {
             }
             Err(e) => Err(e).with_context(|| format!("read {}", path.display())),
         }
+    }
+
+    fn parse(bytes: &[u8]) -> std::result::Result<Self, String> {
+        let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?.trim_start_matches('\u{feff}');
+        let mut c: Config = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        let all: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        if all.pointer("/General/Language").is_none() {
+            c.general.language = LANGUAGE_BEFORE.into();
+        }
+        Ok(c)
     }
 
     /// Atomic save (write temp file, then rename).
@@ -295,7 +320,7 @@ impl Config {
         let (g, b) = (&self.general, &self.behavior);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), autostart {}, tray icon {}, zoom {}%, font {}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), autostart {}, tray icon {}, language {}, zoom {}%, font {}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -311,6 +336,7 @@ impl Config {
             self.reminders.iter().filter(|r| r.enabled).count(),
             on(g.is_startatboot),
             on(g.show_tray_icon),
+            g.language_kind(),
             g.zoom_percent(),
             g.font_kind(),
             on(g.check_update_on_start),
@@ -348,6 +374,9 @@ impl Config {
         list("overlay apps", &ob.overlay_process_list, &nb.overlay_process_list);
         if ob.away_ms() != nb.away_ms() {
             out.push(format!("away after {} -> {} min", ob.away_ms() / 60_000, nb.away_ms() / 60_000));
+        }
+        if og.language != ng.language {
+            out.push(format!("language {} -> {}", og.language_kind(), ng.language_kind()));
         }
         if og.zoom_percent() != ng.zoom_percent() {
             out.push(format!("zoom {}% -> {}%", og.zoom_percent(), ng.zoom_percent()));
@@ -509,6 +538,33 @@ mod tests {
         assert_eq!(g.zoom_percent(), 125);
         g.font_family = SYSTEM_FONT.into();
         assert_eq!(g.font_kind(), "system");
+    }
+
+    /// Whoever used Tai before it had languages keeps Chinese; a new install and a chosen "follow Windows" do not.
+    #[test]
+    fn language_of_old_and_new_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("AppConfig.json");
+        let language = |text: &str| {
+            std::fs::write(&p, text).unwrap();
+            Config::load(&p).unwrap().general.language
+        };
+        assert_eq!(language(r#"{"General":{"Theme":1}}"#), "zh-CN");
+        assert_eq!(language("\u{feff}{}"), "zh-CN");
+        assert_eq!(language(r#"{"General":{"Language":""}}"#), "");
+        assert_eq!(language(r#"{"General":{"Language":"en"}}"#), "en");
+        assert_eq!(language("{bad"), "");
+        std::fs::remove_file(&p).unwrap();
+        assert_eq!(Config::load(&p).unwrap().general.language, "");
+        assert_eq!(Config::load(&p).unwrap().general.language, "", "the new file has the key");
+
+        let old = Config::default();
+        let mut new = old.clone();
+        new.general.language = "en".into();
+        assert_eq!(new.switch_diff(&old), ["language default -> en"]);
+        assert!(new.summary().contains("language en, zoom"), "{}", new.summary());
+        new.general.language = "my words".into();
+        assert!(new.summary().contains("language unknown, zoom"), "{}", new.summary());
     }
 
     /// #416: reminders are stored PascalCase like the rest; missing fields get defaults, odd limits are clamped.

@@ -11,7 +11,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { open } from "@tauri-apps/plugin-dialog";
-import { t, tn } from "../i18n";
+import { langs, t, tn } from "../i18n";
 import T from "../i18n/T";
 import { dateText } from "../i18n/fmt";
 import { api, type AppInfo, type Config } from "../lib/api";
@@ -85,10 +85,10 @@ watch(
   cfg,
   (c, old) => {
     if (!c || !old || syncing) return;
-    // Theme should feel instant.
+    // Theme and language should feel instant.
     const g = state.config?.General;
-    const themeChanged = !!g && g.Theme !== c.General.Theme;
-    schedule(c, themeChanged ? 60 : 300);
+    const instant = !!g && (g.Theme !== c.General.Theme || g.Language !== c.General.Language);
+    schedule(c, instant ? 60 : 300);
   },
   { deep: true },
 );
@@ -118,6 +118,15 @@ async function refreshInfo(manual = false) {
 
 // ------------------------------------------------------------------ options
 const pages = computed<SelectOption<number>[]>(() => START_PAGES.map((p, i) => ({ value: i, label: t(p.label), icon: p.icon })));
+const languages = computed<SelectOption<string>[]>(() => [
+  { value: "", label: t("set.lang.system") },
+  ...langs.value.map((l) => ({ value: l.code, label: l.name })),
+]);
+/** A code this version does not know counts as "follow Windows". */
+const language = computed({
+  get: () => languages.value.find((o) => o.value === cfg.value?.General.Language)?.value ?? "",
+  set: (v) => (cfg.value!.General.Language = v),
+});
 const range = (n: number): SelectOption<number>[] => Array.from({ length: n }, (_, i) => ({ value: i, label: String(i + 1) }));
 const FREQ = range(10); // C# GeneralModel Options "1..10" (stored as index 0–9)
 const MORE = range(30);
@@ -560,6 +569,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
 
         <!-- 常规 -->
         <SettingSection id="general" :accent="SECTION_ACCENT.general" :title="t('set.sec.general')" :description="t('set.desc.general')">
+          <SettingRow icon="languages" :label="t('set.lang')" :description="t('set.lang.d')" :keywords="t('set.lang.kw')">
+            <template #control><Select v-model="language" :options="languages" size="sm" placement="bottom-end" /></template>
+          </SettingRow>
           <SettingRow icon="home" :label="t('set.startPage')" :description="t('set.startPage.d')" :keywords="t('set.startPage.kw')">
             <template #control>
               <Select v-model="cfg.General.StartPage" :options="pages" size="sm" :width="104" placement="bottom-end" />

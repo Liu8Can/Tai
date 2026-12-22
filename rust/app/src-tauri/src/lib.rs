@@ -39,8 +39,7 @@ pub struct AppState {
     pub config_path: PathBuf,
     pub tracker: Mutex<Option<Tracker>>,
     pub web: Mutex<Option<WebServer>>,
-    /// Tray "暂停记录 / 继续记录" item, relabelled when the pause state changes.
-    pub pause_item: Mutex<Option<MenuItem<Wry>>>,
+    pub tray_items: Mutex<Option<TrayItems>>,
     /// Last known main-window geometry, kept up to date from resize events (#392), so it can still be saved at
     /// `RunEvent::Exit` / system shutdown when the window can no longer be asked.
     pub geometry: Mutex<WindowGeometry>,
@@ -49,6 +48,14 @@ pub struct AppState {
     pub tray: Mutex<tray::TrayState>,
     /// Start time of the previous run when it did not exit cleanly (crash, killed, power loss).
     pub unclean_exit: OnceLock<String>,
+}
+
+/// The entries of the tray menu, which change with the pause state and the language.
+#[derive(Clone)]
+pub struct TrayItems {
+    open: MenuItem<Wry>,
+    pause: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
 }
 
 /// Why the extension server could not start.
@@ -109,12 +116,26 @@ fn pause_label(paused: bool) -> &'static str {
     tr(if paused { "rs.tray.resume" } else { "rs.tray.pause" })
 }
 
-/// Reflect the pause state in the tray (menu label + tooltip). Safe from any thread.
-fn sync_tray_pause(app: &AppHandle, paused: bool) {
-    if let Some(item) = app.state::<AppState>().pause_item.lock().as_ref() {
-        let _ = item.set_text(pause_label(paused));
+/// Give the tray menu and the tooltip the texts for the current pause state and language. Safe from any thread.
+fn sync_tray(app: &AppHandle) {
+    let st = app.state::<AppState>();
+    // set_text waits for the main thread, which may want the lock: work on a copy.
+    let items = st.tray_items.lock().clone();
+    if let Some(i) = items {
+        let _ = i.open.set_text(tr("rs.tray.open"));
+        let _ = i.pause.set_text(pause_label(st.shared.is_paused()));
+        let _ = i.quit.set_text(tr("rs.tray.quit"));
     }
     tray::refresh_tooltip(app);
+}
+
+/// Speak the language of the settings from now on. The page asks for it itself (lib/store.ts).
+pub fn apply_language(app: &AppHandle, config: &Config) {
+    if tai_core::i18n::set_lang(lang::pick(&config.general.language)) {
+        // Off the main thread: the tooltip reads the database.
+        let h = app.clone();
+        std::thread::spawn(move || sync_tray(&h));
+    }
 }
 
 /// Pause/resume recording (runtime only). Waits until the tracker thread has applied it,
@@ -123,7 +144,7 @@ pub fn apply_paused(app: &AppHandle, paused: bool) -> Status {
     let shared = app.state::<AppState>().shared.clone();
     if shared.set_paused(paused) {
         log::info!("recording {}", if paused { "paused" } else { "resumed" });
-        sync_tray_pause(app, paused);
+        sync_tray(app);
     }
     // The tracker wakes within ~100 ms of the toggle; allow up to 2 s.
     for _ in 0..40 {
@@ -343,7 +364,7 @@ pub fn run() {
         Config::default()
     });
     // Before the database: a failure to open it is shown to the user.
-    tai_core::i18n::set_lang(lang::pick("zh-CN"));
+    tai_core::i18n::set_lang(lang::pick(&config.general.language));
     diagnostics::apply_level(&config);
     let self_start = std::env::args().any(|a| a == SELF_START_ARG);
     diagnostics::log_startup(&config, self_start);
@@ -366,7 +387,7 @@ pub fn run() {
             config_path,
             tracker: Mutex::new(None),
             web: Mutex::new(None),
-            pause_item: Mutex::new(None),
+            tray_items: Mutex::new(None),
             geometry: Mutex::new(WindowGeometry::default()),
             web_error: Mutex::new(None),
             tray: Mutex::default(),
@@ -418,7 +439,7 @@ pub fn run() {
             let pause_i = MenuItem::with_id(app, "pause", pause_label(paused), true, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", tr("rs.tray.quit"), true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open_i, &pause_i, &quit_i])?;
-            *app.state::<AppState>().pause_item.lock() = Some(pause_i);
+            *app.state::<AppState>().tray_items.lock() = Some(TrayItems { open: open_i, pause: pause_i, quit: quit_i });
             TrayIconBuilder::with_id(tray::TRAY_ID)
                 .icon(tray::first_icon(&handle))
                 .tooltip("Tai")

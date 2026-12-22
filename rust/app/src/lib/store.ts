@@ -76,8 +76,21 @@ export function webCategoryOf(id: number): { name: string; color: string; iconFi
 }
 
 export async function saveConfig(c: Config) {
+  const before = state.config?.General.Language;
   await api.saveConfig(c);
   state.config = JSON.parse(JSON.stringify(c));
+  if (c.General.Language !== before) await loadLanguage();
+}
+
+/** Speak the language the shell has settled on. */
+async function loadLanguage() {
+  try {
+    const l = await api.uiLanguage();
+    langs.value = l.list;
+    await setLang(l.code);
+  } catch (e) {
+    logError("language", e);
+  }
 }
 
 // ------------------------------------------------------------------ theme
@@ -175,13 +188,7 @@ function setShown(v: boolean) {
 export async function boot() {
   applyTheme();
   if (!isTauri) return;
-  try {
-    const l = await api.uiLanguage();
-    langs.value = l.list;
-    await setLang(l.code);
-  } catch (e) {
-    logError("language", e);
-  }
+  await loadLanguage();
   state.config = await api.config();
   applyTheme();
   applyFont();

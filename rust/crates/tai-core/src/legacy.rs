@@ -18,7 +18,7 @@ use anyhow::{Context, Result};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 
-use crate::config::Config;
+use crate::config::{Behavior, Config, General};
 use crate::db::Db;
 
 /// Name of the 1.x autostart scheduled task.
@@ -500,31 +500,44 @@ fn copy_missing(src: &Path, dst: &Path) -> usize {
     n
 }
 
-/// The 1.x settings, keeping 2.0's own autostart choice. Read-only: a missing or unreadable file gives None
-/// (unlike [`Config::load`], which would write defaults into the 1.x folder). Reminders are not carried over: they
-/// name their targets by database id, and the import replaces the database.
+/// The settings in use with everything 1.x also has taken from its file, except 2.0's own autostart choice. Read-only: a
+/// missing or unreadable file gives None (unlike [`Config::load`], which would write defaults into the 1.x folder).
+/// Reminders are dropped: they name their targets by database id, and the import replaces the database.
 pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
     let text = std::fs::read_to_string(src_dir.join("Data").join("AppConfig.json")).ok()?;
-    let mut c: Config = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
+    let old: Config = match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
         Ok(c) => c,
         Err(e) => {
             log::warn!("legacy AppConfig.json unreadable ({e}); keeping 2.0 settings");
             return None;
         }
     };
-    c.general.is_startatboot = current.general.is_startatboot;
-    // 1.x always has a tray icon: keep 2.0's choice.
-    c.general.show_tray_icon = current.general.show_tray_icon;
-    // Settings 1.x does not have: keep 2.0's.
-    c.general.ui_zoom = current.general.ui_zoom;
-    c.general.font_family = current.general.font_family.clone();
-    c.general.check_update_on_start = current.general.check_update_on_start;
-    c.general.hide_ignored_in_stats = current.general.hide_ignored_in_stats;
-    c.behavior.away_minutes = current.behavior.away_minutes;
-    c.behavior.overlay_process_list = current.behavior.overlay_process_list.clone();
-    // 1.x has no log level: keep 2.0's (the running logger uses it, and the diagnostics must agree with the file).
-    c.general.log_level = current.general.log_level.clone();
-    Some(c)
+    let (g, b) = (old.general, old.behavior);
+    Some(Config {
+        links: old.links,
+        general: General {
+            theme: g.theme,
+            theme_color: g.theme_color,
+            is_save_window_size: g.is_save_window_size,
+            window_width: g.window_width,
+            window_height: g.window_height,
+            start_page: g.start_page,
+            is_startup_show_main_window: g.is_startup_show_main_window,
+            index_page_frequent_use_num: g.index_page_frequent_use_num,
+            index_page_more_num: g.index_page_more_num,
+            is_web_enabled: g.is_web_enabled,
+            ..current.general.clone()
+        },
+        behavior: Behavior {
+            is_sleep_watch: b.is_sleep_watch,
+            ignore_process_list: b.ignore_process_list,
+            ignore_url_list: b.ignore_url_list,
+            is_white_list: b.is_white_list,
+            process_white_list: b.process_white_list,
+            ..current.behavior.clone()
+        },
+        reminders: vec![],
+    })
 }
 
 // ------------------------------------------------------------------ marker / status
@@ -833,6 +846,7 @@ mod tests {
         let before = std::fs::read(src.join("Data").join("AppConfig.json")).unwrap();
         let mut cur = Config::default();
         cur.general.log_level = "debug".into();
+        cur.general.language = "en".into();
         cur.general.show_tray_icon = false;
         cur.general.ui_zoom = 110;
         cur.general.font_family = "My Font".into();
@@ -845,6 +859,7 @@ mod tests {
         assert!(c.reminders.is_empty(), "their ids belong to the replaced database");
         assert!(!c.general.is_startatboot, "2.0's autostart choice is kept");
         assert_eq!(c.general.log_level, "debug", "2.0's log level is kept");
+        assert_eq!(c.general.language, "en", "2.0's language is kept");
         assert!(!c.general.show_tray_icon, "2.0's tray icon choice is kept");
         assert_eq!((c.general.ui_zoom, c.general.font_family.as_str()), (110, "My Font"), "2.0's zoom and font are kept");
         assert!(c.general.check_update_on_start, "2.0's update check choice is kept");

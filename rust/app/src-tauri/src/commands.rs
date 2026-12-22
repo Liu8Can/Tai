@@ -56,6 +56,9 @@ pub fn save_config(app: AppHandle, st: State<AppState>, config: Config) -> R<()>
     }
     st.shared.set_config(config.clone());
     crate::diagnostics::apply_level(&config);
+    if old.general.language != config.general.language {
+        crate::apply_language(&app, &config);
+    }
     if old.general.is_startatboot != config.general.is_startatboot {
         crate::set_autostart(&app, config.general.is_startatboot);
     }
