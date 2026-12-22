@@ -4,7 +4,7 @@ import type { DetailBand, DetailPeriod, DetailQuery, DetailTrend } from "./api";
 import { t, tn } from "../i18n";
 import { dateRange, dateText, num, wd } from "../i18n/fmt";
 import { catalogRange } from "./catalog";
-import { periodName, periodRef, prevIn, prevName, prevRef } from "./period";
+import { periodIn, periodName, periodRef, prevIn, prevName, prevRef } from "./period";
 import { dayShort, parseYmd, rangeOf, today, ymd as ymdOf, type Sel } from "./time";
 
 export type DetailKind = "app" | "site";
@@ -60,6 +60,8 @@ export function relHour(k: string): string {
 
 /** Short period noun used in titles: 12/13 · 今天 · 本周 · 12/7 那周 · 11 月 · 2026 年 · 12/1–12/9 (custom). */
 export const periodShort = (sel: Sel) => periodName(periodRef(sel, "short"));
+/** The same inside a sentence: on Dec 13 · this week · in December. */
+export const periodWithin = (sel: Sel) => periodIn(periodRef(sel, "short"));
 
 export type CmpTone = "up" | "down" | "same" | "none";
 /** Headline chip: 比平时多 1h 32m · 是平时的 2.7 倍 · 比上周少 20m · 和平时差不多 · 平时没用 / 上周 3h.
@@ -140,6 +142,12 @@ export function windowWord(from: string, to: string, firstDay?: string): string 
   if (firstDay && from <= firstDay) return t("detail.allRecords");
   const n = rollingDays(from, to);
   return n ? tn("period.lastDays", n) : dateRange(from, to, "days");
+}
+/** The same inside a sentence: in the last 30 days. */
+export function windowIn(from: string, to: string, firstDay?: string): string {
+  if (firstDay && from <= firstDay) return t("detail.inAllRecords");
+  const n = rollingDays(from, to);
+  return n ? tn("period.in.lastDays", n) : t("period.in.range", { range: dateRange(from, to, "days") });
 }
 
 /** True when a backend window `from..to` IS the selected period (its end may be clipped at today), e.g. November =

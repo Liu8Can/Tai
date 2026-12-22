@@ -11,10 +11,11 @@
 //   Data: ONE call api.appDetail(id, detailArgs(sel)) per period (lib/detail.ts); colour = the app's icon colour.
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { t } from "../i18n";
 import { api, type AppDetail, type IgnoreState } from "../lib/api";
 import { displayName } from "../lib/actions";
 import { appCats, colorForCategory } from "../lib/charts";
-import { detailArgs, periodShort } from "../lib/detail";
+import { detailArgs, periodShort, periodWithin } from "../lib/detail";
 import { useIconColor } from "../lib/iconColor";
 import { fail, state } from "../lib/store";
 import { isLiveRange, parseYmd, rangeOf, selFromQuery, selToQuery, today, ymd, type Period, type Sel } from "../lib/time";
@@ -50,7 +51,8 @@ const end = ref<Date | null>(init.end);
 const sel = computed<Sel>(() => ({ period: period.value, anchor: anchor.value, end: period.value === "custom" ? end.value : null }));
 /** Opened without a pinned date: the page may move once to the latest period the app was used in. */
 let autoAnchor = !/^\d{4}-\d{2}-\d{2}$/.test(String(route.query.d ?? "")) && init.period !== "custom";
-const jumped = ref<string | null>(null);
+/** the period the page was opened with, after it moved to the last used one */
+const jumped = ref<Sel | null>(null);
 /** set while the page moves itself to the last used period, so that move keeps the note */
 let jumping = false;
 
@@ -93,7 +95,7 @@ async function load(silent = false) {
       const last = r.facts.last ? r.facts.last.slice(0, 10) : "";
       const rg = rangeOf(sel.value.period, sel.value.anchor, sel.value.end);
       if (last && parseYmd(last) < rg.start && r.period.total <= 0) {
-        jumped.value = `${periodShort(sel.value)}没用过 · 已跳到最近用过的${UNIT[sel.value.period]}`;
+        jumped.value = sel.value;
         jumping = true;
         anchor.value = parseYmd(last);
         return; // the sel watcher loads the new period
@@ -110,7 +112,6 @@ async function load(silent = false) {
     if (my === seq) busy.value = false;
   }
 }
-const UNIT: Record<Period, string> = { day: "一天", week: "一周", month: "一个月", year: "一年", custom: "一段" };
 async function loadIgnore() {
   const a = d.value?.app;
   if (!a) return;
@@ -197,17 +198,18 @@ function jumpBack() {
   anchor.value = today();
   end.value = null;
 }
-const jumpWord = computed(() => (period.value === "day" ? "回到今天" : period.value === "week" ? "回到本周" : period.value === "month" ? "回到本月" : "回到今年"));
+const jumpText = computed(() => (jumped.value ? t(`detail.jumped.${jumped.value.period}.app`, { period: periodWithin(jumped.value) }) : null));
+const jumpWord = computed(() => t(`period.back.${period.value === "custom" ? "year" : period.value}`));
 </script>
 
 <template>
   <div class="ad" :class="{ nar: narrow, wide }">
     <Teleport to="#tb-title" defer>
       <span class="tb-crumb">
-        <IconButton icon="left" size="sm" title="返回明细" @click="back" />
-        <button v-if="!narrow" type="button" class="crumb" @click="back">明细</button>
+        <IconButton icon="left" size="sm" :title="t('detail.back')" @click="back" />
+        <button v-if="!narrow" type="button" class="crumb" @click="back">{{ t("nav.apps") }}</button>
         <span v-if="!narrow" class="crumb-sep">/</span>
-        <span class="tb-nm truncate" :title="name">{{ name || (notFound ? "未找到" : "…") }}</span>
+        <span class="tb-nm truncate" :title="name">{{ name || (notFound ? t("detail.notFound") : "…") }}</span>
         <span v-if="!notFound && !narrow" class="tb-p">· {{ periodShort(sel) }}</span>
       </span>
     </Teleport>
@@ -216,8 +218,8 @@ const jumpWord = computed(() => (period.value === "day" ? "回到今天" : perio
     </Teleport>
 
     <div v-if="notFound" class="nf">
-      <EmptyState icon="app" title="找不到这个应用" description="它可能已被清空统计，或者链接已经失效。">
-        <template #action><Button variant="primary" size="sm" icon="left" @click="router.push('/apps')">回到明细</Button></template>
+      <EmptyState icon="app" :title="t('detail.missing.app')" :description="t('detail.missing.appNote')">
+        <template #action><Button variant="primary" size="sm" icon="left" @click="router.push('/apps')">{{ t("detail.toList") }}</Button></template>
       </EmptyState>
     </div>
 
@@ -228,7 +230,7 @@ const jumpWord = computed(() => (period.value === "day" ? "回到今天" : perio
             <IdentityCard :app="d.app" :facts="d.facts" :linked="d.linked?.total ?? 0" :ig="ig" :month-anchor="anchor" @changed="onChanged" @cleared="onCleared" />
           </div>
           <div class="cow">
-            <CoCard kind="app" :sel="sel" :co="d.co" :apps="d.apps" :sites="d.sites" :busy="busy" />
+            <CoCard :sel="sel" :co="d.co" :apps="d.apps" :busy="busy" />
           </div>
         </template>
         <template v-else>
@@ -240,7 +242,6 @@ const jumpWord = computed(() => (period.value === "day" ? "回到今天" : perio
       <div v-if="d" class="rg" :class="{ light }">
         <div class="cell t">
           <TrendCard
-            kind="app"
             :sel="sel"
             :color="color"
             :trend="d.trend"
@@ -249,7 +250,7 @@ const jumpWord = computed(() => (period.value === "day" ? "回到今天" : perio
             :lane-kind="d.laneKind"
             :apps="d.apps"
             :sites="d.sites"
-            :jump="jumped"
+            :jump="jumpText"
             :jump-back="jumpWord"
             :busy="busy"
             @drill="drill"
@@ -257,24 +258,23 @@ const jumpWord = computed(() => (period.value === "day" ? "回到今天" : perio
           />
         </div>
         <div class="cell f">
-          <GapsCard v-if="light" kind="app" :sel="sel" :color="color" :day0="d.day0" :daily="d.daily" :busy="busy" />
-          <RunsCard v-else kind="app" :sel="sel" :color="color" :runs="d.runs" :first-day="d.day0" :busy="busy" />
+          <GapsCard v-if="light" :sel="sel" :color="color" :day0="d.day0" :daily="d.daily" :busy="busy" />
+          <RunsCard v-else :sel="sel" :color="color" :runs="d.runs" :first-day="d.day0" :busy="busy" />
         </div>
         <div class="cell c">
-          <DotsCard v-if="light" kind="app" :sel="sel" :color="color" :hours="d.hoursAll" :stops="d.stops" :day0="d.day0" :busy="busy" @drill="drill" />
-          <SpansCard v-else kind="app" :sel="sel" :color="color" :gantt="d.gantt" :unit="d.trend.unit" :busy="busy" @drill="drill" />
+          <DotsCard v-if="light" :sel="sel" :color="color" :hours="d.hoursAll" :stops="d.stops" :day0="d.day0" :busy="busy" @drill="drill" />
+          <SpansCard v-else :sel="sel" :color="color" :gantt="d.gantt" :unit="d.trend.unit" :busy="busy" @drill="drill" />
         </div>
         <div v-if="!light" class="cell i">
-          <InsideCard v-if="d.inside" kind="app" :sel="sel" :color="color" :name="name" :inside="d.inside" :sites="d.sites" :busy="busy" />
-          <ShareCard v-else kind="app" :sel="sel" :color="color" :share="d.share" :monthly="d.trend.unit === 'month'" :busy="busy" @drill="drill" />
+          <InsideCard v-if="d.inside" :sel="sel" :color="color" :name="name" :inside="d.inside" :sites="d.sites" :busy="busy" />
+          <ShareCard v-else :sel="sel" :color="color" :share="d.share" :monthly="d.trend.unit === 'month'" :busy="busy" @drill="drill" />
         </div>
         <div class="bottom">
           <div class="cell hm">
-            <HeatCard kind="app" :sel="sel" :color="color" :day0="d.day0" :daily="d.daily" :heat="d.heat" :facts="d.facts" :busy="busy" @drill="drill" />
+            <HeatCard :sel="sel" :color="color" :day0="d.day0" :daily="d.daily" :heat="d.heat" :facts="d.facts" :busy="busy" @drill="drill" />
           </div>
           <div class="cell yl">
             <YearLinesCard
-              kind="app"
               :sel="sel"
               :color="color"
               :day0="d.day0"

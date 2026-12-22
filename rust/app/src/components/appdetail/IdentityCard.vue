@@ -3,6 +3,8 @@
 // row (改分类 select · 打开所在文件夹 · 忽略 · ⋯ with 启动 / 复制 / 白名单 / 清空统计), then 全部记录 — plain key/value rows
 // that ignore the period. Rows that do not fit the card are dropped from the end; spare room stretches them (≤ 30 px).
 import { computed, ref } from "vue";
+import { t } from "../../i18n";
+import { dateText } from "../../i18n/fmt";
 import { api, type App, type DetailFacts, type IgnoreState } from "../../lib/api";
 import { clearAppData, displayName, editAppAlias, toggleIgnoreApp, toggleWhiteApp } from "../../lib/actions";
 import { appCats } from "../../lib/charts";
@@ -34,9 +36,9 @@ const UNCAT = "var(--chart-uncategorized)";
 const catOptions = computed<SelectOption<number>[]>(() => {
   const cats = appCats();
   return [
-    { value: 0, label: "未分类", color: UNCAT },
+    { value: 0, label: t("cat.uncategorized"), color: UNCAT },
     ...state.categories.map((c) => ({ value: c.id, label: c.name, color: cats.find((x) => x.id === c.id)?.color ?? UNCAT })),
-    { value: NEW_CATEGORY, label: "新建分类…", icon: "plus" },
+    { value: NEW_CATEGORY, label: t("menu.newCategory"), icon: "plus" },
   ];
 });
 const catValue = computed(() => (state.categories.some((c) => c.id === props.app.categoryId) ? props.app.categoryId : 0));
@@ -52,7 +54,7 @@ async function setCategory(v: string | number | null) {
   if (cid === catValue.value) return;
   try {
     await api.setAppCategory([props.app.id], cid);
-    toast("已更新分类");
+    toast(t("detail.id.categorySet"));
     emit("changed");
   } catch (e) {
     fail(e);
@@ -64,7 +66,7 @@ async function alias() {
 async function copyPath() {
   if (!props.app.file) return;
   await copyText(props.app.file).catch(fail);
-  toast("已复制路径");
+  toast(t("set.dir.copied"));
 }
 function reveal() {
   if (props.app.file) api.revealInFolder(props.app.file).catch(fail);
@@ -77,15 +79,15 @@ function more(ev: MouseEvent) {
   const a = props.app;
   const m = props.monthAnchor;
   openMenu(ev, [
-    { label: "启动应用", icon: "play", disabled: !a.file, run: () => api.openPath(a.file).catch(fail) },
-    { label: "设置别名…", icon: "edit", run: alias },
+    { label: t("menu.launch"), icon: "play", disabled: !a.file, run: () => api.openPath(a.file).catch(fail) },
+    { label: t("menu.list.alias"), icon: "edit", run: alias },
     reminderItem(appTarget(a)),
-    { label: "复制进程名", icon: "copy", run: () => copyText(a.name).then(() => toast("已复制")) },
-    { label: "复制应用路径", icon: "copy", disabled: !a.file, run: () => copyText(a.file).then(() => toast("已复制")) },
+    { label: t("menu.list.copyProcess"), icon: "copy", run: () => copyText(a.name).then(() => toast(t("common.copied"))) },
+    { label: t("menu.copyAppPath"), icon: "copy", disabled: !a.file, run: () => copyText(a.file).then(() => toast(t("common.copied"))) },
     ...(whiteOn.value
       ? [
           {
-            label: props.ig?.whiteListed ? "移出白名单" : "加入白名单",
+            label: t(props.ig?.whiteListed ? "menu.whiteRemove" : "menu.whiteAdd"),
             icon: "shield",
             run: async () => {
               await toggleWhiteApp(a, !props.ig?.whiteListed);
@@ -96,7 +98,7 @@ function more(ev: MouseEvent) {
       : []),
     "-",
     {
-      label: `清空 ${m.getMonth() + 1} 月统计`,
+      label: t("detail.id.clearMonth", { month: dateText("date.mSp", m) }),
       icon: "trash",
       danger: true,
       run: async () => {
@@ -104,7 +106,7 @@ function more(ev: MouseEvent) {
       },
     },
     {
-      label: "清空全部统计",
+      label: t("detail.id.clearAll"),
       icon: "trash",
       danger: true,
       run: async () => {
@@ -129,38 +131,38 @@ const rowH = computed(() => (h.value ? Math.min(30, h.value / Math.max(1, shown.
       <div class="idt">
         <div class="nmx">
           <span class="truncate" :title="name">{{ name }}</span>
-          <button type="button" class="pen" title="设置别名" @click="alias"><Icon name="edit" :size="12" /></button>
-          <span v-if="ig?.ignored" class="badge">{{ ig.byRegex ? "被正则忽略" : "已忽略" }}</span>
-          <span v-if="whiteOn && ig?.whiteListed" class="badge">白名单</span>
+          <button type="button" class="pen" :title="t('menu.alias')" @click="alias"><Icon name="edit" :size="12" /></button>
+          <span v-if="ig?.ignored" class="badge">{{ t(ig.byRegex ? "detail.id.byRule" : "apps.ignored") }}</span>
+          <span v-if="whiteOn && ig?.whiteListed" class="badge">{{ t("set.white.short") }}</span>
         </div>
         <div class="sub mono truncate">{{ app.name }}</div>
       </div>
     </div>
-    <button type="button" class="path" :disabled="!app.file" :title="app.file ? app.file + '\n点击复制路径' : '没有记录到程序路径'" @click="copyPath">
-      <span class="mono">{{ app.file || "没有记录到程序路径" }}</span>
+    <button type="button" class="path" :disabled="!app.file" :title="app.file ? app.file + '\n' + t('detail.id.copyPath') : t('detail.id.noPath')" @click="copyPath">
+      <span class="mono">{{ app.file || t("detail.id.noPath") }}</span>
       <Icon v-if="app.file" name="copy" :size="11" />
     </button>
     <div class="acts">
       <div class="cat"><Select :model-value="catValue" :options="catOptions" size="sm" width="100%" searchable @update:model-value="setCategory" /></div>
-      <button type="button" class="btn" :class="{ ic1: narrow }" :disabled="!app.file" title="打开所在文件夹" @click="reveal">
-        <Icon name="folder" :size="12" /><span v-if="!narrow">打开所在文件夹</span>
+      <button type="button" class="btn" :class="{ ic1: narrow }" :disabled="!app.file" :title="t('menu.list.folder')" @click="reveal">
+        <Icon name="folder" :size="12" /><span v-if="!narrow">{{ t("menu.list.folder") }}</span>
       </button>
       <button
         v-if="!ig?.byRegex"
         type="button"
         class="btn ic1"
-        :title="ig?.ignored ? '取消忽略，恢复记录' : '忽略这个应用，不再记录'"
+        :title="t(ig?.ignored ? 'detail.id.unignore' : 'detail.id.ignore.app')"
         @click="toggleIgnore"
       >
         <Icon :name="ig?.ignored ? 'eye' : 'eyeoff'" :size="12" />
       </button>
-      <button type="button" class="btn ic1" title="更多" @click="more"><Icon name="more" :size="12" /></button>
+      <button type="button" class="btn ic1" :title="t('common.more')" @click="more"><Icon name="more" :size="12" /></button>
     </div>
-    <div class="fh"><span>全部记录</span><span class="m">不跟着上面的日期变</span></div>
+    <div class="fh"><span>{{ t("detail.allRecords") }}</span><span class="m">{{ t("detail.id.fixed") }}</span></div>
     <div ref="box" class="facts">
       <div v-for="r in shown" :key="r.k" class="fr" :style="{ height: rowH + 'px' }">
         <span class="k">{{ r.k }}</span>
-        <span class="v">{{ r.v }}<b v-if="r.b">{{ r.b }}</b><span v-if="r.m" class="m">{{ r.m }}</span></span>
+        <span class="v" v-html="r.v" />
       </div>
     </div>
   </section>
@@ -348,10 +350,10 @@ const rowH = computed(() => (h.value ? Math.min(30, h.value / Math.max(1, shown.
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
-.fr .v b {
+.fr .v :deep(b) {
   font-weight: 600;
 }
-.fr .m {
+.fr .v :deep(.m) {
   color: var(--muted-foreground);
 }
 </style>
