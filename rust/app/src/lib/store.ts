@@ -3,7 +3,10 @@ import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, isTauri, type Category, type Config, type Release, type Status, type WebCategory } from "./api";
+import { errText } from "./err";
+import { logError } from "./errlog";
 import { refreshDay } from "./time";
+import { langs, setLang } from "../i18n";
 
 export const state = reactive({
   config: null as Config | null,
@@ -54,7 +57,7 @@ export async function runUndo() {
   }
 }
 export function fail(e: unknown) {
-  toast(typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e), "error");
+  toast(errText(e), "error");
 }
 
 export async function loadCategories() {
@@ -183,6 +186,13 @@ function setShown(v: boolean) {
 export async function boot() {
   applyTheme();
   if (!isTauri) return;
+  try {
+    const l = await api.uiLanguage();
+    langs.value = l.list;
+    await setLang(l.code);
+  } catch (e) {
+    logError("language", e);
+  }
   state.config = await api.config();
   applyTheme();
   applyFont();

@@ -5,12 +5,14 @@ use std::sync::Arc;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
+use serde_json::json;
 use tai_core::config::{Config, Reminder, ReminderKind};
 use tai_core::models::*;
 use tai_core::reminders::ReminderInfo;
 use tai_core::tracker::{Shared, Status};
 use tauri::{AppHandle, Manager, State};
 
+use crate::err::coded;
 use crate::AppState;
 
 type R<T> = Result<T, String>;
@@ -314,10 +316,10 @@ pub fn save_category(st: State<AppState>, category: Category) -> R<i64> {
     let db = &shared(&st).db;
     let name = category.name.trim();
     if name.is_empty() {
-        return Err("分类名称不能为空".into());
+        return Err(coded("save_category", "nameEmpty", json!({})));
     }
     if db.categories().map_err(e("save_category"))?.iter().any(|c| c.name == name && c.id != category.id) {
-        return Err("分类名称已存在".into());
+        return Err(coded("save_category", "nameTaken", json!({})));
     }
     let c = Category { name: name.to_string(), ..category };
     if c.id == 0 {
@@ -441,14 +443,14 @@ pub fn save_web_category(st: State<AppState>, category: WebCategory) -> R<i64> {
     let db = &shared(&st).db;
     let name = category.name.trim();
     if name.is_empty() {
-        return Err("分类名称不能为空".into());
+        return Err(coded("save_web_category", "nameEmpty", json!({})));
     }
     let all = db.web_categories().map_err(e("save_web_category"))?;
     if all.iter().any(|c| c.name == name && c.id != category.id) {
-        return Err("分类名称已存在".into());
+        return Err(coded("save_web_category", "nameTaken", json!({})));
     }
     if !category.color.is_empty() && all.iter().any(|c| c.color.eq_ignore_ascii_case(&category.color) && c.id != category.id) {
-        return Err("分类颜色已被使用".into());
+        return Err(coded("save_web_category", "colorTaken", json!({})));
     }
     let c = WebCategory { name: name.to_string(), ..category };
     if c.id == 0 {
@@ -504,7 +506,7 @@ pub fn usage_table(st: State<AppState>, start: String, end: String, daily: bool)
 pub fn read_text_file(path: String) -> R<String> {
     let meta = std::fs::metadata(&path).map_err(e("read_text_file"))?;
     if meta.len() > 4 * 1024 * 1024 {
-        return Err("文件过大".into());
+        return Err(coded("read_text_file", "fileTooBig", json!({})));
     }
     std::fs::read_to_string(&path).map_err(e("read_text_file"))
 }

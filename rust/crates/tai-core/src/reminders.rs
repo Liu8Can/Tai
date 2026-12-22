@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::categories::{app_display, site_display};
 use crate::config::{Reminder, ReminderKind};
 use crate::db::Db;
+use crate::i18n::{trf, trn};
 use crate::models::CategoryTotal;
 use crate::timeutil::dur_text;
 use crate::tracker::Shared;
@@ -157,8 +158,8 @@ pub struct Notice {
 
 fn notice(name: &str, r: &Reminder, seconds: i64) -> Notice {
     Notice {
-        title: format!("{name} 今天已经用了 {}", dur_text(seconds / 60 * 60)),
-        body: format!("你设的提醒是每天 {} 分钟", r.limit_minutes()),
+        title: trf("rs.remind.title", &[("name", &name), ("dur", &dur_text(seconds / 60 * 60))]),
+        body: trn("rs.remind.body", r.limit_minutes(), &[]),
     }
 }
 
@@ -297,6 +298,9 @@ mod tests {
         assert_eq!(n.title, "Bilibili 今天已经用了 1小时");
         assert_eq!(n.body, "你设的提醒是每天 60 分钟");
         assert_eq!(notice("a", &rule(1, ReminderKind::App, 1, 5), 330).title, "a 今天已经用了 5分钟");
+        let en = |minutes| crate::i18n::with_lang("en", || notice("Chrome", &rule(1, ReminderKind::App, 1, minutes), 3725));
+        assert_eq!(en(60), Notice { title: "Chrome: 1h 2m today".into(), body: "Your reminder: 60 minutes a day".into() });
+        assert_eq!(en(1).body, "Your reminder: 1 minute a day");
     }
 
     struct Fixture {

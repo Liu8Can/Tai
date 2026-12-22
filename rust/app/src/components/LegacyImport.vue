@@ -8,6 +8,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, isTauri, type LegacyCandidate } from "../lib/api";
+import { errText } from "../lib/err";
 import { legacyDialog } from "../lib/legacy";
 import { fail, toast } from "../lib/store";
 import Icon from "./Icon.vue";
@@ -152,7 +153,7 @@ async function pickFolder() {
     list.value = [c, ...list.value.filter((x) => x.dir.toLowerCase() !== key)];
     selected.value = c.dir;
   } catch (e) {
-    pickError.value = typeof e === "string" ? e : "这个文件夹里没有 Tai 1.x 的数据";
+    pickError.value = errText(e);
   }
 }
 
@@ -178,7 +179,7 @@ async function doImport() {
       finish(doneText);
     }
   } catch (e) {
-    importError.value = typeof e === "string" ? e : String(e);
+    importError.value = errText(e);
     // The folder may have started running meanwhile: refresh its state.
     api.legacyInspect(c.dir).then((x) => (list.value = list.value.map((y) => (y.dir === c.dir ? x : y)))).catch(() => {});
   } finally {

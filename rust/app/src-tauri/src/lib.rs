@@ -4,8 +4,10 @@
 mod commands;
 mod detail;
 mod diagnostics;
+mod err;
 mod insight_app;
 mod insight_web;
+mod lang;
 mod legacy;
 mod notify;
 mod tray;
@@ -339,6 +341,8 @@ pub fn run() {
         log::error!("config load: {e:#}");
         Config::default()
     });
+    // Before the database: a failure to open it is shown to the user.
+    tai_core::i18n::set_lang(lang::pick("zh-CN"));
     diagnostics::apply_level(&config);
     let self_start = std::env::args().any(|a| a == SELF_START_ARG);
     diagnostics::log_startup(&config, self_start);
@@ -551,6 +555,7 @@ pub fn run() {
             commands::quit,
             update::check_update,
             update::known_update,
+            lang::ui_language,
             diagnostics::log_frontend,
             diagnostics::diagnostics_text,
             legacy::legacy_status,

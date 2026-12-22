@@ -43,7 +43,7 @@ pub async fn check_update(app: AppHandle) -> Result<Option<Release>, String> {
     let checked = tauri::async_runtime::spawn_blocking(move || check(&app)).await.map_err(ipc_err("check_update (task)"))?;
     checked.map_err(|e| {
         ipc_fail("check_update", format!("{e:#}"));
-        "检查失败".into()
+        crate::err::coded("check_update", "updateFailed", serde_json::json!({}))
     })
 }
 

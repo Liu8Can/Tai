@@ -1,5 +1,6 @@
 // Date helpers. All dates are local; the backend speaks `yyyy-MM-dd`.
 import { ref } from "vue";
+import { t as tx } from "../i18n";
 
 export type Period = "day" | "week" | "month" | "year" | "custom";
 export type FixedPeriod = Exclude<Period, "custom">;
@@ -343,15 +344,17 @@ export function sameSelQuery(a: Record<string, unknown>, b: Record<string, unkno
 
 export const weekdayName = (d: Date) => `周${WEEK[(d.getDay() + 6) % 7]}`;
 
-/** `1小时 23分`, `45分 10秒`, `8秒`. */
+/** `1小时 23分`, `5分 10秒`, `8秒` / `1h 23m`, `5m 10s`, `8s`; same rules as dur_text in tai-core/src/timeutil.rs.
+ *  `short` (`1h 23m`, `45m`) is the same in every language. */
 export function dur(sec: number, short = false): string {
   sec = Math.max(0, Math.round(sec));
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
   const s = sec % 60;
-  if (h > 0) return short ? (m ? `${h}h ${m}m` : `${h}h`) : m === 0 ? `${h}小时` : `${h}小时 ${m}分`;
-  if (m > 0) return short ? `${m}m` : s && m < 10 ? `${m}分 ${s}秒` : `${m}分钟`;
-  return short ? `${s}s` : `${s}秒`;
+  if (short) return h > 0 ? (m ? `${h}h ${m}m` : `${h}h`) : m > 0 ? `${m}m` : `${s}s`;
+  if (h > 0) return m ? tx("dur.hm", { h, m }) : tx("dur.h", { h });
+  if (m > 0) return s && m < 10 ? tx("dur.ms", { m, s }) : tx("dur.m", { m });
+  return tx("dur.s", { s });
 }
 
 /** Hours with one decimal for chart axes. */

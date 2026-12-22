@@ -512,6 +512,8 @@ export interface SiteDetail {
 
 /** Period arguments of appDetail / siteDetail (= lib/catalog catalogRange: prevCutHour only when live). */
 export interface DetailQuery { start: string; end: string; prevStart: string; prevEnd: string; prevCutHour: number | null }
+/** The language to show and the ones to choose from (code + own name). */
+export interface UiLanguage { code: string; list: { code: string; name: string }[] }
 export type SeriesKind = "hour" | "day" | "month";
 export type ListName = "ignoreProcess" | "ignoreUrl" | "whiteList";
 
@@ -526,6 +528,7 @@ export const api = {
   /** Pause (true) / resume (false) recording; resolves with the status after the tracker applied it. */
   setPaused: (paused: boolean) => call<Status>("set_paused", { paused }),
   config: () => call<Config>("get_config"),
+  uiLanguage: () => call<UiLanguage>("ui_language"),
   saveConfig: (config: Config) => call<void>("save_config", { config }),
   reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
   /** `retry`: start the extension server again first when it should run but does not. */

@@ -363,6 +363,11 @@ pub fn processes_named(exe_name: &str) -> Vec<(u32, String)> {
     pids.into_iter().filter_map(|pid| process_path(pid).map(|p| (pid, p))).collect()
 }
 
+/// UI language of Windows for this user, as a language id (0x0804 = Chinese, simplified).
+pub fn ui_langid() -> u16 {
+    unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() }
+}
+
 /// Decode bytes in the console's OEM code page (what console tools write to a pipe). Lossy on failure.
 pub fn decode_oem(bytes: &[u8]) -> String {
     use windows::Win32::Globalization::{MultiByteToWideChar, CP_OEMCP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};

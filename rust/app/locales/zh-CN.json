@@ -1,0 +1,23 @@
+{
+  "dur.h": "{h}小时",
+  "dur.hm": "{h}小时 {m}分",
+  "dur.m": "{m}分钟",
+  "dur.ms": "{m}分 {s}秒",
+  "dur.s": "{s}秒",
+  "err.busy": "正在导入",
+  "err.colorTaken": "分类颜色已被使用",
+  "err.fileTooBig": "文件过大",
+  "err.importRestoreFailed": "导入失败，恢复也失败了，备份在 {backup}",
+  "err.importRestoreFailedNoBackup": "导入失败，恢复也失败了",
+  "err.importRestored": "导入失败，已恢复原来的记录",
+  "err.importUnchanged": "导入失败，2.0 的记录没有改动",
+  "err.legacyRunning": "请先退出 1.x 再导入",
+  "err.nameEmpty": "分类名称不能为空",
+  "err.nameTaken": "分类名称已存在",
+  "err.notTai": "这个文件夹里没有 Tai 1.x 的数据",
+  "err.ownData": "这是 2.0 自己的数据文件夹",
+  "err.unknown": "出错了（{code}）",
+  "err.updateFailed": "检查失败",
+  "rs.remind.body_other": "你设的提醒是每天 {n} 分钟",
+  "rs.remind.title": "{name} 今天已经用了 {dur}"
+}

@@ -1,0 +1,52 @@
+{
+  "app/src/components/TopBar.vue": {
+    "Tai": "the app's name"
+  },
+  "app/src/components/appdetail/geo.ts": {
+    "/\\s*[（(][^)）]*[)）]\\s*$/": "reads names in both kinds of brackets",
+    "/^(Google|Microsoft|Mozilla|Adobe|Apple|JetBrains|Tencent|腾讯)\\s+(.+)$/i": "reads company names in front of app names"
+  },
+  "app/src/components/ui/SearchInput.vue": {
+    "Ctrl F": "keys"
+  },
+  "app/src/lib/catalog.ts": {
+    "/^\\s*[(（]\\d+[)）]\\s*/": "reads page titles",
+    "/\\s*[(（][^)）]*[)）]\\s*$/": "reads names in both kinds of brackets",
+    "Windows 资源管理器": "a name to look up",
+    "网易UU远程服务": "a name to look up",
+    "UU远程服务": "a product name",
+    "流迹 FlowTrace": "a name to look up",
+    "QQ音乐 听我想听": "a name to look up",
+    "QQ音乐": "a product name",
+    "辅助功能屏幕键盘": "a name to look up"
+  },
+  "app/src/pages/Settings.vue": {
+    "Tai": "the app's name",
+    "Chrome / Edge": "browser names",
+    "Firefox": "a browser name",
+    "ws://127.0.0.1:8908": "an address",
+    "· Rust + Tauri": "names",
+    "github.com/woijfwefw/Tai": "an address"
+  },
+  "crates/tai-core/src/config.rs": {
+    "新的关联": "the 1.x default of a stored name"
+  },
+  "crates/tai-core/src/detail.rs": {
+    "^\\(\\d+ (封私信|条消息)( / \\d+ 条消息)?\\)": "reads page titles",
+    "_哔哩哔哩_bilibili$| - 知乎$|-bilibili$": "reads page titles",
+    "知乎": "reads page titles"
+  },
+  "crates/tai-core/src/filter.rs": {
+    "安装": "reads program descriptions",
+    "卸载": "reads program descriptions",
+    "服务": "reads program descriptions",
+    "问题报告": "reads program descriptions"
+  },
+  "crates/tai-core/src/i18n.rs": {
+    "简体中文": "the language's own name"
+  },
+  "crates/tai-core/src/url.rs": {
+    "Google 翻译": "a stored site name",
+    "哔哩哔哩": "a stored site name"
+  }
+}

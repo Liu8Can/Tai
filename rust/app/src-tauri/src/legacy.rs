@@ -4,14 +4,18 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
+use serde_json::json;
 use tai_core::legacy::{self, Env, ImportError, LegacyCandidate, LegacyStatus};
 use tai_core::tracker::Tracker;
 use tai_core::Config;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::err::coded;
 use crate::{is_sandbox, AppState};
 
 type R<T> = Result<T, String>;
+
+const CMD: &str = "legacy_import";
 
 /// One import at a time.
 static IMPORTING: AtomicBool = AtomicBool::new(false);
@@ -41,7 +45,7 @@ pub async fn legacy_scan(st: State<'_, AppState>) -> R<Vec<LegacyCandidate>> {
 #[tauri::command]
 pub async fn legacy_inspect(st: State<'_, AppState>, dir: String) -> R<LegacyCandidate> {
     let root = root(&st);
-    blocking(move || legacy::inspect_picked(Path::new(&dir), &root).ok_or_else(|| "这个文件夹里没有 Tai 1.x 的数据".to_string()))
+    blocking(move || legacy::inspect_picked(Path::new(&dir), &root).ok_or_else(|| coded("legacy_inspect", "notTai", json!({}))))
         .await
 }
 
@@ -79,33 +83,37 @@ pub struct ImportSummary {
 #[tauri::command]
 pub async fn legacy_import(app: AppHandle, dir: String) -> R<ImportSummary> {
     if IMPORTING.swap(true, Ordering::SeqCst) {
-        return Err("正在导入".into());
+        return Err(coded(CMD, "busy", json!({})));
     }
     let h = app.clone();
     let r = tauri::async_runtime::spawn_blocking(move || import(&h, Path::new(&dir))).await.map_err(crate::diagnostics::ipc_err("legacy_import (task)"));
     IMPORTING.store(false, Ordering::SeqCst);
     let r = r?;
-    if let Err(msg) = &r {
-        log::warn!("legacy import refused or failed: {msg}");
-    }
     if r.is_ok() {
         let _ = app.emit("tai://updated", ());
     }
     r
 }
 
+fn restore_failed(backup: Option<&str>) -> String {
+    match backup {
+        Some(b) => coded(CMD, "importRestoreFailed", json!({ "backup": b })),
+        None => coded(CMD, "importRestoreFailedNoBackup", json!({})),
+    }
+}
+
 fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
     let st = app.state::<AppState>();
     let shared = st.shared.clone();
     let root = shared.data_dir.clone();
-    let dir = legacy::resolve_dir(dir).ok_or("这个文件夹里没有 Tai 1.x 的数据")?;
+    let dir = legacy::resolve_dir(dir).ok_or_else(|| coded(CMD, "notTai", json!({})))?;
     if legacy::path_key(&dir) == legacy::path_key(&root) {
-        return Err("这是 2.0 自己的数据文件夹".into());
+        return Err(coded(CMD, "ownData", json!({})));
     }
     if Env::current().running_in(&dir) {
-        return Err("请先退出 1.x 再导入".into());
+        return Err(coded(CMD, "legacyRunning", json!({})));
     }
-    log::info!("legacy import from {}", dir.display());
+    log::info!("legacy import started");
 
     // Stop writers: the web server first, then the tracker (flushes the open session).
     crate::apply_web_server(app, false);
@@ -123,10 +131,9 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
             log::error!("legacy import: {e}");
             restart(shared.config.read().general.is_web_enabled);
             return Err(match e {
-                ImportError::Unchanged(_) => "导入失败，2.0 的记录没有改动".into(),
-                ImportError::Restored(_) => "导入失败，已恢复原来的记录".into(),
-                ImportError::RestoreFailed { backup: Some(b), .. } => format!("导入失败，恢复也失败了，备份在 {b}"),
-                ImportError::RestoreFailed { backup: None, .. } => "导入失败，恢复也失败了".into(),
+                ImportError::Unchanged(_) => coded(CMD, "importUnchanged", json!({})),
+                ImportError::Restored(_) => coded(CMD, "importRestored", json!({})),
+                ImportError::RestoreFailed { backup, .. } => restore_failed(backup.as_deref()),
             });
         }
     };
@@ -144,13 +151,10 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
             let back = legacy::restore(&shared.db, report.backup.as_deref().map(Path::new));
             restart(current.general.is_web_enabled);
             return Err(match back {
-                Ok(()) => "导入失败，已恢复原来的记录".into(),
+                Ok(()) => coded(CMD, "importRestored", json!({})),
                 Err(re) => {
                     log::error!("legacy import: restore failed: {re:#}");
-                    match report.backup.as_deref() {
-                        Some(b) => format!("导入失败，恢复也失败了，备份在 {b}"),
-                        None => "导入失败，恢复也失败了".into(),
-                    }
+                    restore_failed(report.backup.as_deref())
                 }
             });
         }
