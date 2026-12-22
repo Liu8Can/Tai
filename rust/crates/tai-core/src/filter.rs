@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 
 use crate::config::Behavior;
 use crate::url;
@@ -35,7 +35,9 @@ fn looks_like_url_regex(s: &str) -> bool {
     s.chars().any(|c| matches!(c, '*' | '$' | '!' | '(' | ')' | '{' | '\\' | '[' | '^' | '|'))
 }
 
-fn compile(list: &[String], is_regex: fn(&str) -> bool) -> (HashSet<String>, Vec<Regex>) {
+/// With `fold` (process lists) plain entries are stored lower-cased and regexes compiled case-insensitive: Windows
+/// file names are case-insensitive, so `Excel` must match `EXCEL` (#387). URL lists keep the exact rules.
+fn compile(list: &[String], is_regex: fn(&str) -> bool, fold: bool) -> (HashSet<String>, Vec<Regex>) {
     let mut names = HashSet::new();
     let mut regs = Vec::new();
     for e in list {
@@ -44,15 +46,26 @@ fn compile(list: &[String], is_regex: fn(&str) -> bool) -> (HashSet<String>, Vec
             continue;
         }
         if is_regex(e) {
-            match Regex::new(e) {
+            match RegexBuilder::new(e).case_insensitive(fold).build() {
                 Ok(r) => regs.push(r),
                 Err(err) => log::warn!("invalid regex '{e}': {err}"),
             }
         } else {
-            names.insert(e.to_string());
+            names.insert(if fold { e.to_lowercase() } else { e.to_string() });
         }
     }
     (names, regs)
+}
+
+/// Overlay processes known to take the foreground over a game (frame generation, GPU driver overlays): their time
+/// goes to the window below them (discussions #368, #410). Matched like [`Filter::is_overlay_process`].
+pub const BUILTIN_OVERLAY_PROCESS: &[&str] =
+    &["LosslessScaling", "RadeonSoftware", "AMDRSServ", "AMDRSSrcExt", "NVIDIA Overlay", "NVIDIA Share"];
+
+/// Overlay list key: lower-cased, without a trailing `.exe`.
+fn overlay_key(name: &str) -> String {
+    let n = name.trim().to_lowercase();
+    n.strip_suffix(".exe").map(str::to_string).unwrap_or(n)
 }
 
 /// Compiled filter rules; rebuild with [`Filter::new`] whenever the config changes.
@@ -67,13 +80,15 @@ pub struct Filter {
     url_regs: Vec<Regex>,
     /// How many of `url_regs` come from the user's list.
     url_user_regs: usize,
+    /// [`BUILTIN_OVERLAY_PROCESS`] plus the user's `OverlayProcessList`, as [`overlay_key`]s.
+    overlays: HashSet<String>,
 }
 
 impl Filter {
     pub fn new(b: &Behavior) -> Self {
-        let (ignore_names, ignore_regs) = compile(&b.ignore_process_list, looks_like_process_regex);
-        let (white_names, white_regs) = compile(&b.process_white_list, looks_like_process_regex);
-        let (url_domains, mut url_regs) = compile(&b.ignore_url_list, looks_like_url_regex);
+        let (ignore_names, ignore_regs) = compile(&b.ignore_process_list, looks_like_process_regex, true);
+        let (white_names, white_regs) = compile(&b.process_white_list, looks_like_process_regex, true);
+        let (url_domains, mut url_regs) = compile(&b.ignore_url_list, looks_like_url_regex, false);
         let url_user_regs = url_regs.len();
         url_regs.extend(DEFAULT_IGNORE_URL.iter().map(|r| Regex::new(r).expect("builtin regex")));
         Self {
@@ -85,20 +100,34 @@ impl Filter {
             url_domains,
             url_regs,
             url_user_regs,
+            overlays: BUILTIN_OVERLAY_PROCESS
+                .iter()
+                .copied()
+                .chain(b.overlay_process_list.iter().map(String::as_str))
+                .map(overlay_key)
+                .filter(|k| !k.is_empty())
+                .collect(),
         }
     }
 
-    /// Whether this process (by name and executable path) should be tracked.
+    /// Whether `process` (name without `.exe`) is an overlay whose foreground time belongs to the window below it.
+    /// Case-insensitive; list entries may carry `.exe`.
+    pub fn is_overlay_process(&self, process: &str) -> bool {
+        self.overlays.contains(&overlay_key(process))
+    }
+
+    /// Whether this process (by name and executable path) should be tracked. `exe_path` is empty when the process
+    /// cannot be opened (elevated / anti-cheat protected games, #99): the name rules still apply, path regexes cannot.
     pub fn should_track_app(&self, process: &str, exe_path: &str) -> bool {
-        if process.is_empty() || exe_path.is_empty() || DEFAULT_IGNORE_PROCESS.contains(&process) {
+        if process.is_empty() || DEFAULT_IGNORE_PROCESS.iter().any(|p| p.eq_ignore_ascii_case(process)) {
             return false;
         }
         if self.is_app_ignored(process, exe_path) {
             return false;
         }
         if self.white_enabled {
-            let white = self.white_names.contains(process)
-                || self.white_regs.iter().any(|r| r.is_match(process) || r.is_match(exe_path));
+            let white = self.white_names.contains(&process.to_lowercase())
+                || self.white_regs.iter().any(|r| r.is_match(process) || (!exe_path.is_empty() && r.is_match(exe_path)));
             if !white {
                 return false;
             }
@@ -106,23 +135,28 @@ impl Filter {
         true
     }
 
-    /// Matched by the user's ignore list (exact name or regex on name/path).
+    /// Matched by the user's ignore list (exact name or regex on name/path, case-insensitive).
     pub fn is_app_ignored(&self, process: &str, exe_path: &str) -> bool {
-        self.ignore_names.contains(process) || self.ignore_regs.iter().any(|r| r.is_match(process) || r.is_match(exe_path))
+        self.ignore_names.contains(&process.to_lowercase())
+            || self.ignore_regs.iter().any(|r| r.is_match(process) || (!exe_path.is_empty() && r.is_match(exe_path)))
+    }
+
+    fn url_domain_listed(&self, page_url: &str) -> bool {
+        !self.url_domains.is_empty() && self.url_domains.contains(&url::domain(page_url))
     }
 
     pub fn is_url_ignored(&self, page_url: &str) -> bool {
         if page_url.is_empty() {
             return true;
         }
-        self.url_domains.contains(&url::domain(page_url)) || self.url_regs.iter().any(|r| r.is_match(page_url))
+        self.url_domain_listed(page_url) || self.url_regs.iter().any(|r| r.is_match(page_url))
     }
 
     /// Matched by the user's own URL ignore list (exact domain or regex), leaving out the built-in rules
     /// (`chrome://` and the like). Used to clear the data of ignored sites (#383).
     pub fn is_url_ignored_by_user(&self, page_url: &str) -> bool {
         !page_url.is_empty()
-            && (self.url_domains.contains(&url::domain(page_url)) || self.url_regs[..self.url_user_regs].iter().any(|r| r.is_match(page_url)))
+            && (self.url_domain_listed(page_url) || self.url_regs[..self.url_user_regs].iter().any(|r| r.is_match(page_url)))
     }
 
     /// True when the user's URL ignore list has at least one usable rule.
@@ -215,7 +249,40 @@ mod tests {
         assert!(!f.should_track_app("game", r"C:\Games\game.exe"));
         assert!(!f.should_track_app("dwm", r"C:\Windows\dwm.exe"));
         assert!(f.should_track_app("Code", r"C:\Code.exe"));
-        assert!(!f.should_track_app("Code", ""));
+        // #99: a protected game whose path cannot be read is still tracked by name; name rules still apply
+        assert!(f.should_track_app("GenshinImpact", ""));
+        assert!(!f.should_track_app("steam", ""));
+        assert!(!f.should_track_app("", ""));
+    }
+
+    /// #387: names and regexes match regardless of case (Windows file names are case-insensitive).
+    #[test]
+    fn process_rules_ignore_case() {
+        let b = Behavior {
+            ignore_process_list: vec!["Steam".into(), r"^c:\\games\\.*".into()],
+            is_white_list: true,
+            process_white_list: vec!["Excel".into(), "^winword$".into(), "Code".into(), "steamwebhelper".into(), "game".into()],
+            ..Default::default()
+        };
+        let f = Filter::new(&b);
+        assert!(f.is_app_ignored("steam", r"C:\steam.exe") && f.is_app_ignored("STEAM", ""));
+        assert!(f.is_app_ignored("game", r"C:\Games\game.exe"), "path regex, other case");
+        assert!(f.should_track_app("EXCEL", r"C:\Office\EXCEL.EXE"));
+        assert!(f.should_track_app("WINWORD", r"C:\Office\WINWORD.EXE"));
+        assert!(f.should_track_app("code", r"C:\code.exe"));
+        assert!(!f.should_track_app("chrome", r"C:\chrome.exe"), "not on the white list");
+        assert!(!f.should_track_app("Game", r"C:\Games\game.exe"), "ignored wins over white");
+        assert!(!f.should_track_app("TAI", r"C:\Tai\Tai.exe"), "built-in exclusions too");
+    }
+
+    #[test]
+    fn overlay_processes() {
+        let f = Filter::new(&Behavior { overlay_process_list: vec!["MyOverlay.exe".into(), " ".into()], ..Default::default() });
+        assert!(f.is_overlay_process("LosslessScaling") && f.is_overlay_process("losslessscaling"));
+        assert!(f.is_overlay_process("NVIDIA Overlay") && f.is_overlay_process("RadeonSoftware"));
+        assert!(f.is_overlay_process("myoverlay"), "user entry, .exe and case dropped");
+        assert!(!f.is_overlay_process("") && !f.is_overlay_process("Code"));
+        assert!(!Filter::new(&Behavior::default()).is_overlay_process("MyOverlay"));
     }
 
     #[test]

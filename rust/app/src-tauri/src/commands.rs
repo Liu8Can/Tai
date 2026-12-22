@@ -214,12 +214,14 @@ pub struct IgnoreState {
 #[tauri::command]
 pub fn app_ignore_state(st: State<AppState>, process: String, exe_path: String) -> IgnoreState {
     let cfg = st.shared.config.read();
-    let exact = cfg.behavior.ignore_process_list.iter().any(|p| p == &process);
+    // Process names match case-insensitively (#387), so an exact entry differing only in case is not a regex hit.
+    let same = |p: &String| p.trim().to_lowercase() == process.to_lowercase();
+    let exact = cfg.behavior.ignore_process_list.iter().any(same);
     let any = st.shared.filter.read().is_app_ignored(&process, &exe_path);
     IgnoreState {
         ignored: any,
         by_regex: any && !exact,
-        white_listed: cfg.behavior.process_white_list.iter().any(|p| p == &process),
+        white_listed: cfg.behavior.process_white_list.iter().any(same),
     }
 }
 
@@ -240,7 +242,9 @@ fn toggle_list(app: &AppHandle, st: &State<AppState>, which: &str, value: String
         "whiteList" => &mut cfg.behavior.process_white_list,
         _ => return Err(crate::diagnostics::ipc_fail("(argument)", format!("bad list {which}"))),
     };
-    list.retain(|v| v != &value);
+    // Process lists match case-insensitively, so removing "EXCEL" also drops a hand-typed "Excel".
+    let fold = which != "ignoreUrl";
+    list.retain(|v| if fold { v.trim().to_lowercase() != value.to_lowercase() } else { v != &value });
     if on {
         list.push(value);
     }

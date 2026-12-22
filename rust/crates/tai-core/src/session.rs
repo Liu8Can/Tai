@@ -4,8 +4,10 @@
 //! Rules (fixing the C# version's known problems):
 //! - A time gap between ticks (sleep/hibernate) ends the session at the last tick.
 //! - Lock screen ends the session immediately (C# kept counting, issue #412).
-//! - "Away" (no input for 5 min and no audio, or audio with no input for 2 h) ends the
-//!   session at the moment of last input, so idle minutes are not counted.
+//! - "Away" (no input for the away time, 5 min by default, and no audio, or audio with no input
+//!   for 2 h) ends the session at the moment of last input, so idle minutes are not counted.
+//!   Gamepad input counts as input (the tracker folds it into `idle_ms`, see [`PadWatch`]), and
+//!   a Direct3D full-screen app (an exclusive full-screen game) never starts an away stretch (#99).
 //! - Long sessions are flushed every minute, so a crash loses at most a minute and the
 //!   UI shows live numbers.
 //! - Paused by the user: the session ends at the pause moment, nothing is recorded while
@@ -13,9 +15,12 @@
 
 use chrono::{Duration, NaiveDateTime};
 
+/// Default away time (`Behavior.AwayMinutes` = 5); the engine uses [`Engine::set_away_ms`].
 pub const AWAY_AFTER_MS: u64 = 5 * 60 * 1000;
 pub const AUDIO_AWAY_AFTER: i64 = 2 * 60 * 60;
 pub const FLUSH_EVERY_SECS: i64 = 60;
+/// Idle this long at a flush point: the flushed segment ends at the last input instead of now.
+const FLUSH_IDLE_MS: u64 = 1000;
 /// A gap between ticks longer than this means the machine was suspended.
 pub const SUSPEND_GAP_SECS: i64 = 15;
 
@@ -39,6 +44,9 @@ pub struct Observation {
     pub sleep_watch: bool,
     /// Recording paused by the user (runtime toggle).
     pub paused: bool,
+    /// A Direct3D exclusive full-screen app is running (`QUNS_RUNNING_D3D_FULL_SCREEN`): idle time does not start an
+    /// away stretch. Only meaningful when idle; the tracker may skip measuring otherwise.
+    pub fullscreen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,8 +77,10 @@ struct Current {
     start: NaiveDateTime,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Engine {
+    /// No input for this long = away (see [`Engine::set_away_ms`]).
+    away_ms: u64,
     current: Option<Current>,
     last_tick: Option<NaiveDateTime>,
     away: bool,
@@ -83,9 +93,35 @@ pub struct Engine {
     gap: Option<(NaiveDateTime, NaiveDateTime)>,
 }
 
+impl Default for Engine {
+    fn default() -> Self {
+        Self {
+            away_ms: AWAY_AFTER_MS,
+            current: None,
+            last_tick: None,
+            away: false,
+            locked: false,
+            paused: false,
+            audio_since: None,
+            asleep_since: None,
+            gap: None,
+        }
+    }
+}
+
 impl Engine {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Change the away time (`Behavior.AwayMinutes`); takes effect on the next tick. A stretch already judged away
+    /// stays away until input comes back.
+    pub fn set_away_ms(&mut self, ms: u64) {
+        self.away_ms = ms.max(1);
+    }
+
+    pub fn away_ms(&self) -> u64 {
+        self.away_ms
     }
 
     pub fn state(&self) -> State {
@@ -157,8 +193,9 @@ impl Engine {
         }
         self.locked = false;
 
-        // 4. Away detection.
-        if o.sleep_watch && o.idle_ms >= AWAY_AFTER_MS {
+        // 4. Away detection. A D3D full-screen app (exclusive full-screen game) keeps an active session from going
+        //    away; once away, only input ends the stretch.
+        if o.sleep_watch && o.idle_ms >= self.away_ms && (self.away || !o.fullscreen) {
             let away_now = if o.audio_playing {
                 let since = *self.audio_since.get_or_insert(o.now);
                 (o.now - since).num_seconds() >= AUDIO_AWAY_AFTER
@@ -201,9 +238,10 @@ impl Engine {
         }
 
         // 6. Periodic flush of long sessions. While the user is silently idle, flush only up
-        //    to the last input: if they turn out to be away, those minutes must not count.
+        //    to the last input: if they turn out to be away, those seconds must not count (with a
+        //    1 min away time even a few idle seconds matter). Nothing is lost: the tail is in the next segment.
         if let Some(c) = &mut self.current {
-            let end = if o.sleep_watch && o.idle_ms >= FLUSH_EVERY_SECS as u64 * 1000 && !o.audio_playing {
+            let end = if o.sleep_watch && o.idle_ms >= FLUSH_IDLE_MS && !o.audio_playing && !o.fullscreen {
                 o.now - Duration::milliseconds(o.idle_ms as i64)
             } else {
                 o.now
@@ -234,6 +272,65 @@ impl Engine {
     }
 }
 
+/// Gamepad activity as input (#99). XInput reports a packet number per controller slot that changes whenever the
+/// controller state changes; a change since the last poll counts as input. Pure state: the tracker passes the
+/// clock and a reader for the slots, so the rules are unit-tested.
+///
+/// Polling only starts shortly before the away time is reached ([`PadWatch::LEAD_MS`], so the first poll that sets
+/// the baseline is not the same tick that would judge away) and stops as soon as keyboard / mouse input comes back.
+/// An empty slot (`XInputGetState` on it is slow) is retried every [`PadWatch::EMPTY_RETRY_MS`] only.
+#[derive(Debug, Default)]
+pub struct PadWatch {
+    /// Last packet number per slot; None = not read yet in this idle stretch / no controller.
+    packets: [Option<u32>; PadWatch::SLOTS],
+    /// Monotonic ms before which an empty slot is not read again.
+    retry_at: [u64; PadWatch::SLOTS],
+    /// Monotonic ms of the last gamepad input seen in this idle stretch.
+    last_input: Option<u64>,
+}
+
+impl PadWatch {
+    pub const SLOTS: usize = 4;
+    pub const LEAD_MS: u64 = 5_000;
+    pub const EMPTY_RETRY_MS: u64 = 10_000;
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Idle time with gamepad input taken into account: `min(input_idle_ms, time since the last gamepad input)`.
+    /// `now_ms` is a monotonic clock; `read(slot)` returns the slot's packet number, None when no controller is
+    /// connected there. `read` is only called while `input_idle_ms >= away_ms - LEAD_MS`.
+    pub fn idle_ms(&mut self, now_ms: u64, input_idle_ms: u64, away_ms: u64, mut read: impl FnMut(u32) -> Option<u32>) -> u64 {
+        if input_idle_ms < away_ms.saturating_sub(Self::LEAD_MS) {
+            // Keyboard / mouse are in use: forget this stretch, start from a fresh baseline next time.
+            *self = Self::default();
+            return input_idle_ms;
+        }
+        for slot in 0..Self::SLOTS {
+            if self.packets[slot].is_none() && now_ms < self.retry_at[slot] {
+                continue;
+            }
+            match read(slot as u32) {
+                Some(p) => {
+                    if self.packets[slot].is_some_and(|old| old != p) {
+                        self.last_input = Some(now_ms);
+                    }
+                    self.packets[slot] = Some(p);
+                }
+                None => {
+                    self.packets[slot] = None;
+                    self.retry_at[slot] = now_ms + Self::EMPTY_RETRY_MS;
+                }
+            }
+        }
+        match self.last_input {
+            Some(t) => input_idle_ms.min(now_ms.saturating_sub(t)),
+            None => input_idle_ms,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,6 +348,7 @@ mod tests {
             audio_playing: false,
             sleep_watch: true,
             paused: false,
+            fullscreen: false,
         }
     }
 
@@ -518,5 +616,116 @@ mod tests {
         s.extend(e.tick(&p));
         assert_eq!(total(&s, "a"), 10);
         assert_eq!(e.state(), State::Paused);
+    }
+
+    /// #79: the away time comes from the settings and can change while running.
+    #[test]
+    fn away_time_is_configurable() {
+        let mut e = Engine::new();
+        assert_eq!(e.away_ms(), AWAY_AFTER_MS);
+        e.set_away_ms(60_000);
+        // idle from 10:00:10; with a 1 min away time it is away at 10:01:10, counted up to the last input
+        let mut segs = run(&mut e, "10:00:00", 71, |o, i| {
+            app_a(o);
+            o.idle_ms = if i > 10 { ((i - 10) * 1000) as u64 } else { 0 };
+        });
+        assert_eq!(e.state(), State::Away);
+        segs.extend(e.finish(t("10:01:11")));
+        assert_eq!(total(&segs, "a"), 10);
+        // 3 min of silence under a 10 min away time: still counting, in full
+        let mut e = Engine::new();
+        e.set_away_ms(10 * 60_000);
+        let mut segs = run(&mut e, "10:00:00", 400, |o, i| {
+            app_a(o);
+            o.idle_ms = if i >= 100 { ((i - 100) * 1000) as u64 } else { 0 };
+        });
+        assert_eq!(e.state(), State::Tracking, "6.6 min idle < 10 min");
+        // input again at 10:06:40: everything counts
+        segs.extend(e.tick(&obs("10:06:40", Some("a"))));
+        segs.extend(e.finish(t("10:06:40")));
+        assert_eq!(total(&segs, "a"), 400);
+    }
+
+    /// #99: a D3D full-screen game keeps counting without keyboard / mouse input; it does not end an away stretch.
+    #[test]
+    fn fullscreen_game_is_never_judged_away() {
+        let mut e = Engine::new();
+        let mut segs = run(&mut e, "10:00:00", 900, |o, i| {
+            app_a(o);
+            o.idle_ms = (i * 1000) as u64;
+            o.fullscreen = true;
+        });
+        assert_eq!(e.state(), State::Tracking);
+        segs.extend(e.finish(t("10:15:00")));
+        assert_eq!(total(&segs, "a"), 900, "flushed every minute up to now, nothing dropped");
+        assert!(segs.len() >= 14);
+
+        // already away (not full screen), then a full-screen app shows up: still away until input
+        let mut e = Engine::new();
+        run(&mut e, "10:00:00", 400, |o, i| {
+            app_a(o);
+            o.idle_ms = (i * 1000) as u64;
+        });
+        assert_eq!(e.state(), State::Away);
+        let mut o = obs("10:06:40", Some("a"));
+        o.idle_ms = 400_000;
+        o.fullscreen = true;
+        assert!(e.tick(&o).is_empty());
+        assert_eq!(e.state(), State::Away);
+    }
+
+    /// #99: gamepad packets that change count as input; empty slots are throttled; keyboard input resets the watch.
+    #[test]
+    fn gamepad_activity_counts_as_input() {
+        let away = AWAY_AFTER_MS;
+        let mut w = PadWatch::new();
+        let reads = std::cell::RefCell::new(Vec::<u32>::new());
+        let mut packet = 100u32;
+        // keyboard in use: no XInput calls at all
+        assert_eq!(w.idle_ms(1_000, 30_000, away, |s| { reads.borrow_mut().push(s); Some(packet) }), 30_000);
+        assert!(reads.borrow().is_empty());
+        // shortly before the away time: polling starts, the first read is only the baseline
+        let pad = |slot: u32, p: u32| (slot == 0).then_some(p);
+        let base = away - PadWatch::LEAD_MS;
+        assert_eq!(w.idle_ms(10_000, base, away, |s| { reads.borrow_mut().push(s); pad(s, packet) }), base);
+        assert_eq!(*reads.borrow(), [0, 1, 2, 3]);
+        // stick moved: input at 11 s
+        packet += 1;
+        reads.borrow_mut().clear();
+        assert_eq!(w.idle_ms(11_000, base + 1_000, away, |s| { reads.borrow_mut().push(s); pad(s, packet) }), 0);
+        assert_eq!(*reads.borrow(), [0], "empty slots wait 10 s");
+        // no change: idle grows from the last pad input
+        assert_eq!(w.idle_ms(14_000, base + 4_000, away, |s| pad(s, packet)), 3_000);
+        // empty slots are read again after 10 s
+        reads.borrow_mut().clear();
+        w.idle_ms(20_000, base + 10_000, away, |s| { reads.borrow_mut().push(s); pad(s, packet) });
+        assert_eq!(*reads.borrow(), [0, 1, 2, 3]);
+        // keyboard back: reset; the next stretch starts from a fresh baseline (an old packet change is not input)
+        assert_eq!(w.idle_ms(30_000, 0, away, |s| pad(s, packet)), 0);
+        packet += 5;
+        assert_eq!(w.idle_ms(40_000, base, away, |s| pad(s, packet)), base);
+        // controller unplugged: no input, idle is the keyboard idle again
+        let mut w = PadWatch::new();
+        assert_eq!(w.idle_ms(0, away, away, |_| None), away);
+        assert_eq!(w.idle_ms(1_000, away + 1_000, away, |_| None), away + 1_000);
+    }
+
+    /// End to end with the engine: a gamer using only the controller is never away.
+    #[test]
+    fn gamepad_keeps_session_alive() {
+        let mut e = Engine::new();
+        let mut w = PadWatch::new();
+        let mut segs = Vec::new();
+        for i in 0..900i64 {
+            let mut o = obs("10:00:00", Some("game"));
+            o.now += Duration::seconds(i);
+            // packet changes every 20 s
+            let p = (i / 20) as u32;
+            o.idle_ms = w.idle_ms(i as u64 * 1000, i as u64 * 1000, e.away_ms(), |s| (s == 0).then_some(p));
+            segs.extend(e.tick(&o));
+        }
+        assert_eq!(e.state(), State::Tracking);
+        segs.extend(e.finish(t("10:15:00")));
+        assert_eq!(total(&segs, "game"), 900);
     }
 }

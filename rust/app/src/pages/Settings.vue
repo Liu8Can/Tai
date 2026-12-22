@@ -122,6 +122,7 @@ const range = (n: number): SelectOption<number>[] => Array.from({ length: n }, (
 const FREQ = range(10); // C# GeneralModel Options "1..10" (stored as index 0–9)
 const MORE = range(30);
 const THEME_NAMES = ["浅色", "深色", "跟随系统"];
+const AWAY_MINUTES: SelectOption<number>[] = [1, 3, 5, 10, 15, 30].map((m) => ({ value: m, label: `${m} 分钟` }));
 
 // ------------------------------------------------------------------ search
 const query = ref("");
@@ -577,8 +578,18 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
         <!-- 行为 -->
         <SettingSection id="behavior" :accent="SECTION_ACCENT.behavior" title="行为" description="离开检测与过滤规则" :footer="REGEX_FOOT">
           <template #chart><RuleStats :rows="ruleRows" @pick="pickRule" /></template>
-          <SettingRow icon="coffee" label="离开时停止计时" description="5 分钟无键鼠操作且没有声音播放时视为离开；锁屏、睡眠时始终停止计时" keywords="离开 空闲 睡眠 锁屏">
+          <SettingRow
+            icon="coffee"
+            label="离开时停止计时"
+            :description="`${cfg.Behavior.AwayMinutes} 分钟没有键鼠和手柄操作、也没有声音播放时视为离开；全屏游戏运行时不算离开。锁屏、睡眠时始终停止计时`"
+            keywords="离开 空闲 睡眠 锁屏 手柄 游戏 全屏"
+          >
             <template #control><Switch v-model="cfg.Behavior.IsSleepWatch" size="sm" /></template>
+          </SettingRow>
+          <SettingRow v-if="cfg.Behavior.IsSleepWatch" icon="timer" label="多久算离开" description="没有任何操作多长时间后停止计时" keywords="离开 空闲 时长 分钟">
+            <template #control>
+              <Select v-model="cfg.Behavior.AwayMinutes" :options="AWAY_MINUTES" size="sm" :width="88" placement="bottom-end" />
+            </template>
           </SettingRow>
           <SettingRow icon="filter" label="统计里不算已忽略的应用" description="概览、排行、图表和分类总时长里去掉忽略名单中的应用；明细页仍可显示" keywords="忽略 统计 排行 总时长">
             <template #control><Switch v-model="cfg.General.HideIgnoredInStats" size="sm" /></template>
@@ -611,6 +622,21 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
             <template #control>
               <Button size="sm" variant="destructive" icon="trash" :loading="clearingIgnored" :disabled="!ignoreRules" @click="clearIgnored">清空…</Button>
             </template>
+          </SettingRow>
+          <SettingRow
+            icon="layers"
+            label="覆盖层程序"
+            description="这些程序盖在游戏上时，时间记给下面的窗口。插帧软件、显卡覆盖层已内置"
+            :keywords="`覆盖层 插帧 显卡 叠加 lossless scaling amd nvidia ${cfg.Behavior.OverlayProcessList.join(' ')}`"
+            stack
+          >
+            <StringList
+              v-model="cfg.Behavior.OverlayProcessList"
+              placeholder="进程名，如 LosslessScaling"
+              file-name="overlay-process.json"
+              empty-text="只用内置名单"
+              :regex="false"
+            />
           </SettingRow>
           <SettingRow
             data-rule="whitelist"

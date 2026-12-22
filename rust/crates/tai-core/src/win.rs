@@ -7,7 +7,8 @@ use std::ffi::c_void;
 use std::path::Path;
 
 use windows::core::{BOOL, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, MAX_PATH};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, MAX_PATH, RECT};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, SelectObject, BITMAP, BITMAPINFO,
     BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HGDIOBJ,
@@ -26,9 +27,12 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyIcon, EnumChildWindows, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindowTextLengthW,
-    GetWindowThreadProcessId, PrivateExtractIconsW, HICON, ICONINFO,
+    DestroyIcon, EnumChildWindows, GetClassNameW, GetForegroundWindow, GetIconInfo, GetWindow, GetWindowLongW,
+    GetWindowRect, GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, PrivateExtractIconsW,
+    GWL_EXSTYLE, GW_HWNDNEXT, HICON, ICONINFO, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
+
+use crate::filter::Filter;
 
 /// The app owning the foreground window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,45 +61,163 @@ const SYS_CLASSES: &[&str] = &[
 
 const SYS_PROCESSES: &[&str] = &["ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "SearchApp", "LockApp"];
 
-pub fn foreground_app() -> Option<ForegroundApp> {
+/// The app the foreground time belongs to. An overlay in front (invisible, DWM-cloaked, zero-size or click-through
+/// window, or a process on the overlay list: frame generation, GPU driver overlays) passes the time on to the first
+/// normal top-level window below it (discussions #368, #410); None when there is none.
+pub fn foreground_app(filter: &Filter) -> Option<ForegroundApp> {
     unsafe {
-        let hwnd = GetForegroundWindow();
-        if hwnd.0.is_null() {
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() {
             return None;
         }
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        if pid == 0 {
-            return None;
+        let app = app_of_window(fg)?;
+        if !is_passthrough(&window_traits(fg), filter.is_overlay_process(&app.process)) {
+            return Some(app);
         }
-        let mut exe = process_path(pid)?;
-        let mut proc_name = stem(&exe);
-        let mut real_pid = pid;
+        let mut h = fg;
+        for _ in 0..MAX_OVERLAY_WALK {
+            h = GetWindow(h, GW_HWNDNEXT).ok()?;
+            if !IsWindowVisible(h).as_bool() || !is_normal_target(&window_traits(h)) {
+                continue;
+            }
+            let Some(below) = app_of_window(h) else { continue };
+            if below.pid == app.pid || filter.is_overlay_process(&below.process) {
+                continue;
+            }
+            return Some(below);
+        }
+        None
+    }
+}
 
-        // UWP apps are hosted by ApplicationFrameHost; the real app owns a child window.
-        if proc_name.eq_ignore_ascii_case("ApplicationFrameHost") {
-            if let Some(child) = uwp_child_pid(hwnd, pid) {
-                if let Some(p) = process_path(child) {
-                    exe = p;
-                    proc_name = stem(&exe);
-                    real_pid = child;
+/// Top-level windows looked at below an overlay before giving up.
+const MAX_OVERLAY_WALK: usize = 1024;
+
+/// What decides whether a top-level window is an overlay or a normal window (see [`is_passthrough`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WinTraits {
+    pub visible: bool,
+    /// Hidden by DWM (`DWMWA_CLOAKED`: other virtual desktop, suspended UWP app, some overlays).
+    pub cloaked: bool,
+    /// Zero width or height.
+    pub empty: bool,
+    /// `WS_EX_TRANSPARENT | WS_EX_LAYERED`: mouse input goes through it.
+    pub click_through: bool,
+    pub tool: bool,
+    pub minimized: bool,
+}
+
+/// The foreground window does not own its time: it is invisible, cloaked, empty, click-through, or belongs to an
+/// overlay process.
+pub fn is_passthrough(w: &WinTraits, overlay_process: bool) -> bool {
+    overlay_process || !w.visible || w.cloaked || w.empty || w.click_through
+}
+
+/// A window below an overlay that can take its time: visible, on screen, takes input, not a tool window.
+pub fn is_normal_target(w: &WinTraits) -> bool {
+    w.visible && !w.cloaked && !w.empty && !w.click_through && !w.tool && !w.minimized
+}
+
+fn window_traits(hwnd: HWND) -> WinTraits {
+    unsafe {
+        let mut cloaked = 0u32;
+        let cloaked = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut c_void, 4).is_ok() && cloaked != 0;
+        let mut r = RECT::default();
+        let empty = GetWindowRect(hwnd, &mut r).is_ok() && (r.right <= r.left || r.bottom <= r.top);
+        let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        let through = WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0;
+        WinTraits {
+            visible: IsWindowVisible(hwnd).as_bool(),
+            cloaked,
+            empty,
+            click_through: ex & through == through,
+            tool: ex & WS_EX_TOOLWINDOW.0 != 0,
+            minimized: IsIconic(hwnd).as_bool(),
+        }
+    }
+}
+
+/// The app owning a top-level window (UWP frames resolved to the hosted app).
+unsafe fn app_of_window(hwnd: HWND) -> Option<ForegroundApp> {
+    let mut pid = 0u32;
+    GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    if pid == 0 {
+        return None;
+    }
+    let (mut proc_name, mut exe) = process_identity(pid)?;
+    let mut real_pid = pid;
+
+    // UWP apps are hosted by ApplicationFrameHost; the real app owns a child window.
+    if proc_name.eq_ignore_ascii_case("ApplicationFrameHost") {
+        if let Some(child) = uwp_child_pid(hwnd, pid) {
+            if let Some(p) = process_path(child) {
+                exe = p;
+                proc_name = stem(&exe);
+                real_pid = child;
+            }
+        }
+    }
+
+    let is_system = if proc_name.eq_ignore_ascii_case("explorer") {
+        let class = class_name(hwnd);
+        if class.is_empty() {
+            GetWindowTextLengthW(hwnd) <= 0
+        } else {
+            SYS_CLASSES.contains(&class.as_str())
+        }
+    } else {
+        SYS_PROCESSES.iter().any(|s| s.eq_ignore_ascii_case(&proc_name))
+    };
+
+    Some(ForegroundApp { pid: real_pid, process: proc_name, exe_path: exe, is_system })
+}
+
+/// `(name without .exe, full path)` of a process. When the process cannot be opened (elevated or anti-cheat
+/// protected games, #99) the name comes from a process snapshot and the path is empty.
+fn process_identity(pid: u32) -> Option<(String, String)> {
+    if let Some(p) = process_path(pid) {
+        return Some((stem(&p), p));
+    }
+    let name = snapshot_name(pid)?;
+    Some((name, String::new()))
+}
+
+/// Snapshot names of unreadable processes, cached per pid for a minute (the foreground game is asked every second).
+fn snapshot_name(pid: u32) -> Option<String> {
+    use std::cell::RefCell;
+    thread_local! {
+        static CACHE: RefCell<Option<(u32, String, u64)>> = const { RefCell::new(None) };
+    }
+    let now = tick_millis();
+    if let Some(n) = CACHE.with_borrow(|c| c.as_ref().filter(|(p, _, at)| *p == pid && now.saturating_sub(*at) < 60_000).map(|(_, n, _)| n.clone())) {
+        return Some(n);
+    }
+    let name = process_name_by_pid(pid)?;
+    CACHE.with_borrow_mut(|c| *c = Some((pid, name.clone(), now)));
+    Some(name)
+}
+
+/// Image name (without `.exe`) of a process from a Toolhelp32 snapshot: works when `OpenProcess` is denied.
+pub fn process_name_by_pid(pid: u32) -> Option<String> {
+    let mut found = None;
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut e = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        if Process32FirstW(snap, &mut e).is_ok() {
+            loop {
+                if e.th32ProcessID == pid {
+                    let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
+                    found = Some(stem(&String::from_utf16_lossy(&e.szExeFile[..n])));
+                    break;
+                }
+                if Process32NextW(snap, &mut e).is_err() {
+                    break;
                 }
             }
         }
-
-        let is_system = if proc_name.eq_ignore_ascii_case("explorer") {
-            let class = class_name(hwnd);
-            if class.is_empty() {
-                GetWindowTextLengthW(hwnd) <= 0
-            } else {
-                SYS_CLASSES.contains(&class.as_str())
-            }
-        } else {
-            SYS_PROCESSES.iter().any(|s| s.eq_ignore_ascii_case(&proc_name))
-        };
-
-        Some(ForegroundApp { pid: real_pid, process: proc_name, exe_path: exe, is_system })
+        let _ = CloseHandle(snap);
     }
+    found.filter(|n| !n.is_empty())
 }
 
 fn stem(path: &str) -> String {
@@ -282,6 +404,27 @@ pub fn idle_millis() -> u64 {
         let now = GetTickCount64() as u32;
         now.wrapping_sub(li.dwTime) as u64
     }
+}
+
+/// Milliseconds since boot (monotonic), for [`crate::session::PadWatch`].
+pub fn tick_millis() -> u64 {
+    unsafe { GetTickCount64() }
+}
+
+/// XInput packet number of a controller slot (0–3), None when no controller is connected there. The number changes
+/// whenever the controller state (buttons, sticks, triggers) changes.
+pub fn gamepad_packet(slot: u32) -> Option<u32> {
+    use windows::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE};
+    let mut st = XINPUT_STATE::default();
+    // ERROR_SUCCESS = 0; ERROR_DEVICE_NOT_CONNECTED otherwise.
+    (unsafe { XInputGetState(slot, &mut st) } == 0).then_some(st.dwPacketNumber)
+}
+
+/// True while a Direct3D exclusive full-screen app (a game) runs. Only `QUNS_RUNNING_D3D_FULL_SCREEN`: the broader
+/// `QUNS_BUSY` (any full-screen window, presentations) would keep away detection off far too often.
+pub fn is_d3d_fullscreen() -> bool {
+    use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN)
 }
 
 /// True when the current session shows the lock screen.
@@ -499,6 +642,37 @@ mod tests {
         assert!(processes_named(&file).iter().any(|(pid, path)| *pid == std::process::id() && path.eq_ignore_ascii_case(&p)));
         assert!(fixed_drives().iter().any(|d| p.to_ascii_uppercase().starts_with(&d.to_ascii_uppercase())));
         assert_eq!(decode_oem(b"abc"), "abc");
+    }
+
+    #[test]
+    fn snapshot_names_processes() {
+        let me = process_name_by_pid(std::process::id()).unwrap();
+        assert!(me.eq_ignore_ascii_case(&stem(&process_path(std::process::id()).unwrap())), "{me}");
+        assert_eq!(process_identity(std::process::id()).map(|(n, _)| n), Some(me));
+        assert_eq!(process_name_by_pid(u32::MAX - 2), None);
+        // the probes never panic
+        let _ = (is_d3d_fullscreen(), gamepad_packet(0), gamepad_packet(9));
+    }
+
+    /// Discussions #368 / #410: which foreground windows pass their time on, and which windows can take it.
+    #[test]
+    fn overlay_rules() {
+        let normal = WinTraits { visible: true, ..Default::default() };
+        assert!(!is_passthrough(&normal, false) && is_normal_target(&normal));
+        assert!(is_passthrough(&normal, true), "overlay process");
+        for w in [
+            WinTraits { visible: false, ..normal },
+            WinTraits { cloaked: true, ..normal },
+            WinTraits { empty: true, ..normal },
+            WinTraits { click_through: true, ..normal },
+        ] {
+            assert!(is_passthrough(&w, false), "{w:?}");
+            assert!(!is_normal_target(&w), "{w:?}");
+        }
+        // a tool or minimized window in front keeps its time, but is skipped as a target below an overlay
+        for w in [WinTraits { tool: true, ..normal }, WinTraits { minimized: true, ..normal }] {
+            assert!(!is_passthrough(&w, false) && !is_normal_target(&w), "{w:?}");
+        }
     }
 
     #[test]

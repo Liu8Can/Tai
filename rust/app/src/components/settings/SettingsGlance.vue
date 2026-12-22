@@ -117,7 +117,7 @@ interface Row {
 const rows = computed<Row[]>(() => [
   { k: "记录", v: st.value.t, dot: st.value.c, go: "behavior" },
   { k: "网站服务", v: web.value.t, dot: web.value.c, go: "web" },
-  { k: "离开停止", v: b.value.IsSleepWatch ? "开启" : "关闭", go: "behavior" },
+  { k: "离开停止", v: b.value.IsSleepWatch ? `${b.value.AwayMinutes} 分钟` : "关闭", go: "behavior" },
   { k: "过滤规则", v: `${rules.value} 条`, go: "behavior" },
   { k: "白名单", v: b.value.IsWhiteList ? `${b.value.ProcessWhiteList.length} 条` : "关闭", go: "behavior" },
   { k: "关联", v: links.value.n ? `${links.value.live}/${links.value.n} 组生效` : "无", go: "links" },

@@ -19,6 +19,12 @@ fn de(d: NaiveDate) -> String {
     fmt_dt(d.and_hms_opt(23, 59, 59).expect("eod"))
 }
 
+/// Browse seconds per clock hour in `?1..=?2`, all sites together capped at one hour (`secs`). The extension counts
+/// one tab at a time, so more than an hour of browsing within one clock hour only comes from bad 1.x rows (#252:
+/// "50 h of web in one day"); every total over the browse table goes through this.
+pub(crate) const WEB_HOURS_CAPPED: &str = "SELECT LogTime, MIN(SUM(COALESCE(Duration,0)), 3600) AS secs FROM WebBrowseLogModels
+     WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY LogTime";
+
 pub(crate) const SITE_COLS: &str = "s.ID, s.Title, s.Domain, s.Alias, s.CategoryID, s.IconFile, s.Duration";
 
 pub(crate) fn row_site(r: &Row) -> rusqlite::Result<WebSite> {
@@ -178,9 +184,12 @@ impl Db {
     pub fn site_usage(&self, start: NaiveDate, end: NaiveDate, take: Option<usize>, skip: usize) -> Result<Vec<SiteUsage>> {
         let c = self.conn();
         let mut s = c.prepare(&format!(
+            // per (site, clock hour) capped at one hour first, like the catalogue (#252)
             "SELECT {SITE_COLS}, t.secs FROM (
-               SELECT SiteId, SUM(Duration) secs FROM WebBrowseLogModels
-               WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY SiteId) t
+               SELECT SiteId, SUM(h) secs FROM (
+                 SELECT SiteId, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) h FROM WebBrowseLogModels
+                 WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY SiteId, LogTime)
+               GROUP BY SiteId) t
              JOIN WebSiteModels s ON s.ID=t.SiteId ORDER BY t.secs DESC, s.ID LIMIT ?3 OFFSET ?4"
         ))?;
         let v = s
@@ -196,7 +205,7 @@ impl Db {
         let c = self.conn();
         let mut s = c.prepare(&format!(
             "SELECT {SITE_COLS}, t.secs FROM (
-               SELECT SiteId, SUM(Duration) secs FROM WebBrowseLogModels WHERE LogTime=?1 GROUP BY SiteId) t
+               SELECT SiteId, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) secs FROM WebBrowseLogModels WHERE LogTime=?1 GROUP BY SiteId) t
              JOIN WebSiteModels s ON s.ID=t.SiteId ORDER BY t.secs DESC, s.ID"
         ))?;
         let v = s
@@ -205,26 +214,30 @@ impl Db {
         Ok(v)
     }
 
-    /// `(total seconds, site count, page count)` in a range.
+    /// `(total seconds, site count, page count)` in a range. Seconds are capped per clock hour across all sites
+    /// ([`WEB_HOURS_CAPPED`]).
     pub fn web_totals(&self, start: NaiveDate, end: NaiveDate) -> Result<(i64, i64, i64)> {
         let v = self.conn().query_row(
-            "SELECT COALESCE(SUM(Duration),0), COUNT(DISTINCT SiteId), COUNT(DISTINCT UrlId)
-             FROM WebBrowseLogModels WHERE LogTime>=?1 AND LogTime<=?2",
+            &format!(
+                "SELECT (SELECT COALESCE(SUM(secs),0) FROM ({WEB_HOURS_CAPPED})), COUNT(DISTINCT SiteId), COUNT(DISTINCT UrlId)
+                 FROM WebBrowseLogModels WHERE LogTime>=?1 AND LogTime<=?2"
+            ),
             params![ds(start), de(end)],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
         Ok(v)
     }
 
-    /// Time series of browse seconds: hourly when `start == end`, else daily. Optional site filter.
+    /// Time series of browse seconds: hourly when `start == end`, else daily. Optional site filter. Each clock hour
+    /// is capped at one hour: across all sites, or for the one site when filtered.
     pub fn web_series(&self, start: NaiveDate, end: NaiveDate, site_id: Option<i64>) -> Result<Vec<Bucket>> {
         let hourly = start == end;
         let c = self.conn();
         let mut map: HashMap<String, i64> = HashMap::new();
-        let mut s = c.prepare(
-            "SELECT LogTime, SUM(Duration) FROM WebBrowseLogModels
-             WHERE LogTime>=?1 AND LogTime<=?2 AND (?3 = 0 OR SiteId = ?3) GROUP BY LogTime",
-        )?;
+        let mut s = c.prepare(&format!(
+            "SELECT LogTime, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
+             WHERE LogTime>=?1 AND LogTime<=?2 AND (?3 = 0 OR SiteId = ?3) GROUP BY LogTime"
+        ))?;
         let mut rows = s.query(params![ds(start), de(end), site_id.unwrap_or(0)])?;
         while let Some(r) = rows.next()? {
             let t: String = r.get(0)?;
@@ -293,8 +306,11 @@ impl Db {
     pub fn web_category_totals(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<CategoryTotal>> {
         let c = self.conn();
         let mut s = c.prepare(
-            "SELECT COALESCE(s.CategoryID,0), SUM(l.Duration) FROM WebBrowseLogModels l
-             JOIN WebSiteModels s ON s.ID=l.SiteId WHERE l.LogTime>=?1 AND l.LogTime<=?2
+            // per (site, clock hour) capped at one hour first, like `web_category_series`
+            "SELECT COALESCE(s.CategoryID,0), SUM(h.secs) FROM
+               (SELECT SiteId, MIN(SUM(COALESCE(Duration,0)), 3600) AS secs FROM WebBrowseLogModels
+                WHERE LogTime>=?1 AND LogTime<=?2 GROUP BY SiteId, LogTime) h
+             JOIN WebSiteModels s ON s.ID=h.SiteId
              GROUP BY s.CategoryID ORDER BY 2 DESC, 1",
         )?;
         let v = s
@@ -435,6 +451,52 @@ mod tests {
         assert_eq!(series[11].seconds, 3600);
         let visits = db.page_visits(d(2026, 1, 5), d(2026, 1, 5), top[0].site.id).unwrap();
         assert_eq!(visits.len(), 3);
+    }
+
+    /// #252: 1.x rows can add up to more than an hour in one clock hour (duplicate rows, several tabs counted at
+    /// once); totals, series and coverage cap every clock hour at 3600 s across all sites.
+    #[test]
+    fn web_reads_cap_each_hour() {
+        let db = Db::open_in_memory().unwrap();
+        db.record_web_duration("https://a.com/", "A", 60, dt("2026-01-05 10:00:00")).unwrap();
+        db.record_web_duration("https://b.com/", "B", 60, dt("2026-01-05 10:00:00")).unwrap();
+        db.record_web_duration("https://b.com/", "B", 600, dt("2026-01-05 12:00:00")).unwrap();
+        // anomalous 1.x rows: 25 hours each with 2 sites x 3600 s = 50 h of "browsing" (10:00 gets 2 more rows)
+        {
+            let c = db.conn();
+            for h in 0..24 {
+                for site in [1, 2] {
+                    c.execute(
+                        "INSERT INTO WebBrowseLogModels (UrlId, LogTime, Duration, SiteId) VALUES (?1, ?2, 3600, ?1)",
+                        params![site, format!("2026-01-06 {h:02}:00:00")],
+                    )
+                    .unwrap();
+                }
+            }
+            for site in [1, 2] {
+                c.execute("INSERT INTO WebBrowseLogModels (UrlId, LogTime, Duration, SiteId) VALUES (?1, '2026-01-05 10:00:00', 3600, ?1)", [site])
+                    .unwrap();
+            }
+        }
+        let (d5, d6) = (d(2026, 1, 5), d(2026, 1, 6));
+        assert_eq!(db.web_totals(d6, d6).unwrap(), (24 * 3600, 2, 2), "48 h of rows read as 24 h");
+        assert_eq!(db.web_totals(d5, d5).unwrap().0, 3600 + 600);
+        assert_eq!(db.web_totals(d5, d6).unwrap().0, 25 * 3600 + 600);
+        let hours = db.web_series(d5, d5, None).unwrap();
+        assert_eq!((hours[10].seconds, hours[12].seconds), (3600, 600));
+        let days = db.web_series(d5, d6, None).unwrap();
+        assert_eq!(days.iter().map(|b| b.seconds).collect::<Vec<_>>(), [4200, 24 * 3600]);
+        // per site: each (site, hour) capped
+        let b = db.web_series(d5, d6, Some(2)).unwrap();
+        assert_eq!(b.iter().map(|b| b.seconds).collect::<Vec<_>>(), [3600 + 600, 24 * 3600]);
+        assert_eq!(db.web_coverage(d6, d6).unwrap().web_seconds, 24 * 3600);
+        let h = db.web_hours(d6, d6).unwrap();
+        assert!(h.iter().all(|x| x.seconds == 3600), "{h:?}");
+        assert_eq!(db.web_daily_by_site(d6, d6, 1).unwrap().totals.iter().sum::<i64>(), 24 * 3600);
+        assert_eq!(db.web_category_totals(d6, d6).unwrap().iter().map(|t| t.seconds).sum::<i64>(), 48 * 3600, "per site-hour cap only");
+        let top = db.site_usage(d5, d5, None, 0).unwrap();
+        assert_eq!(top.iter().map(|s| s.seconds).collect::<Vec<_>>(), [3600 + 600, 3600], "per site-hour cap");
+        assert_eq!(db.site_usage_in_hour(dt("2026-01-05 10:00:00")).unwrap()[0].seconds, 3600);
     }
 
     /// Sites tied on seconds keep a stable order (by id) so top-N lists, trends and

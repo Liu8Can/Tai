@@ -19,6 +19,8 @@ use crate::config::Config;
 use crate::db::Db;
 use crate::filter::Filter;
 use crate::session::{Engine, Observation, Observed, Segment, State};
+#[cfg(windows)]
+use crate::session::PadWatch;
 
 /// What the tracker is doing right now (for the UI).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -328,30 +330,45 @@ pub const FAILS_BEFORE_ERROR: u32 = 3;
 #[cfg(windows)]
 struct OsProbe {
     audio: crate::win::AudioMeter,
+    pads: PadWatch,
 }
 
 #[cfg(windows)]
 impl OsProbe {
     fn new() -> Self {
-        Self { audio: crate::win::AudioMeter::new() }
+        Self { audio: crate::win::AudioMeter::new(), pads: PadWatch::new() }
     }
 
     fn observe(&mut self, shared: &Shared, t: NaiveDateTime, paused: bool, sleep_watch: bool) -> Observation {
-        let idle = crate::win::idle_millis();
+        let away_ms = shared.config.read().behavior.away_ms();
+        let input_idle = crate::win::idle_millis();
+        // Gamepads are polled only near / past the away time and only when it matters (#99).
+        let idle = if paused || !sleep_watch {
+            input_idle
+        } else {
+            self.pads.idle_ms(crate::win::tick_millis(), input_idle, away_ms, crate::win::gamepad_packet)
+        };
         // While paused nothing is recorded, so skip the window/filter/audio work.
-        let fg = if paused { None } else { crate::win::foreground_app() }.map(|f| {
-            let trackable = !f.is_system && shared.filter.read().should_track_app(&f.process, &f.exe_path);
-            Observed { process: f.process, exe_path: f.exe_path, trackable }
-        });
+        let fg = if paused {
+            None
+        } else {
+            let filter = shared.filter.read();
+            crate::win::foreground_app(&filter).map(|f| {
+                let trackable = !f.is_system && filter.should_track_app(&f.process, &f.exe_path);
+                Observed { process: f.process, exe_path: f.exe_path, trackable }
+            })
+        };
+        // Only sample audio / full-screen state when it matters (idle past the away time): both are system calls.
+        let idle_long = !paused && sleep_watch && idle >= away_ms;
         Observation {
             now: t,
             foreground: fg,
             idle_ms: idle,
             locked: crate::win::is_session_locked(),
-            // Only sample audio when it matters (idle), it's a COM call.
-            audio_playing: !paused && idle >= crate::session::AWAY_AFTER_MS && self.audio.is_playing(),
+            audio_playing: idle_long && self.audio.is_playing(),
             sleep_watch,
             paused,
+            fullscreen: idle_long && crate::win::is_d3d_fullscreen(),
         }
     }
 }
@@ -366,7 +383,7 @@ impl OsProbe {
     }
 
     fn observe(&mut self, _: &Shared, t: NaiveDateTime, paused: bool, sleep_watch: bool) -> Observation {
-        Observation { now: t, foreground: None, idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused }
+        Observation { now: t, foreground: None, idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused, fullscreen: false }
     }
 }
 
@@ -403,7 +420,12 @@ fn run_loop(
                 refreshed.clear();
                 refreshed_day = t.date();
             }
-            let sleep_watch = shared.config.read().behavior.is_sleep_watch;
+            let (sleep_watch, away_ms) = {
+                let c = shared.config.read();
+                (c.behavior.is_sleep_watch, c.behavior.away_ms())
+            };
+            // Applied live: a changed away time counts from the next tick.
+            engine.set_away_ms(away_ms);
             let obs = observe(shared, t, paused, sleep_watch);
 
             if let Some(f) = obs.foreground.as_ref().filter(|f| f.trackable) {
@@ -439,6 +461,7 @@ fn run_loop(
                     let segs = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.finish(now()))).unwrap_or_default();
                     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(shared, segs)));
                     engine = Engine::new();
+                    engine.set_away_ms(shared.config.read().behavior.away_ms());
                     refreshed.clear();
                     shared.publish_status(Status { state: State::Error, process: None });
                     log::error!("tracker keeps failing: status set to error, session restarted");
@@ -477,6 +500,9 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) {
     #[cfg(windows)]
     let icon = if abs.exists() {
         rel
+    } else if exe.is_empty() {
+        // Path unreadable (protected process, #99): keep the default icon, retry when a path shows up.
+        String::new()
     } else if crate::win::extract_icon_png(exe, &abs) {
         log::debug!("icon extracted for {process}");
         rel
@@ -499,7 +525,8 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) {
             app.description = description.clone();
             changed = true;
         }
-        if app.file != exe {
+        // An unreadable path (#99) never wipes a path recorded before.
+        if !exe.is_empty() && app.file != exe {
             app.file = exe.to_string();
             changed = true;
         }
@@ -743,7 +770,7 @@ mod tests {
                     stop.store(true, Ordering::SeqCst);
                 }
                 let fg = Observed { process: "testapp".into(), exe_path: r"C:\nowhere\testapp.exe".into(), trackable: true };
-                Observation { now: t, foreground: Some(fg), idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused }
+                Observation { now: t, foreground: Some(fg), idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused, fullscreen: false }
             });
         });
         assert_eq!(n, 7, "the loop kept ticking after the panics");
@@ -824,7 +851,7 @@ mod tests {
         run_loop(&shared, &stop, Duration::from_millis(5), |sh, t, _, sleep_watch| {
             n += 1;
             let fg = Some(Observed { process: "testapp".into(), exe_path: r"C:\nowhere\testapp.exe".into(), trackable: true });
-            let mut o = Observation { now: t, foreground: fg, idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused: false };
+            let mut o = Observation { now: t, foreground: fg, idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused: false, fullscreen: false };
             match n {
                 1 => {}
                 // no input for 400 s -> away since t2 - 400 s -> "sleep"

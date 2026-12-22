@@ -157,10 +157,12 @@ function categoryMenuAt(x: number, y: number, cats: { id: number; name: string }
   ]);
 }
 
-/** 应用 row: 打开详情 · 改分类 › · 设置别名… · 打开所在文件夹 · 复制进程名 · ─ · 忽略这个应用 / 取消忽略 · 清空统计. */
+/** 应用 row: 打开详情 · 改分类 › · 设置别名… · 打开所在文件夹 · 复制进程名 · ─ · 忽略这个应用 / 取消忽略 ·
+ *  加入白名单 / 移出白名单 (white-list mode only) · 清空统计. */
 export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
   const { clientX: x, clientY: y } = ev;
   const ig = await api.appIgnoreState(a.name, a.file).catch(() => ({ ignored: false, byRegex: false, whiteListed: false }));
+  const white = !!state.config?.Behavior.IsWhiteList;
   openMenu(ev, [
     { label: "打开详情", icon: "chart", shortcut: "Enter", run: c.open },
     { label: "改分类", icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, c.categories, c.current, (id) => void c.setCategory(id)) },
@@ -178,6 +180,18 @@ export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
             c.after?.();
           },
         },
+    ...(white
+      ? [
+          {
+            label: ig.whiteListed ? "移出白名单" : "加入白名单",
+            icon: "shield",
+            run: async () => {
+              await toggleWhiteApp(a, !ig.whiteListed);
+              c.after?.();
+            },
+          },
+        ]
+      : []),
     { label: "清空统计", icon: "trash", danger: true, run: async () => (await clearAppData(a)) && c.after?.() },
   ]);
 }

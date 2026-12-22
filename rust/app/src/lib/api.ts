@@ -148,6 +148,10 @@ export interface Config {
     IgnoreURLList: string[];
     IsWhiteList: boolean;
     ProcessWhiteList: string[];
+    /** Minutes without input before counting stops (1–30, default 5). New in 2.0. */
+    AwayMinutes: number;
+    /** Extra overlay processes whose foreground time goes to the window below (built-in ones are always on). New in 2.0. */
+    OverlayProcessList: string[];
   };
 }
 

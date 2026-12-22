@@ -100,6 +100,24 @@ pub struct Behavior {
     pub ignore_url_list: Vec<String>,
     pub is_white_list: bool,
     pub process_white_list: Vec<String>,
+    /// Minutes without input (and without sound) before the user counts as away (1–30, see [`Behavior::away_ms`]).
+    /// New in the Rust version; 1.x ignores the unknown key and always used 5.
+    pub away_minutes: u32,
+    /// Extra overlay processes (frame generation, GPU overlays...): while one of them is in front, the time goes to
+    /// the window below it. Process names, case-insensitive, `.exe` optional. New in the Rust version.
+    pub overlay_process_list: Vec<String>,
+}
+
+/// Default and allowed range of `Behavior.AwayMinutes`.
+pub const AWAY_MINUTES_DEFAULT: u32 = 5;
+pub const AWAY_MINUTES_RANGE: std::ops::RangeInclusive<u32> = 1..=30;
+
+impl Behavior {
+    /// The away threshold in milliseconds; values outside 1–30 minutes (a hand-edited file) are clamped.
+    pub fn away_ms(&self) -> u64 {
+        let m = self.away_minutes.clamp(*AWAY_MINUTES_RANGE.start(), *AWAY_MINUTES_RANGE.end());
+        m as u64 * 60 * 1000
+    }
 }
 
 impl Default for Behavior {
@@ -110,6 +128,8 @@ impl Default for Behavior {
             ignore_url_list: vec![],
             is_white_list: false,
             process_white_list: vec![],
+            away_minutes: AWAY_MINUTES_DEFAULT,
+            overlay_process_list: vec![],
         }
     }
 }
@@ -185,13 +205,15 @@ impl Config {
         let (g, b) = (&self.general, &self.behavior);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {}, whitelist {} ({} entries), ignored apps {}, ignored urls {}, hide ignored in stats {}, links {} ({} active), autostart {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), autostart {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
+            b.away_ms() / 60_000,
             on(b.is_white_list),
             b.process_white_list.len(),
             b.ignore_process_list.len(),
             b.ignore_url_list.len(),
+            b.overlay_process_list.len(),
             on(g.hide_ignored_in_stats),
             self.links.len(),
             self.links.iter().filter(|l| l.process_list.len() >= 2).count(),
@@ -225,6 +247,10 @@ impl Config {
         list("ignored apps", &ob.ignore_process_list, &nb.ignore_process_list);
         list("ignored urls", &ob.ignore_url_list, &nb.ignore_url_list);
         list("whitelist entries", &ob.process_white_list, &nb.process_white_list);
+        list("overlay apps", &ob.overlay_process_list, &nb.overlay_process_list);
+        if ob.away_ms() != nb.away_ms() {
+            out.push(format!("away after {} -> {} min", ob.away_ms() / 60_000, nb.away_ms() / 60_000));
+        }
         if old.links != self.links {
             let active = |c: &Config| c.links.iter().filter(|l| l.process_list.len() >= 2).count();
             out.push(format!("links {} ({} active) -> {} ({} active)", old.links.len(), active(old), self.links.len(), active(self)));
@@ -324,10 +350,30 @@ mod tests {
         assert!(old.switch_diff(&old).is_empty());
     }
 
+    /// #79: the away time is stored as `AwayMinutes`, clamped to 1–30 when read.
+    #[test]
+    fn away_minutes_round_trip_and_clamp() {
+        let mut b = Behavior { away_minutes: 10, overlay_process_list: vec!["LosslessScaling".into()], ..Default::default() };
+        let text = serde_json::to_string(&b).unwrap();
+        assert!(text.contains(r#""AwayMinutes":10"#) && text.contains(r#""OverlayProcessList":["LosslessScaling"]"#), "{text}");
+        assert_eq!(b.away_ms(), 600_000);
+        b.away_minutes = 0;
+        assert_eq!(b.away_ms(), 60_000);
+        b.away_minutes = 999;
+        assert_eq!(b.away_ms(), 30 * 60_000);
+        let old = Config::default();
+        let mut new = old.clone();
+        new.behavior.away_minutes = 3;
+        assert_eq!(new.switch_diff(&old), ["away after 5 -> 3 min"]);
+        assert!(new.summary().contains("sleep watch on (3 min)"));
+    }
+
     #[test]
     fn missing_fields_use_defaults_and_corrupt_file_recovers() {
         let c: Config = serde_json::from_str(r#"{"General":{"Theme":1}}"#).unwrap();
         assert!(c.behavior.is_sleep_watch);
+        assert_eq!(c.behavior.away_ms(), 5 * 60 * 1000, "a 1.x config (no key) keeps the 5 min away rule");
+        assert!(c.behavior.overlay_process_list.is_empty());
         assert!(c.general.hide_ignored_in_stats, "a 1.x config (no key) hides ignored apps from statistics");
         assert_eq!(c.general.theme_color, "#2b20d9");
 
