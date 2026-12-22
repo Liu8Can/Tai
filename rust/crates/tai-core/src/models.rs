@@ -135,6 +135,24 @@ pub struct IgnoredData {
 /// First and last day, both included; None = all time.
 pub type DateRange = Option<(chrono::NaiveDate, chrono::NaiveDate)>;
 
+/// What to clear. The range must be complete: a forgotten argument never means "everything".
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ClearScope {
+    All,
+    Range { start: chrono::NaiveDate, end: chrono::NaiveDate },
+}
+
+impl ClearScope {
+    pub fn range(&self) -> anyhow::Result<DateRange> {
+        match *self {
+            ClearScope::All => Ok(None),
+            ClearScope::Range { start, end } if start <= end => Ok(Some((start, end))),
+            ClearScope::Range { .. } => anyhow::bail!("the range ends before it starts"),
+        }
+    }
+}
+
 /// What [`crate::Db::clear_app`] removed, counted like on the app's page.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -151,7 +169,10 @@ pub struct AppClear {
 #[serde(rename_all = "camelCase")]
 pub struct SiteClear {
     pub seconds: i64,
+    /// The website first, then its sub-domains.
     pub site_ids: Vec<i64>,
+    /// Sub-domains with time.
+    pub subdomains: i64,
 }
 
 /// A website with its total seconds in some range.

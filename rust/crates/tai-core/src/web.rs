@@ -4,8 +4,9 @@ use std::collections::HashMap;
 
 use anyhow::Result;
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
-use rusqlite::{params, OptionalExtension, Row, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
 
+use crate::cleared::{Cleared, Writes};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::ledger::{clear_ledger, id_csv, range_sql, Items};
 use crate::models::*;
@@ -50,17 +51,23 @@ fn row_wcat(r: &Row) -> rusqlite::Result<WebCategory> {
 }
 
 impl Db {
-    /// Record `seconds` spent on `page_url` starting at `start`, split per clock hour.
+    /// Record `seconds` spent on `page_url` starting at `start`, split per clock hour. Leaves out what was cleared since
+    /// ([`crate::cleared`]): an extension sends what it could not deliver once it is connected again.
     pub fn record_web_duration(&self, page_url: &str, title: &str, seconds: i64, start: NaiveDateTime) -> Result<()> {
         if page_url.is_empty() || seconds <= 0 {
             return Ok(());
         }
         let mut c = self.conn();
+        let whose = Writes::Page { site: find_site(&c, &url::domain(page_url))?, url: find_url(&c, page_url)?.map(|u| u.0) };
+        let parts = self.cleared.lock().keep(whose, start, seconds);
+        if parts.is_empty() {
+            return Ok(());
+        }
         let tx = c.transaction()?;
         let site_id = get_or_create_site(&tx, page_url)?;
         let url_id = get_or_create_url(&tx, page_url, title)?;
         let mut added = 0;
-        for (hour, secs) in split_hours(start, seconds) {
+        for (hour, secs) in parts.into_iter().flat_map(|(start, seconds)| split_hours(start, seconds)) {
             let key = fmt_dt(hour);
             let existing: Option<(i64, i64)> = tx
                 .query_row(
@@ -116,8 +123,7 @@ impl Db {
     }
 
     pub fn site_id_by_domain(&self, domain: &str) -> Result<Option<i64>> {
-        let c = self.conn();
-        Ok(c.query_row("SELECT ID FROM WebSiteModels WHERE Domain=?1 ORDER BY ID LIMIT 1", [domain], |r| r.get(0)).optional()?)
+        find_site(&self.conn(), domain)
     }
 
     pub fn site_by_id(&self, id: i64) -> Result<Option<WebSite>> {
@@ -355,9 +361,20 @@ impl Db {
         Ok(v)
     }
 
-    /// Delete the time of these websites in `r` and fix their totals. Returns what was removed: like on the website's
-    /// page, all of them together have at most an hour per clock hour.
+    /// What clearing a website in `r` would remove; with `group` as its page counts it, sub-domains included. Pass
+    /// `site_ids` on to [`Db::clear_site`].
+    pub fn site_clear_preview(&self, site_id: i64, group: bool, r: DateRange) -> Result<SiteClear> {
+        let c = self.conn();
+        let ids = if group { crate::detail::page_sites(self, &c, site_id)? } else { vec![site_id] };
+        site_clear_counts(&c, &ids, r)
+    }
+
+    /// Delete the time of these websites in `r` and fix their totals. Returns what was removed.
     pub fn clear_site(&self, site_ids: &[i64], r: DateRange) -> Result<SiteClear> {
+        self.clear_site_at(site_ids, r, chrono::Local::now().naive_local())
+    }
+
+    pub(crate) fn clear_site_at(&self, site_ids: &[i64], r: DateRange, now: NaiveDateTime) -> Result<SiteClear> {
         if site_ids.is_empty() {
             return Ok(SiteClear::default());
         }
@@ -365,13 +382,7 @@ impl Db {
         let tx = c.transaction()?;
         let ids = id_csv(site_ids);
         let cond = format!("SiteId IN ({ids}){}", range_sql("LogTime", r));
-        let seconds = tx.query_row(
-            &format!(
-                "SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) x FROM WebBrowseLogModels WHERE {cond} GROUP BY LogTime)"
-            ),
-            [],
-            |r| r.get(0),
-        )?;
+        let out = site_clear_counts(&tx, site_ids, r)?;
         let urls: Vec<i64> = {
             let mut s = tx.prepare(&format!("SELECT DISTINCT UrlId FROM WebBrowseLogModels WHERE {cond} AND UrlId IS NOT NULL"))?;
             let v = s.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -386,10 +397,11 @@ impl Db {
             [],
         )?;
         tx.commit()?;
-        log::info!("clear site(s) {ids}, {}: {n} browse row(s) deleted", range_text(r));
+        self.cleared.lock().add(Cleared::Sites(site_ids.iter().copied().collect()), r, now);
         drop(c);
-        self.web_changed();
-        Ok(SiteClear { seconds, site_ids: site_ids.to_vec() })
+        log::info!("clear site(s) {ids}, {}: {n} browse row(s) deleted", range_text(r));
+        self.web_deleted();
+        Ok(out)
     }
 
     /// Rows for web export: `(log time, title, url, seconds)`.
@@ -453,12 +465,40 @@ fn fill_series(start: NaiveDate, end: NaiveDate, hourly: bool, get: impl Fn(&str
     out
 }
 
+fn find_site(c: &Connection, domain: &str) -> Result<Option<i64>> {
+    Ok(c.query_row("SELECT ID FROM WebSiteModels WHERE Domain=?1 ORDER BY ID LIMIT 1", [domain], |r| r.get(0)).optional()?)
+}
+
+/// `(id, title)` of a page.
+fn find_url(c: &Connection, page_url: &str) -> Result<Option<(i64, String)>> {
+    Ok(c.query_row("SELECT ID, Title FROM WebUrlModels WHERE Url=?1 ORDER BY ID LIMIT 1", [page_url], |r| {
+        Ok((r.get(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default()))
+    })
+    .optional()?)
+}
+
+/// The time of these websites in `r` as the page of the first one counts it: together at most an hour per clock hour.
+fn site_clear_counts(c: &Connection, site_ids: &[i64], r: DateRange) -> Result<SiteClear> {
+    let Some(first) = site_ids.first() else { return Ok(SiteClear::default()) };
+    let cond = format!("SiteId IN ({}){}", id_csv(site_ids), range_sql("LogTime", r));
+    let seconds = c.query_row(
+        &format!(
+            "SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) x FROM WebBrowseLogModels WHERE {cond} GROUP BY LogTime)"
+        ),
+        [],
+        |r| r.get(0),
+    )?;
+    let subdomains = c.query_row(
+        &format!("SELECT COUNT(DISTINCT SiteId) FROM WebBrowseLogModels WHERE {cond} AND Duration>0 AND SiteId<>{first}"),
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(SiteClear { seconds, site_ids: site_ids.to_vec(), subdomains })
+}
+
 fn get_or_create_site(tx: &Transaction, page_url: &str) -> Result<i64> {
     let domain = url::domain(page_url);
-    if let Some(id) = tx
-        .query_row("SELECT ID FROM WebSiteModels WHERE Domain=?1 ORDER BY ID LIMIT 1", [&domain], |r| r.get(0))
-        .optional()?
-    {
+    if let Some(id) = find_site(tx, &domain)? {
         return Ok(id);
     }
     tx.execute(
@@ -469,12 +509,7 @@ fn get_or_create_site(tx: &Transaction, page_url: &str) -> Result<i64> {
 }
 
 fn get_or_create_url(tx: &Transaction, page_url: &str, title: &str) -> Result<i64> {
-    if let Some((id, old_title)) = tx
-        .query_row("SELECT ID, Title FROM WebUrlModels WHERE Url=?1 ORDER BY ID LIMIT 1", [page_url], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?.unwrap_or_default()))
-        })
-        .optional()?
-    {
+    if let Some((id, old_title)) = find_url(tx, page_url)? {
         if !title.is_empty() && title != old_title {
             tx.execute("UPDATE WebUrlModels SET Title=?2 WHERE ID=?1", params![id, title])?;
         }

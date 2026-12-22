@@ -4,14 +4,13 @@
 // that ignore the period. Rows that do not fit the card are dropped from the end; spare room stretches them (≤ 30 px).
 import { computed, ref } from "vue";
 import { lang, t } from "../../i18n";
-import { dateText } from "../../i18n/fmt";
 import { api, type App, type DetailFacts, type IgnoreState } from "../../lib/api";
-import { clearAppData, displayName, editAppAlias, toggleIgnoreApp, toggleWhiteApp } from "../../lib/actions";
+import { clearAppData, clearEntries, displayName, editAppAlias, toggleIgnoreApp, toggleWhiteApp } from "../../lib/actions";
 import { appCats } from "../../lib/charts";
 import { fail, state, toast } from "../../lib/store";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
 import { appTarget, reminderItem } from "../../lib/reminders";
-import { ym } from "../../lib/time";
+import type { Sel } from "../../lib/time";
 import { copyText, openMenu } from "../../lib/ui";
 import AppIcon from "../AppIcon.vue";
 import Icon from "../Icon.vue";
@@ -26,8 +25,8 @@ const props = defineProps<{
   /** All-time 关联计时 seconds (0 = none). */
   linked?: number;
   ig: IgnoreState | null;
-  /** A day inside the page period: its month is offered in "清空 M 月统计". */
-  monthAnchor: Date;
+  /** The page period, for 清空所选时段统计. */
+  sel: Sel;
 }>();
 const emit = defineEmits<{ changed: []; cleared: [] }>();
 
@@ -77,7 +76,6 @@ async function toggleIgnore() {
 }
 function more(ev: MouseEvent) {
   const a = props.app;
-  const m = props.monthAnchor;
   openMenu(ev, [
     { label: t("menu.launch"), icon: "play", disabled: !a.file, run: () => api.openPath(a.file).catch(fail) },
     { label: t("menu.list.alias"), icon: "edit", run: alias },
@@ -97,22 +95,7 @@ function more(ev: MouseEvent) {
         ]
       : []),
     "-",
-    {
-      label: t("detail.id.clearMonth", { month: dateText("date.mSp", m) }),
-      icon: "trash",
-      danger: true,
-      run: async () => {
-        if (await clearAppData(a, ym(m))) emit("cleared");
-      },
-    },
-    {
-      label: t("detail.id.clearAll"),
-      icon: "trash",
-      danger: true,
-      run: async () => {
-        if (await clearAppData(a)) emit("cleared");
-      },
-    },
+    ...clearEntries(props.sel, (s) => clearAppData(a, s), () => emit("cleared")),
   ]);
 }
 

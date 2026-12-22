@@ -9,8 +9,9 @@ import { useRouter } from "vue-router";
 import { api, type IgnoreState, type WebSite } from "../../lib/api";
 import { fail, state, toast, webCategoryOf } from "../../lib/store";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
-import { clearSiteData, editSiteAlias, siteMenu, siteName, toggleIgnoreSite } from "../../lib/actions";
+import { clearEntries, clearSiteData, editSiteAlias, siteMenu, siteName, toggleIgnoreSite } from "../../lib/actions";
 import { reminderItem, siteTarget } from "../../lib/reminders";
+import type { Sel } from "../../lib/time";
 import { copyText, openMenu } from "../../lib/ui";
 import { normalizeColor } from "../../lib/charts";
 import { Avatar, Badge, IconButton, Select, Skeleton, type SelectOption } from "../ui";
@@ -24,6 +25,8 @@ const props = defineProps<{
   rows: FactRow[];
   /** shown domain line (main domain of a grouped page) */
   domain: string;
+  /** The page period, for 清空所选时段统计. */
+  sel: Sel;
   loading?: boolean;
 }>();
 const emit = defineEmits<{ changed: []; cleared: [] }>();
@@ -70,22 +73,21 @@ async function toggleIgnore() {
   await toggleIgnoreSite(props.site, !props.ig?.ignored);
   emit("changed");
 }
-async function clear() {
-  if (props.site && (await clearSiteData(props.site))) emit("cleared");
-}
 function moreMenu(e: MouseEvent) {
+  const site = props.site;
+  if (!site) return;
   openMenu(e, [
     { label: t("menu.copyDomain"), icon: "copy", run: copyDomain },
     { label: t("menu.alias"), icon: "edit", run: editAlias },
-    ...(props.site ? [reminderItem(siteTarget(props.site))] : []),
+    reminderItem(siteTarget(site)),
     "-",
-    { label: t("menu.clear"), icon: "trash", danger: true, run: clear },
+    ...clearEntries(props.sel, (s) => clearSiteData(site, { group: true, sel: s }), () => emit("cleared")),
   ]);
 }
 function ctx(e: MouseEvent) {
   if (!props.site || (e.target as HTMLElement).closest("button, .ui-sel, input")) return;
   e.preventDefault();
-  siteMenu(e, props.site, router, () => emit("cleared")).catch(fail);
+  siteMenu(e, props.site, router, () => emit("cleared"), props.sel).catch(fail);
 }
 
 // Every row is always rendered (so the card's natural height never depends on its measured height — no feedback

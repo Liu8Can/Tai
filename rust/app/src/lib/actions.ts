@@ -1,12 +1,14 @@
 // Context-menu actions shared by lists and detail pages.
 import type { Router } from "vue-router";
 import { t, tn } from "../i18n";
-import { dateText } from "../i18n/fmt";
-import { api, type App, type WebSite } from "./api";
+import { dateRange } from "../i18n/fmt";
+import { api, type App, type ClearScope, type WebSite } from "./api";
+import { periodShort } from "./detail";
 import { state, toast, fail, saveConfig } from "./store";
 import { confirm, copyText, openMenu, prompt, type MenuEntry } from "./ui";
 import { NEW_CATEGORY } from "./newCategory";
 import { appTarget, reminderItem, siteTarget } from "./reminders";
+import { dayShort, dur, rangeOf, ymd, type Sel } from "./time";
 
 // blank / whitespace-only alias or description (seen in real data: " ") must not win over the process name
 export const displayName = (a: App) => a.alias?.trim() || a.description?.trim() || a.name;
@@ -61,22 +63,72 @@ export async function toggleIgnoreSite(s: WebSite, on: boolean) {
   toast(t(on ? "toast.ignored" : "toast.unignored", { name: s.domain }));
 }
 
-export async function clearAppData(a: App, month?: string): Promise<boolean> {
-  const name = displayName(a);
-  const message = month ? t("dlg.clear.appMonth", { name, month: dateText("date.ym", month) }) : t("dlg.clear.app", { name });
-  const ok = await confirm(t("dlg.clear.title"), message, { ok: t("common.clear"), danger: true });
-  if (!ok) return false;
-  await api.clearApp(a.id, month).catch(fail);
-  toast(t("common.cleared"));
-  return true;
+// ------------------------------------------------------------------ 清空
+
+const scopeOf = (sel?: Sel): ClearScope => {
+  if (!sel) return { kind: "all" };
+  const r = rangeOf(sel.period, sel.anchor, sel.end);
+  return { kind: "range", start: ymd(r.start), end: ymd(r.end) };
+};
+/** Whole minutes, rounded like on the detail pages. */
+const about = (s: number) => dur(s < 60 ? s : Math.round(s / 60) * 60);
+/** Ask, saying how much goes. `more`: a sentence about what goes along. */
+function askClear(name: string, scope: ClearScope, seconds: number, more: string): Promise<boolean> {
+  const p = { name, dur: about(seconds) };
+  const what =
+    scope.kind === "all"
+      ? t("dlg.clear.all", p)
+      : t("dlg.clear.range", { ...p, range: scope.start === scope.end ? dayShort(scope.start) : dateRange(scope.start, scope.end, "num") });
+  return confirm(t("dlg.clear.title"), more ? t("dlg.clear.askMore", { what, more }) : t("dlg.clear.ask", { what }), { ok: t("common.clear"), danger: true });
 }
 
-export async function clearSiteData(s: WebSite): Promise<boolean> {
-  const ok = await confirm(t("dlg.clear.title"), t("dlg.clear.site", { name: siteName(s) }), { ok: t("common.clear"), danger: true });
-  if (!ok) return false;
-  await api.clearSite(s.id).catch(fail);
-  toast(t("common.cleared"));
-  return true;
+/** 清空统计 of an app: all of it, or the chosen period. True when something was deleted. */
+export async function clearAppData(a: App, sel?: Sel): Promise<boolean> {
+  try {
+    const scope = scopeOf(sel);
+    const p = await api.clearAppPreview(a.id, scope);
+    if (!p.seconds && !p.linkSeconds) {
+      toast(t("common.noRecords"));
+      return false;
+    }
+    if (!(await askClear(displayName(a), scope, p.seconds, p.linkSeconds ? t("dlg.clear.linked", { dur: about(p.linkSeconds) }) : ""))) return false;
+    const done = await api.clearApp(a.id, scope);
+    toast(t("toast.cleared", { dur: about(done.seconds || done.linkSeconds) }));
+    return true;
+  } catch (e) {
+    fail(e);
+    return false;
+  }
+}
+
+/** The same for a website. `group`: with its sub-domains, like its page counts. */
+export async function clearSiteData(s: WebSite, o: { group?: boolean; sel?: Sel } = {}): Promise<boolean> {
+  try {
+    const scope = scopeOf(o.sel);
+    const p = await api.clearSitePreview(s.id, !!o.group, scope);
+    if (!p.seconds) {
+      toast(t("common.noRecords"));
+      return false;
+    }
+    if (!(await askClear(siteName(s), scope, p.seconds, p.subdomains ? tn("dlg.clear.subs", p.subdomains) : ""))) return false;
+    const done = await api.clearSite(p.siteIds, scope);
+    toast(t("toast.cleared", { dur: about(done.seconds) }));
+    return true;
+  } catch (e) {
+    fail(e);
+    return false;
+  }
+}
+
+/** The two 清空 entries of a detail page: the period on show, and everything. */
+export function clearEntries(sel: Sel, clear: (sel?: Sel) => Promise<boolean>, after?: () => void): MenuEntry[] {
+  const run = (s?: Sel) => async () => {
+    if (await clear(s)) after?.();
+  };
+  return [
+    { label: t("detail.id.clearPeriod"), icon: "trash", danger: true, shortcut: periodShort(sel), run: run(sel) },
+    { label: t("detail.id.clearAll"), icon: "trash", danger: true, run: run() },
+  ];
 }
 
 function linkEntries(a: App): MenuEntry[] {
@@ -121,7 +173,8 @@ export async function appMenu(ev: MouseEvent, a: App, router: Router, after?: ()
   ]);
 }
 
-export async function siteMenu(ev: MouseEvent, s: WebSite, router: Router, after?: () => void) {
+/** `sel`: on the website's own page, with its period. */
+export async function siteMenu(ev: MouseEvent, s: WebSite, router: Router, after?: () => void, sel?: Sel) {
   const ig = await api.urlIgnoreState(s.domain);
   openMenu(ev, [
     { label: t("menu.view"), icon: "chart", run: () => router.push(`/site/${s.id}`) },
@@ -134,7 +187,9 @@ export async function siteMenu(ev: MouseEvent, s: WebSite, router: Router, after
     ig.byRegex
       ? { label: t("menu.byRule"), icon: "eyeoff", disabled: true, run: () => {} }
       : { label: t(ig.ignored ? "menu.unignore" : "menu.ignoreSite"), icon: ig.ignored ? "eye" : "eyeoff", run: () => toggleIgnoreSite(s, !ig.ignored) },
-    { label: t("menu.clear"), icon: "trash", danger: true, run: async () => (await clearSiteData(s)) && after?.() },
+    ...(sel
+      ? clearEntries(sel, (p) => clearSiteData(s, { group: true, sel: p }), after)
+      : [{ label: t("menu.clear"), icon: "trash", danger: true, run: async () => (await clearSiteData(s)) && after?.() }]),
   ]);
 }
 

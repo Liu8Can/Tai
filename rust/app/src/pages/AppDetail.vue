@@ -227,7 +227,7 @@ const jumpWord = computed(() => t(`period.back.${period.value === "custom" ? "ye
       <div ref="left" class="lc">
         <template v-if="d">
           <div class="idw" :style="{ height: idH ? idH + 'px' : undefined }">
-            <IdentityCard :app="d.app" :facts="d.facts" :linked="d.linked?.total ?? 0" :ig="ig" :month-anchor="anchor" @changed="onChanged" @cleared="onCleared" />
+            <IdentityCard :app="d.app" :facts="d.facts" :linked="d.linked?.total ?? 0" :ig="ig" :sel="sel" @changed="onChanged" @cleared="onCleared" />
           </div>
           <div class="cow">
             <CoCard :sel="sel" :co="d.co" :apps="d.apps" :busy="busy" />

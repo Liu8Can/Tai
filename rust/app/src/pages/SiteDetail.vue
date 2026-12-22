@@ -231,6 +231,7 @@ function afterChange() {
           :ig="ig"
           :rows="facts"
           :domain="domainLine"
+          :sel="sel"
           :loading="!d"
           @changed="afterChange"
           @cleared="all()"

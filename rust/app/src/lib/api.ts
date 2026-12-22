@@ -123,6 +123,12 @@ export interface LegacyImportResult {
   remindersLost: number;
 }
 
+/** What to clear: everything, or first to last day (yyyy-MM-dd). */
+export type ClearScope = { kind: "all" } | { kind: "range"; start: string; end: string };
+export interface AppClear { seconds: number; linkSeconds: number; days: number }
+/** `siteIds`: the website, then its sub-domains; `subdomains`: how many of those have time. */
+export interface SiteClear { seconds: number; siteIds: number[]; subdomains: number }
+
 /** A published version newer than the running one, and its download page (检查更新). */
 export interface Release { version: string; url: string }
 
@@ -564,7 +570,9 @@ export const api = {
   appsByCategory: (categoryId: number) => call<App[]>("apps_by_category", { categoryId }),
   setAppCategory: (appIds: number[], categoryId: number) => change<void>("set_app_category", { appIds, categoryId }),
   setAppAlias: (appId: number, alias: string) => call<void>("set_app_alias", { appId, alias }),
-  clearApp: (appId: number, month?: string) => change<void>("clear_app", { appId, month }),
+  /** What clearApp would delete. */
+  clearAppPreview: (appId: number, scope: ClearScope) => call<AppClear>("clear_app_preview", { appId, scope }),
+  clearApp: (appId: number, scope: ClearScope) => change<AppClear>("clear_app", { appId, scope }),
   appIgnoreState: (process: string, exePath: string) => call<IgnoreState>("app_ignore_state", { process, exePath }),
   appsIgnored: (apps: [string, string][]) => call<boolean[]>("apps_ignored", { apps }),
   setListEntry: (list: ListName, value: string, on: boolean) => call<void>("set_list_entry", { list, value, on }),
@@ -593,7 +601,9 @@ export const api = {
   sitesByCategory: (categoryId: number) => call<WebSite[]>("sites_by_category", { categoryId }),
   setSiteCategory: (siteIds: number[], categoryId: number) => change<void>("set_site_category", { siteIds, categoryId }),
   setSiteAlias: (siteId: number, alias: string) => call<void>("set_site_alias", { siteId, alias }),
-  clearSite: (siteId: number) => change<void>("clear_site", { siteId }),
+  /** `group`: with its sub-domains, like on its page. Pass `siteIds` on to clearSite. */
+  clearSitePreview: (siteId: number, group: boolean, scope: ClearScope) => call<SiteClear>("clear_site_preview", { siteId, group, scope }),
+  clearSite: (siteIds: number[], scope: ClearScope) => change<SiteClear>("clear_site", { siteIds, scope }),
   urlIgnoreState: (domain: string) => call<IgnoreState>("url_ignore_state", { domain }),
   webCategories: () => call<WebCategory[]>("web_categories"),
   saveWebCategory: (category: WebCategory) => call<number>("save_web_category", { category }),

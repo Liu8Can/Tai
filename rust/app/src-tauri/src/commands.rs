@@ -228,17 +228,19 @@ pub fn set_app_alias(st: State<AppState>, app_id: i64, alias: String) -> R<()> {
     shared(&st).db.set_app_alias(app_id, &alias).map_err(e("set_app_alias"))
 }
 
-/// Clear an app's stats; `month` = "yyyy-MM" for one month, None for everything.
-#[tauri::command]
-pub fn clear_app(st: State<AppState>, app_id: i64, month: Option<String>) -> R<()> {
-    let range = match month {
-        Some(m) => {
-            let dd = d(&format!("{m}-01"))?;
-            Some(tai_core::timeutil::month_range(chrono::Datelike::year(&dd), chrono::Datelike::month(&dd)))
-        }
-        None => None,
-    };
-    shared(&st).db.clear_app(app_id, range).map(|_| ()).map_err(e("clear_app"))
+/// What [`clear_app`] would remove.
+#[tauri::command(async)]
+pub fn clear_app_preview(st: State<AppState>, app_id: i64, scope: ClearScope) -> R<AppClear> {
+    let r = scope.range().map_err(e("clear_app_preview"))?;
+    shared(&st).db.app_clear_preview(app_id, r).map_err(e("clear_app_preview"))
+}
+
+#[tauri::command(async)]
+pub fn clear_app(app: AppHandle, st: State<AppState>, app_id: i64, scope: ClearScope) -> R<AppClear> {
+    let r = scope.range().map_err(e("clear_app"))?;
+    let done = shared(&st).db.clear_app(app_id, r).map_err(e("clear_app"))?;
+    crate::tray::refresh_tooltip(&app);
+    Ok(done)
 }
 
 #[derive(Serialize)]
@@ -424,9 +426,18 @@ pub fn set_site_alias(st: State<AppState>, site_id: i64, alias: String) -> R<()>
     shared(&st).db.set_site_alias(site_id, &alias).map_err(e("set_site_alias"))
 }
 
-#[tauri::command]
-pub fn clear_site(st: State<AppState>, site_id: i64) -> R<()> {
-    shared(&st).db.clear_site(&[site_id], None).map(|_| ()).map_err(e("clear_site"))
+/// What clearing a website would remove; `group` = with its sub-domains, like on its page.
+#[tauri::command(async)]
+pub fn clear_site_preview(st: State<AppState>, site_id: i64, group: bool, scope: ClearScope) -> R<SiteClear> {
+    let r = scope.range().map_err(e("clear_site_preview"))?;
+    shared(&st).db.site_clear_preview(site_id, group, r).map_err(e("clear_site_preview"))
+}
+
+/// `site_ids`: what [`clear_site_preview`] counted.
+#[tauri::command(async)]
+pub fn clear_site(st: State<AppState>, site_ids: Vec<i64>, scope: ClearScope) -> R<SiteClear> {
+    let r = scope.range().map_err(e("clear_site"))?;
+    shared(&st).db.clear_site(&site_ids, r).map_err(e("clear_site"))
 }
 
 #[tauri::command]
@@ -472,9 +483,11 @@ pub fn delete_web_category(app: AppHandle, st: State<AppState>, id: i64) -> R<()
 
 // ------------------------------------------------------------------ data management
 
-#[tauri::command]
-pub fn clear_range(st: State<AppState>, start: String, end: String) -> R<()> {
-    shared(&st).db.clear_range(d(&start)?, d(&end)?).map_err(e("clear_range"))
+#[tauri::command(async)]
+pub fn clear_range(app: AppHandle, st: State<AppState>, start: String, end: String) -> R<()> {
+    shared(&st).db.clear_range(d(&start)?, d(&end)?).map_err(e("clear_range"))?;
+    crate::tray::refresh_tooltip(&app);
+    Ok(())
 }
 
 /// What 清空已忽略应用的记录 would remove under the current ignore lists (#383).
@@ -485,10 +498,12 @@ pub fn ignored_data(st: State<AppState>) -> R<IgnoredData> {
 }
 
 /// Delete the records of the apps / sites currently matched by the ignore lists (#383); returns what was removed.
-#[tauri::command]
-pub fn clear_ignored(st: State<AppState>) -> R<IgnoredData> {
+#[tauri::command(async)]
+pub fn clear_ignored(app: AppHandle, st: State<AppState>) -> R<IgnoredData> {
     let rule = tai_core::filter::Filter::new(&st.shared.config.read().behavior);
-    shared(&st).db.clear_ignored(&rule).map_err(e("clear_ignored"))
+    let done = shared(&st).db.clear_ignored(&rule).map_err(e("clear_ignored"))?;
+    crate::tray::refresh_tooltip(&app);
+    Ok(done)
 }
 
 #[tauri::command]

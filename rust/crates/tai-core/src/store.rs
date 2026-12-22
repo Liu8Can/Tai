@@ -12,6 +12,7 @@ use anyhow::Result;
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
+use crate::cleared::{Cleared, Writes};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::Filter;
 use crate::ledger::{clear_slots, id_csv, rows_text, Items};
@@ -297,7 +298,7 @@ impl Db {
     /// Record `seconds` of use of `process` starting at `start`.
     ///
     /// Splits across hour and day boundaries; caps each hour at 3600 s and each
-    /// day at 86400 s. Returns false if the app is unknown.
+    /// day at 86400 s. Leaves out what was cleared since ([`crate::cleared`]). Returns false if the app is unknown.
     pub fn record_app_duration(&self, process: &str, seconds: i64, start: NaiveDateTime) -> Result<bool> {
         if process.is_empty() || seconds <= 0 {
             return Ok(false);
@@ -306,13 +307,16 @@ impl Db {
         let Some(app) = app_by_name(&c, process)? else {
             return Ok(false);
         };
+        let parts = self.cleared.lock().keep(Writes::App(app.id), start, seconds);
         let tx = c.transaction()?;
-        tx.execute("UPDATE AppModels SET TotalTime = COALESCE(TotalTime,0) + ?2 WHERE ID=?1", params![app.id, seconds])?;
-        for (day, secs) in split_days(start, seconds) {
-            upsert_capped(&tx, "DailyLogModels", "Date", app.id, day, secs, DAY_CAP)?;
-        }
-        for (hour, secs) in split_hours(start, seconds) {
-            upsert_capped(&tx, "HoursLogModels", "DataTime", app.id, hour, secs, HOUR_CAP)?;
+        for (start, seconds) in parts {
+            tx.execute("UPDATE AppModels SET TotalTime = COALESCE(TotalTime,0) + ?2 WHERE ID=?1", params![app.id, seconds])?;
+            for (day, secs) in split_days(start, seconds) {
+                upsert_capped(&tx, "DailyLogModels", "Date", app.id, day, secs, DAY_CAP)?;
+            }
+            for (hour, secs) in split_hours(start, seconds) {
+                upsert_capped(&tx, "HoursLogModels", "DataTime", app.id, hour, secs, HOUR_CAP)?;
+            }
         }
         tx.commit()?;
         Ok(true)
@@ -330,8 +334,9 @@ impl Db {
         let Some(app) = app_by_name(&c, process)? else {
             return Ok(false);
         };
+        let parts = self.cleared.lock().keep(Writes::App(app.id), start, seconds);
         let tx = c.transaction()?;
-        for (hour, secs) in split_hours(start, seconds) {
+        for (hour, secs) in parts.into_iter().flat_map(|(start, seconds)| split_hours(start, seconds)) {
             upsert_capped(&tx, "LinkLogModels", "DataTime", app.id, hour, secs, HOUR_CAP)?;
         }
         tx.commit()?;
@@ -609,37 +614,38 @@ impl Db {
 
     // ---------------------------------------------------------- clearing
 
+    /// What [`Db::clear_app`] would remove.
+    pub fn app_clear_preview(&self, app_id: i64, r: DateRange) -> Result<AppClear> {
+        app_clear_counts(&self.conn(), app_id, r)
+    }
+
     /// Delete the time of one app in `r` and fix its total. Returns what was removed.
     pub fn clear_app(&self, app_id: i64, r: DateRange) -> Result<AppClear> {
+        self.clear_app_at(app_id, r, chrono::Local::now().naive_local())
+    }
+
+    pub(crate) fn clear_app_at(&self, app_id: i64, r: DateRange, now: NaiveDateTime) -> Result<AppClear> {
         let mut c = self.conn();
         let tx = c.transaction()?;
         let name: String = tx.query_row("SELECT Name FROM AppModels WHERE ID=?1", [app_id], |r| r.get(0)).unwrap_or_default();
-        let (lo, hi) = r.map_or_else(|| (ALL_LO.to_string(), ALL_HI.to_string()), |(a, b)| (date_start(a), date_end(b)));
-        let (seconds, days) = tx.query_row(
-            &format!("SELECT COALESCE(SUM(Time),0), COUNT(*) FROM ({}) WHERE Time>0", merged_days("AND AppModelID=?3")),
-            params![lo, hi, app_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
-        let link_seconds = tx.query_row(
-            &format!(
-                "SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) x FROM LinkLogModels
-                 WHERE DataTime>=?1 AND DataTime<=?2 AND AppModelID=?3 GROUP BY DataTime)"
-            ),
-            params![lo, hi, app_id],
-            |r| r.get(0),
-        )?;
+        let out = app_clear_counts(&tx, app_id, r)?;
         let rows = clear_slots(&tx, Items::Apps(&[app_id]), r)?;
         tx.execute(
             "UPDATE AppModels SET TotalTime=(SELECT COALESCE(SUM(Time),0) FROM DailyLogModels WHERE AppModelID=?1) WHERE ID=?1",
             [app_id],
         )?;
         tx.commit()?;
+        self.cleared.lock().add(Cleared::Apps([app_id].into()), r, now);
         log::info!("clear app {app_id} ({name}), {}: rows deleted: {}", range_text(r), rows_text(&rows));
-        Ok(AppClear { seconds, link_seconds, days })
+        Ok(out)
     }
 
     /// Delete all app and web statistics between two dates (inclusive).
     pub fn clear_range(&self, start: NaiveDate, end: NaiveDate) -> Result<()> {
+        self.clear_range_at(start, end, chrono::Local::now().naive_local())
+    }
+
+    pub(crate) fn clear_range_at(&self, start: NaiveDate, end: NaiveDate, now: NaiveDateTime) -> Result<()> {
         let mut c = self.conn();
         let tx = c.transaction()?;
         let r = Some((start, end));
@@ -649,9 +655,10 @@ impl Db {
              UPDATE WebSiteModels SET Duration=(SELECT COALESCE(SUM(Duration),0) FROM WebBrowseLogModels WHERE SiteId=WebSiteModels.ID);",
         )?;
         tx.commit()?;
+        self.cleared.lock().add(Cleared::All, r, now);
         drop(c);
         log::info!("clear {}: rows deleted: {}", range_text(r), rows_text(&rows));
-        self.web_changed();
+        self.web_deleted();
         Ok(())
     }
 
@@ -728,6 +735,10 @@ impl Db {
     /// their categories stay) and the browse rows of every URL matched by the user's URL ignore list (#383). Totals
     /// are recomputed. Returns what was removed (see [`Db::ignored_data`]).
     pub fn clear_ignored(&self, rule: &Filter) -> Result<IgnoredData> {
+        self.clear_ignored_at(rule, chrono::Local::now().naive_local())
+    }
+
+    pub(crate) fn clear_ignored_at(&self, rule: &Filter, now: NaiveDateTime) -> Result<IgnoredData> {
         // One connection lock for match, count and delete: the counts are those of the rows deleted, and the app /
         // URL scan runs once.
         let mut c = self.conn();
@@ -747,6 +758,11 @@ impl Db {
             )?;
         }
         tx.commit()?;
+        {
+            let mut m = self.cleared.lock();
+            m.add(Cleared::Apps(apps.iter().copied().collect()), None, now);
+            m.add(Cleared::Urls(urls.iter().copied().collect()), None, now);
+        }
         drop(c);
         log::info!(
             "clear ignored: {} app(s) matched ({} with time, {} s), rows deleted: {}; {} url(s) matched ({} site(s), {} s), rows deleted: {}",
@@ -760,7 +776,7 @@ impl Db {
             rows_text(&web_rows)
         );
         if !urls.is_empty() {
-            self.web_changed();
+            self.web_deleted();
         }
         Ok(before)
     }
@@ -813,6 +829,25 @@ pub(crate) fn link_hour_rows(c: &Connection, app_id: i64, lo: &str, hi: &str) ->
         }
     }
     Ok(out)
+}
+
+/// The time of one app in `r` as its page counts it: every day and every linked hour capped.
+fn app_clear_counts(c: &Connection, app_id: i64, r: DateRange) -> Result<AppClear> {
+    let (lo, hi) = r.map_or_else(|| (ALL_LO.to_string(), ALL_HI.to_string()), |(a, b)| (date_start(a), date_end(b)));
+    let (seconds, days) = c.query_row(
+        &format!("SELECT COALESCE(SUM(Time),0), COUNT(*) FROM ({}) WHERE Time>0", merged_days("AND AppModelID=?3")),
+        params![lo, hi, app_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let link_seconds = c.query_row(
+        &format!(
+            "SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) x FROM LinkLogModels
+             WHERE DataTime>=?1 AND DataTime<=?2 AND AppModelID=?3 GROUP BY DataTime)"
+        ),
+        params![lo, hi, app_id],
+        |r| r.get(0),
+    )?;
+    Ok(AppClear { seconds, link_seconds, days })
 }
 
 /// For the log.

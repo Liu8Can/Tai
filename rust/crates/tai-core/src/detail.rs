@@ -719,6 +719,16 @@ fn site_groups_cached(db: &Db, c: &Connection) -> Result<std::sync::Arc<Groups>>
     Ok(g)
 }
 
+/// The websites whose time the page of `site_id` shows: itself first, then its sub-domains when it stands for them.
+pub(crate) fn page_sites(db: &Db, c: &Connection, site_id: i64) -> Result<Vec<i64>> {
+    let g = site_groups_cached(db, c)?;
+    let mut ids = vec![site_id];
+    if g.rep_of(site_id) == site_id {
+        ids.extend(g.members.get(&site_id).into_iter().flatten().copied().filter(|&i| i != site_id));
+    }
+    Ok(ids)
+}
+
 fn site_groups(c: &Connection) -> Result<Groups> {
     // `WebSiteModels.Duration` is kept by the writer (= the site's log sum; it only picks the group representative).
     let mut s = c.prepare("SELECT ID, Domain, Duration FROM WebSiteModels")?;

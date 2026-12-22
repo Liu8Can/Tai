@@ -119,7 +119,8 @@ pub struct Db {
     pub(crate) site_days: Mutex<Option<crate::categories::SiteDaysMemo>>,
     /// Bumped by every write to the browse log on this connection (the `site_days` key; app writes leave it alone).
     pub(crate) web_gen: std::sync::atomic::AtomicU64,
-    /// Bumped when the whole content is replaced ([`Db::replace_from`]); part of every path-keyed cache key.
+    /// Bumped when the whole content is replaced ([`Db::replace_from`]) and when browse rows are deleted; part of every
+    /// path-keyed cache key.
     pub(crate) epoch: std::sync::atomic::AtomicU64,
     /// Apps left out of statistics (`General.HideIgnoredInStats` + the ignore list); None = nothing is left out.
     /// Set by [`Db::set_stats_filter`] (the tracker's `Shared::set_config`).
@@ -128,6 +129,8 @@ pub struct Db {
     pub(crate) stats_gen: std::sync::atomic::AtomicU64,
     /// `((stats_gen, epoch), hidden app ids)`, see `store.rs` `stats_hidden`.
     pub(crate) stats_memo: Mutex<Option<crate::store::StatsMemo>>,
+    /// What was cleared since the start ([`crate::cleared`]). Locked after the connection.
+    pub(crate) cleared: Mutex<crate::cleared::Marks>,
     /// See [`Db::set_host`].
     pub(crate) host: std::sync::OnceLock<String>,
     /// An import is running ([`Db::begin_import`]). Only changed while the connection is locked.
@@ -199,6 +202,7 @@ impl Db {
             stats_rule: Default::default(),
             stats_gen: Default::default(),
             stats_memo: Mutex::new(None),
+            cleared: Default::default(),
             host: Default::default(),
             importing: Default::default(),
         }
@@ -216,6 +220,13 @@ impl Db {
     /// Mark the browse log as changed (invalidates the all-time site memo of categories.rs).
     pub(crate) fn web_changed(&self) {
         self.web_gen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Browse rows were deleted. More than [`Db::web_changed`]: some caches only look at the number of pages or
+    /// websites, which is the same again after one is gone and another came.
+    pub(crate) fn web_deleted(&self) {
+        self.web_changed();
+        self.epoch.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn path(&self) -> &Path {
@@ -305,6 +316,7 @@ impl Db {
                     }
                 }
             }
+            self.cleared.lock().forget();
             let report = migrate(&c)?;
             log::info!("database content replaced; {report}");
             let check: String = c.query_row("PRAGMA quick_check", [], |r| r.get(0))?;

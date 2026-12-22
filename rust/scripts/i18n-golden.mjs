@@ -219,7 +219,11 @@ async function actions(ui, back) {
   let white = false;
   const nothing = () => null;
   Object.assign(back.commands, { app_ignore_state: () => ignore, url_ignore_state: () => ignore, get_config: () => config(white), log_frontend: nothing });
-  for (const c of ['set_app_alias', 'set_site_alias', 'set_list_entry', 'clear_app', 'clear_site', 'add_to_link']) back.commands[c] = nothing;
+  for (const c of ['set_app_alias', 'set_site_alias', 'set_list_entry', 'add_to_link']) back.commands[c] = nothing;
+  // a year of an app with linked time, a website with sub-domains; nothing on a single day
+  const cleared = (all, part) => ({ scope }) => (scope.kind === 'all' ? all : scope.start === scope.end ? { seconds: 0 } : part);
+  back.commands.clear_app_preview = back.commands.clear_app = cleared({ seconds: 3275 * H, linkSeconds: 0 }, { seconds: 11 * H + 10 * M, linkSeconds: 30 * M });
+  back.commands.clear_site_preview = back.commands.clear_site = cleared({ seconds: 40, siteIds: [1], subdomains: 0 }, { seconds: 5 * H + 2 * M, siteIds: [1, 2, 3, 4], subdomains: 3 });
   Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
 
   const ev = { clientX: 0, clientY: 0 };
@@ -269,7 +273,13 @@ async function actions(ui, back) {
   put('actions.editAlias', [await shown(() => m.editAppAlias(app)), await shown(() => m.editSiteAlias(site)), await shown(() => m.editAppAlias(app), false)]);
   put('actions.ignore', [await shown(() => m.toggleIgnoreApp(app, true)), await shown(() => m.toggleIgnoreApp(app, false)), await shown(() => m.toggleIgnoreSite(site, true)), await shown(() => m.toggleIgnoreSite(site, false))]);
   put('actions.white', [await shown(() => m.toggleWhiteApp(app, true)), await shown(() => m.toggleWhiteApp(app, false))]);
-  put('actions.clear', [await shown(() => m.clearAppData(app)), await shown(() => m.clearAppData(app, '2026-11')), await shown(() => m.clearSiteData(site))]);
+  const week = { period: 'week', anchor: D('2026-12-07'), end: null };
+  const year = { period: 'year', anchor: D('2025-06-01'), end: null };
+  const oneDay = { period: 'day', anchor: D('2026-12-07'), end: null };
+  put('actions.clear', [await shown(() => m.clearAppData(app)), await shown(() => m.clearAppData(app, week)), await shown(() => m.clearAppData(app, oneDay))]);
+  put('actions.clearSite', [await shown(() => m.clearSiteData(site)), await shown(() => m.clearSiteData(site, { group: true, sel: year }))]);
+  await m.siteMenu(ev, site, router, undefined, week);
+  put('actions.siteMenu/own-page', labels());
   const many = Array.from({ length: 14 }, (_, i) => `App ${i}`);
   put('actions.ignoreMany', [await shown(() => m.ignoreMany('app', many, many)), await shown(() => m.ignoreMany('site', ['a', 'b'], ['a', 'b'])), await shown(() => m.ignoreMany('app', ['a'], ['a']), false)]);
   state.config = null;
