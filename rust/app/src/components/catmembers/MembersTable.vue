@@ -229,7 +229,7 @@ const has = (k: "prev" | "bars" | "ever" | "last") => !cols.value.out.has(k);
           <div class="c nmc">
             <AppIcon :file="r.iconFile" :name="r.name" :size="16" :radius="4" outline />
             <span class="nm">{{ r.short }}</span>
-            <span v-if="r.sub" class="sub">{{ r.sub }}</span>
+            <span v-if="r.sub && !added.has(r.key)" class="sub">{{ r.sub }}</span>
             <span v-if="added.has(r.key)" class="tagn">{{ tx("members.added") }}</span>
           </div>
           <div class="c r"><b v-if="r.period > 0">{{ durShort(r.period) }}</b><span v-else class="mu">—</span></div>
@@ -387,6 +387,12 @@ const has = (k: "prev" | "bars" | "ever" | "last") => !cols.value.out.has(k);
   text-overflow: ellipsis;
   flex: none;
   max-width: 60%;
+}
+/* the tag stays whole, the name gives way */
+.tr.new .nm {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: none;
 }
 .tr.idle .nm,
 .tr.cand .nm {

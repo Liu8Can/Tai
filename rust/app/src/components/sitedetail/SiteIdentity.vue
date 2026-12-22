@@ -47,7 +47,10 @@ const appCats = computed(() => {
 });
 const cat = computed(() => cats.value.find((c) => c.id === props.site?.categoryId) ?? cats.value[cats.value.length - 1]);
 const appCat = computed(() => appCats.value.find((c) => c.id === state.siteAppCats.get(props.site?.id ?? 0)) ?? null);
-const catText = computed(() => (appCat.value ? t("detail.id.catIn", { cat: cat.value.name, app: appCat.value.name }) : cat.value.name));
+const catText = computed(() => {
+  if (!appCat.value) return cat.value.name;
+  return cat.value.id ? t("detail.id.catIn", { cat: cat.value.name, app: appCat.value.name }) : t("detail.id.onlyIn", { app: appCat.value.name });
+});
 const picking = ref(false);
 
 async function setCategory(v: number | null) {

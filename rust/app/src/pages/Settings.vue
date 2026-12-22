@@ -912,7 +912,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           </template>
           <SettingRow icon="download" :label="t('set.export')" :keywords="t('set.export.kw')">
             <template #description>
-              <span class="tnum">{{ expDays ? tn("common.nDays", expDays) : t("set.range.invalid") }}</span>
+              <span class="tnum">{{ expDays ? tn("set.export.d", expDays) : t("set.range.invalid") }}</span>
             </template>
             <template #control>
               <DateRange v-model:start="expStart" v-model:end="expEnd">
