@@ -52,8 +52,8 @@ export const weekdays = (w: WeekdayWidth): string[] => [1, 2, 3, 4, 5, 6, 0].map
 
 /** The forms a range has in Chinese; other languages have one.
  *  num 11/20–12/14 · days the same, never with years · spaced 12/17 – 12/31 · tiny 12/7–13 · week 12/14–12/20 ·
- *  pad 12/01 – 12/14 · long 11月20日 – 12月14日 · title 12月3日–9日 · hyphen 12月7日 - 12月13日 · iso 2026-12-07 – 12-13 */
-export type RangeStyle = "num" | "days" | "spaced" | "tiny" | "week" | "pad" | "long" | "title" | "hyphen" | "iso";
+ *  pad 12/01 – 12/14 · long 11月20日 – 12月14日 · plain the same, never with years · title 12月3日–9日 · hyphen 12月7日 - 12月13日 · iso 2026-12-07 – 12-13 */
+export type RangeStyle = "num" | "days" | "spaced" | "tiny" | "week" | "pad" | "long" | "plain" | "title" | "hyphen" | "iso";
 
 /** First to last day. Years show when one is not `thisYear`. */
 export function dateRange(from: Date | string, to: Date | string, style: RangeStyle, thisYear = new Date().getFullYear()): string {
@@ -86,6 +86,8 @@ export function dateRange(from: Date | string, to: Date | string, style: RangeSt
       return join("date.range.spaced", old ? "date.ymdPad" : "date.mdPad");
     case "long":
       return join("date.range.spaced", old ? "date.ymd" : "date.md");
+    case "plain":
+      return join("date.range.spaced", "date.md");
     case "title": {
       const y = ya !== thisYear;
       return oneMonth ? near(y ? "date.range.nearYear" : "date.range.near") : join("date.range.tight", y ? "date.ymd" : "date.md", "date.md");

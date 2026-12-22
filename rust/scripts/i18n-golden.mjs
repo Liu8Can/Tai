@@ -281,7 +281,7 @@ async function overview(ui) {
   const { weekdays } = await ui.load('i18n/fmt.ts');
   for (const s of LENGTHS) put(`words.time/${s}`, [w.tot(s), w.amt(s)]);
   put('words.frac', [3, 25, 30, 33, 42, 50, 54, 62, 67, 75, 90].map((p) => w.frac(p)));
-  for (const p of PAIRS) put(`words.vs/${pairName(p)}`, [w.vsShort(...p), w.vsLong(...p, '平时')]);
+  for (const p of PAIRS) put(`words.vs/${pairName(p)}`, [w.vsShort(...p), w.vsLong(...p, { id: 'usual' })]);
   put('fmt.greeting', [3, 8, 12, 15, 21].map((h) => f.greeting(h)));
   put('fmt.weekShort', weekdays('narrow'));
   for (const x of ['2026-12-16', '2026-12-15', '2026-12-14', '2026-12-01', '2025-12-01']) put(`fmt.day/${x}`, [f.dayTitle(x), f.md(x), f.weekdayOf(x)]);

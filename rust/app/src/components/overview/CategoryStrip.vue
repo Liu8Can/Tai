@@ -4,6 +4,8 @@
 // green / red. 未分类 is a quiet light grey, always last, with a hollow ring and an app count instead of a comparison.
 // The card header (in pages/Overview.vue) says once what "平时" is, so the rows never repeat it.
 import { computed, ref } from "vue";
+import { t, tn } from "../../i18n";
+import { cap } from "../../i18n/core";
 import type { AppUsage, CategoryTotal } from "../../lib/api";
 import { state } from "../../lib/store";
 import { displayName } from "../../lib/actions";
@@ -13,7 +15,7 @@ import AppIcon from "../AppIcon.vue";
 import { useSize } from "./useSize";
 import { sum } from "./data";
 import type { CatNorm } from "./catNorm";
-import { frac, fracOf, tot, vsLong, vsShort } from "./words";
+import { frac, fracOf, refIn, tot, vsLong, vsShort, type Ref } from "./words";
 
 export interface CatDef {
   id: number;
@@ -33,9 +35,10 @@ const props = defineProps<{
   /** main bar label: 今天 / 昨天 / 周X / 这天 / 这周 */
   label: string;
   week: boolean;
-  /** custom range (§9.8.5 E): what "平时" is ("前几段" / "前 25 天") and the period noun ("这 25 天"); week = true */
-  refWord?: string;
-  noun?: string;
+  /** what "平时" is */
+  base: Ref;
+  /** custom range (§9.8.5 E): its number of days, else 0; week = true then */
+  days: number;
   live: boolean;
   emptyText: string;
 }>();
@@ -57,7 +60,7 @@ function lift(c: string): string {
 const defsL = computed(() => props.defs.map((d) => ({ ...d, color: lift(d.color) })));
 const defBy = computed(() => new Map(defsL.value.map((d) => [d.id, d])));
 const keyOf = (id: number) => (id > 0 && defBy.value.has(id) ? id : UNCAT);
-const nameOf = (id: number) => (id === UNCAT ? "未分类" : defBy.value.get(id)?.name ?? "未分类");
+const nameOf = (id: number) => defBy.value.get(id)?.name ?? t("cat.uncategorized");
 const colorOf = (id: number) => defBy.value.get(id)?.color ?? "var(--muted-foreground)";
 const merge = (pairs: Iterable<[number, number]>) => {
   const m = new Map<number, number>();
@@ -72,7 +75,7 @@ const total = computed(() => sum([...cur.value.values()]));
 /** live day, < 30m so far: a judgement this early means nothing, show the usual value instead (§9.4.4) */
 const lowData = computed(() => props.live && !props.week && total.value < 30 * M);
 /** what "平时" is, inside tooltip sentences */
-const refWord = computed(() => props.refWord ?? (props.week ? (props.live ? "前几周这时候" : "前几周") : props.live ? "平时这时候" : "平时"));
+const refWord = computed(() => refIn(props.base));
 
 const appsBy = computed(() => {
   const m = new Map<number, AppUsage[]>();
@@ -125,7 +128,7 @@ const named = computed<Row[]>(() => {
 const uncatRow = computed<Row | null>(() => {
   const x = cur.value.get(UNCAT) ?? 0;
   if (x < M) return null;
-  return { key: UNCAT, name: "未分类", color: "", ids: [UNCAT], x, u: 0, apps: appsBy.value.get(UNCAT) ?? [], unused: false };
+  return { key: UNCAT, name: nameOf(UNCAT), color: "", ids: [UNCAT], x, u: 0, apps: appsBy.value.get(UNCAT) ?? [], unused: false };
 });
 const rows = computed<Row[]>(() => {
   const tail = uncatRow.value ? [uncatRow.value] : [];
@@ -138,7 +141,7 @@ const rows = computed<Row[]>(() => {
     const rest = list.slice(keep.length);
     const restRow: Row = {
       key: REST,
-      name: `其余 ${rest.length} 类`,
+      name: tn("cats.otherCats", rest.length),
       color: "",
       ids: rest.flatMap((r) => r.ids),
       x: sum(rest.map((r) => r.x)),
@@ -207,11 +210,11 @@ function segStyle(s: Seg, usual = false) {
 
 // ------------------------------------------------------------------ words
 function word(r: Row): string {
-  if (r.key === UNCAT) return `${r.apps.length} 个应用`;
+  if (r.key === UNCAT) return tn("common.nApps", r.apps.length);
   if (!props.norm) return "";
-  if (lowData.value) return `${narrow.value ? "平时" : "平时这时候"} ${tot(r.u)}`;
+  if (lowData.value) return t(narrow.value ? "detail.usualDur" : "ov.cats.usualNow", { dur: tot(r.u) });
   // a row shown only because the category is usually used: say so plainly, whatever the cut usual value is
-  if (r.unused) return "没用过";
+  if (r.unused) return t("vs.short.unused");
   return vsShort(r.x, r.u);
 }
 const nIcons = (r: Row) => (narrow.value ? 2 : W.value < 300 && r.name.length >= 4 ? 2 : 3);
@@ -223,15 +226,19 @@ const idle = computed(() => (lowData.value ? [] : defsL.value.filter((d) => (cur
 const footer = computed(() => {
   const T = total.value;
   if (!(T > 0)) return { text: "", bare: "", link: "" };
-  const lead = idle.value.length ? `${idle.value.map((d) => d.name).join("、")}${props.noun ?? (props.week ? "这周" : "")}没用 · ` : "";
   const f0 = footer0(T);
-  return { ...f0, text: lead + f0.text, bare: f0.text };
+  return { ...f0, text: [idleText(), f0.text].filter(Boolean).join(" · "), bare: f0.text };
 });
+function idleText(): string {
+  if (!idle.value.length) return "";
+  const names = idle.value.map((d) => d.name).join(t("common.listSep"));
+  return props.days ? tn("ov.cats.idle.days", props.days, { names }) : t(props.week ? "ov.cats.idle.week" : "ov.cats.idle.day", { names });
+}
 function footer0(T: number) {
   const p = ((cur.value.get(UNCAT) ?? 0) / T) * 100;
-  if (p <= 0) return { text: "全部应用都分好类了", link: "" };
-  if (p < 5) return { text: "差不多都分好类了", link: "分类" };
-  return { text: `${frac(p)}${fracOf(p).k === "pct" ? " " : ""}的时间还没分类`, link: "去分类" };
+  if (p <= 0) return { text: t("ov.cats.done"), link: "" };
+  if (p < 5) return { text: t("ov.cats.nearlyDone"), link: t("ov.cats.goShort") };
+  return { text: cap(t(fracOf(p).k === "pct" ? "ov.cats.left.pct" : "ov.cats.left.word", { f: frac(p) })), link: t("ov.cats.go") };
 }
 /** the footer words that fit next to the link: all of it, else without the idle lead, else none */
 const footText = computed(() => {
@@ -251,8 +258,8 @@ const dimRow = (r: Row) => hoverKey.value != null && hoverKey.value !== r.key;
 
 /** "大约一半多的时间" / "大约 16% 的时间" */
 function shareWords(q: number): string {
-  const f = frac(q * 100);
-  return fracOf(q * 100).k === "pct" ? `大约 ${f} 的时间` : `大约${f}的时间`;
+  const p = q * 100;
+  return cap(t(fracOf(p).k === "pct" ? "ov.cats.tip.share.pct" : "ov.cats.tip.share.word", { f: frac(p) }));
 }
 function rowTip(r: Row): string {
   const T = total.value;
@@ -265,17 +272,18 @@ function rowTip(r: Row): string {
   }
   if (r.key !== UNCAT && props.norm) {
     const u = r.u;
-    const s = lowData.value ? `${refWord.value} ${tot(u)}` : r.unused ? `${refWord.value} ${tot(u)}，这次没用过` : `${vsLong(r.x, u, refWord.value)}（${refWord.value} ${tot(u)}）`;
-    lines.push(`<div style="font-size:11px;line-height:16px;color:var(--popover-foreground);margin-top:2px">${esc(s)}</div>`);
+    const p = { ref: refWord.value, dur: tot(u) };
+    const s = lowData.value ? t("cmp.total", p) : r.unused ? t("ov.cats.tip.unused", p) : t("ov.cats.tip.vs", { ...p, vs: vsLong(r.x, u, props.base) });
+    lines.push(`<div style="font-size:11px;line-height:16px;color:var(--popover-foreground);margin-top:2px">${esc(cap(s))}</div>`);
   }
   if (T > 0 && r.x > 0) lines.push(`<div style="font-size:11px;line-height:16px;color:var(--muted-foreground)">${esc(shareWords(r.x / T))}</div>`);
   const top = r.apps.slice(0, 5);
   if (top.length) {
     lines.push(tipDivider());
     for (const a of top) lines.push(tipAppRow(a.app, tot(a.seconds)));
-    if (r.apps.length > 5) lines.push(`<div style="font-size:11px;color:var(--muted-foreground)">还有 ${r.apps.length - 5} 个应用</div>`);
+    if (r.apps.length > 5) lines.push(`<div style="font-size:11px;color:var(--muted-foreground)">${esc(tn("ov.cats.tip.more", r.apps.length - 5))}</div>`);
   }
-  if (r.key === UNCAT) lines.push(`<div style="font-size:11px;color:var(--muted-foreground);margin-top:3px">点一下去分类</div>`);
+  if (r.key === UNCAT) lines.push(`<div style="font-size:11px;color:var(--muted-foreground);margin-top:3px">${esc(t("ov.cats.tip.go"))}</div>`);
   return tip(head, ...lines);
 }
 function segTip(id: number): string {
@@ -287,7 +295,7 @@ function segTip(id: number): string {
   const T = total.value;
   return tip(
     tipRow(colorOf(id), nameOf(id), tot(x), { strong: true }),
-    props.norm && u > 0 ? `<div style="font-size:11px;line-height:16px;color:var(--popover-foreground);margin-top:2px">${esc(`${refWord.value} ${tot(u)}`)}</div>` : "",
+    props.norm && u > 0 ? `<div style="font-size:11px;line-height:16px;color:var(--popover-foreground);margin-top:2px">${esc(cap(t("cmp.total", { ref: refWord.value, dur: tot(u) })))}</div>` : "",
     T > 0 ? `<div style="font-size:11px;line-height:16px;color:var(--muted-foreground)">${esc(shareWords(x / T))}</div>` : "",
     ...(appsBy.value.get(id) ?? []).slice(0, 5).flatMap((a, i) => (i === 0 ? [tipDivider(), tipAppRow(a.app, tot(a.seconds))] : [tipAppRow(a.app, tot(a.seconds))])),
   );
@@ -340,7 +348,7 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
             </div>
           </div>
           <div v-if="!compact" class="cs-line u">
-            <span class="cs-lb">平时</span>
+            <span class="cs-lb">{{ t("detail.usual") }}</span>
             <div class="cs-bar thin">
               <div v-for="s in usualSegs" :key="s.id" class="cs-seg" :class="{ uc: s.id === 0, dim: dimSeg(s.id) }" :style="segStyle(s, true)" />
             </div>
@@ -376,12 +384,12 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
               </template>
             </span>
             <span class="cs-t tnum">{{ tot(r.x) }}</span>
-            <span v-if="wide && !lowData" class="cs-u tnum">{{ r.key === 0 || !norm ? "" : `平时 ${tot(r.u)}` }}</span>
+            <span v-if="wide && !lowData" class="cs-u tnum">{{ r.key === 0 || !norm ? "" : t("detail.usualDur", { dur: tot(r.u) }) }}</span>
             <span class="cs-w">{{ word(r) }}</span>
           </button>
         </div>
 
-        <div v-if="lowLine" class="cs-low">今天才用了 {{ tot(total) }}</div>
+        <div v-if="lowLine" class="cs-low">{{ t("ov.cats.low", { dur: tot(total) }) }}</div>
         <div class="cs-sp" />
         <div v-if="footer.text" class="cs-foot">
           <span v-if="footText" class="cs-ft">{{ footText }}</span>

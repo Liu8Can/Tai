@@ -9,6 +9,7 @@
 // old column-sum strip is gone — it read as a clipped extra row and only repeated the footer's "最常在 x 点".
 // A past day without records collapses into one dashed "无记录" bar; future days are outlined.
 import { computed, ref, watchEffect } from "vue";
+import { t } from "../../i18n";
 import { dateText } from "../../i18n/fmt";
 import { useSize } from "./useSize";
 import { hideTip, hourRange, quantileLevels, showTip, tip, tipAppRow, tipRow, tipSub, tipTitle } from "../../lib/charts";
@@ -91,7 +92,7 @@ watchEffect(() => {
   if (!h) return;
   const day = props.days[h.r];
   const v = grid.value[h.r]?.[h.c] ?? 0;
-  const head = tip(tipTitle(`${props.titles[h.r] ?? day} · ${hourRange(h.c)}`), tipRow(`var(--heat-${Math.max(1, level.value(v))})`, props.valueLabel ?? "时长", v > 0 ? durShort(v) : "无记录"));
+  const head = tip(tipTitle(`${props.titles[h.r] ?? day} · ${hourRange(h.c)}`), tipRow(`var(--heat-${Math.max(1, level.value(v))})`, props.valueLabel ?? t("common.duration"), v > 0 ? durShort(v) : t("chart.noneDay")));
   let tail = "";
   if (v > 0 && props.tipOf) {
     tail = props.tipOf(h.r, h.c);
@@ -135,7 +136,7 @@ function onClick(ev: MouseEvent, r: number, c: number) {
             @click="onClick($event, r, c - 1)"
           />
         </span>
-        <span v-else-if="row" class="none-row">无记录</span>
+        <span v-else-if="row" class="none-row">{{ t("chart.noneDay") }}</span>
         <span v-else class="cells">
           <span v-for="c in 24" :key="c" class="c fut" />
         </span>
@@ -147,7 +148,7 @@ function onClick(ev: MouseEvent, r: number, c: number) {
       </span>
       <span />
     </div>
-    <div v-if="empty" class="none">这段时间没有记录</div>
+    <div v-if="empty" class="none">{{ t("common.noRecords") }}</div>
   </div>
 </template>
 

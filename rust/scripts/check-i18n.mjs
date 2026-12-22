@@ -57,7 +57,7 @@ const base = (tb, k) => (isPlural(tb, k) ? k.replace(PLURAL, '') : k);
 const placeholders = (s) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
 const marks = (s) => ['**', '[[', '((', '))', ']]'].map((m) => s.split(m).length - 1).join(' ');
 /** Order and choice of the parts differ by language here: the placeholders only have to be known ones. */
-const FREE = /^(date|clock|num|period)\.|^ins\.gap\./;
+const FREE = /^(date|clock|num|period)\.|^ins\.gap\.|^vs\.rare$/;
 
 const zhBases = new Map(Object.keys(zh).map((k) => [base(zh, k), k]));
 for (const code of codes) {
