@@ -283,16 +283,18 @@ const BG_SYS: &[&str] = &[
     "Host", "Broker", "Surrogate", "Service", "服务", "rundll32", "regsvr32", "dllhost", "WerFault", "问题报告", "crashpad",
     "WebView", "webview", "AppEx", "helper", "Helper", "msiexec",
 ];
+/// The words match, but it is something the user opens: WeChat mini programs (#161).
+const BG_NEVER: &[&str] = &["WeChatAppEx"];
 /// Apps used at least this long (all time) are never background, except [`BG_ALWAYS`].
 pub const BG_MAX_TOTAL_SECONDS: i64 = 50 * 3600;
 /// Matched apps that stay background however long they ran.
-const BG_ALWAYS: &[&str] = &["steamwebhelper", "WeChatAppEx"];
+const BG_ALWAYS: &[&str] = &["steamwebhelper"];
 
 /// "后台程序" rule (design 14 §7.5), shared by the Apps list and its charts so their numbers agree:
 /// the process name or description contains an installer / system-helper word AND the app was used
-/// less than 50 h in total (steamwebhelper / WeChatAppEx: always).
+/// less than 50 h in total (steamwebhelper: always, WeChatAppEx: never).
 pub fn is_background_app(process: &str, description: &str, total_seconds: i64) -> bool {
-    if total_seconds >= BG_MAX_TOTAL_SECONDS && !BG_ALWAYS.contains(&process) {
+    if BG_NEVER.contains(&process) || (total_seconds >= BG_MAX_TOTAL_SECONDS && !BG_ALWAYS.contains(&process)) {
         return false;
     }
     BG_JUNK.iter().chain(BG_SYS).any(|w| process.contains(w) || description.contains(w))

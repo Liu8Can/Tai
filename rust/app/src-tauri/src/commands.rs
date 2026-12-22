@@ -8,10 +8,11 @@ use serde::Serialize;
 use serde_json::json;
 use tai_core::cat_io::{self, CategoryFile, CategoryImport, FileError};
 use tai_core::config::{Config, Reminder, ReminderKind};
-use tai_core::filter::url_entry;
+use tai_core::filter::{can_record_title, process_key, url_entry};
 use tai_core::models::*;
 use tai_core::reminders::ReminderInfo;
 use tai_core::rules::{Draft, RuleKind, RulePreview, SaveError, SavedCategory};
+use tai_core::title_store::AppWindows;
 use tai_core::tracker::{Shared, Status};
 use tauri::{AppHandle, Manager, State};
 
@@ -269,6 +270,8 @@ pub struct IgnoreState {
     ignored: bool,
     by_regex: bool,
     white_listed: bool,
+    /// Window titles of this app: `on`, `off` = on the user's list, `never` = not recorded for any or never for this one.
+    titles: &'static str,
 }
 
 #[tauri::command]
@@ -278,10 +281,19 @@ pub fn app_ignore_state(st: State<AppState>, process: String, exe_path: String) 
     let same = |p: &String| p.trim().to_lowercase() == process.to_lowercase();
     let exact = cfg.behavior.ignore_process_list.iter().any(same);
     let any = st.shared.filter.read().is_app_ignored(&process, &exe_path);
+    let key = process_key(&process);
+    let titles = if !cfg.behavior.is_window_title_enabled || !can_record_title(&process) {
+        "never"
+    } else if cfg.behavior.title_ignore_process_list.iter().any(|p| process_key(p) == key) {
+        "off"
+    } else {
+        "on"
+    };
     IgnoreState {
         ignored: any,
         by_regex: any && !exact,
         white_listed: cfg.behavior.process_white_list.iter().any(same),
+        titles,
     }
 }
 
@@ -301,6 +313,7 @@ fn toggle_list(app: &AppHandle, st: &State<AppState>, which: &str, value: String
         "ignoreUrl" => &mut cfg.behavior.ignore_url_list,
         "whiteList" => &mut cfg.behavior.process_white_list,
         "urlWhiteList" => &mut cfg.behavior.url_white_list,
+        "titleIgnore" => &mut cfg.behavior.title_ignore_process_list,
         _ => return Err(crate::diagnostics::ipc_fail("(argument)", format!("bad list {which}"))),
     };
     // Other ways to write the same entry go too: process lists match case-insensitively, so removing "EXCEL" also drops
@@ -308,6 +321,7 @@ fn toggle_list(app: &AppHandle, st: &State<AppState>, which: &str, value: String
     list.retain(|v| match which {
         "ignoreUrl" => v != &value,
         "urlWhiteList" => url_entry(v) != url_entry(&value),
+        "titleIgnore" => process_key(v) != process_key(&value),
         _ => v.trim().to_lowercase() != value.to_lowercase(),
     });
     if on {
@@ -490,6 +504,7 @@ pub fn url_ignore_state(st: State<AppState>, domain: String) -> IgnoreState {
         ignored: exact || f.is_url_ignored(&domain),
         by_regex: !exact && f.is_url_regex_ignored(&domain),
         white_listed: cfg.behavior.url_white_list.iter().any(|u| url_entry(u) == url_entry(&domain)),
+        titles: "never",
     }
 }
 
@@ -542,6 +557,18 @@ pub fn title_notice_shown(st: State<AppState>) -> R<Config> {
         st.shared.set_config(config.clone());
     }
     Ok(config)
+}
+
+/// The windows of an app, those of the period first.
+#[tauri::command(async)]
+pub fn app_windows(st: State<AppState>, app_id: i64, start: String, end: String) -> R<AppWindows> {
+    shared(&st).db.app_windows(app_id, d(&start)?, d(&end)?).map_err(e("app_windows"))
+}
+
+/// Delete one window of an app: its title and what belongs to it. The time of the app stays.
+#[tauri::command(async)]
+pub fn delete_window(st: State<AppState>, app_id: i64, name: String) -> R<()> {
+    shared(&st).db.delete_window(app_id, &name).map(drop).map_err(e("delete_window"))
 }
 
 /// How many different window titles are recorded.

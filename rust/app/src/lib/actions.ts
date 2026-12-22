@@ -4,7 +4,7 @@ import { t, tn } from "../i18n";
 import { dateRange } from "../i18n/fmt";
 import { api, type App, type ClearScope, type WebSite } from "./api";
 import { periodShort } from "./detail";
-import { state, toast, fail, loadSiteAppCats, saveConfig } from "./store";
+import { state, toast, toastAction, fail, loadSiteAppCats, saveConfig } from "./store";
 import { confirm, copyText, openMenu, prompt, type MenuEntry } from "./ui";
 import { NEW_CATEGORY } from "./newCategory";
 import { appTarget, reminderItem, siteTarget } from "./reminders";
@@ -55,6 +55,23 @@ export async function toggleWhiteApp(a: App, on: boolean) {
   await api.setListEntry("whiteList", a.name, on).catch(fail);
   state.config = await api.config();
   toast(t(on ? "toast.whiteAdded" : "toast.whiteRemoved"));
+}
+
+/** Record the window titles of an app or not. `after`: the titles it has were deleted; without it there are none. */
+export async function toggleAppTitles(a: App, on: boolean, after?: () => void) {
+  try {
+    await api.setListEntry("titleIgnore", a.name, !on);
+    state.config = await api.config();
+  } catch (e) {
+    return fail(e);
+  }
+  const text = t(on ? "toast.titlesOn" : "toast.titlesOff", { name: displayName(a) });
+  if (on || !after) return toast(text);
+  toastAction(text, t("toast.titlesOff.delete"), async () => {
+    await api.clearTitles(a.id);
+    toast(t("common.deleted"));
+    after();
+  });
 }
 
 export async function toggleIgnoreSite(s: WebSite, on: boolean) {

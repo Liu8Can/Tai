@@ -73,7 +73,27 @@ export interface WebSummary {
 /** Tracker state. "paused" = recording paused by the user (runtime only; a restart records again). */
 /** `error`: the tracker's ticks keep failing (it keeps retrying; see the log). */
 export interface Status { state: "idle" | "tracking" | "away" | "locked" | "paused" | "error"; process: string | null }
-export interface IgnoreState { ignored: boolean; byRegex: boolean; whiteListed: boolean }
+export interface IgnoreState {
+  ignored: boolean;
+  byRegex: boolean;
+  whiteListed: boolean;
+  /** Window titles of an app: `off` = on the user's list, `never` = switched off for all, or never for this one. */
+  titles: "on" | "off" | "never";
+}
+/** One window of an app (windows with the same title are one); `last` = the hour, yyyy-MM-dd HH:00:00. */
+export interface WindowRow { name: string; secs: number; last: string }
+export interface AppWindows {
+  /** Used in the period, longest first; at most 1,000. */
+  rows: WindowRow[];
+  /** Not used in the period, with their time of all records; as many. */
+  older: WindowRow[];
+  count: number;
+  olderCount: number;
+  /** The app's time in the period; what the next two leave of it has no title recorded. */
+  appSecs: number;
+  namedSecs: number;
+  otherSecs: number;
+}
 export interface AppInfo {
   version: string;
   dataDir: string;
@@ -612,7 +632,7 @@ export interface DetailQuery { start: string; end: string; prevStart: string; pr
 /** The language to show and the ones to choose from (code + own name). */
 export interface UiLanguage { code: string; list: { code: string; name: string }[] }
 export type SeriesKind = "hour" | "day" | "month";
-export type ListName = "ignoreProcess" | "ignoreUrl" | "whiteList" | "urlWhiteList";
+export type ListName = "ignoreProcess" | "ignoreUrl" | "whiteList" | "urlWhiteList" | "titleIgnore";
 
 export const isTauri = "__TAURI_INTERNALS__" in window;
 
@@ -772,6 +792,9 @@ export const api = {
   /** The notice is on the screen: window titles are recorded from now on. Resolves with the settings. */
   titleNoticeShown: () => call<Config>("title_notice_shown"),
   titleCount: () => call<number>("title_count"),
+  appWindows: (appId: number, start: string, end: string) => call<AppWindows>("app_windows", { appId, start, end }),
+  /** Its title and what belongs to it; the time of the app stays. */
+  deleteWindow: (appId: number, name: string) => change<void>("delete_window", { appId, name }),
   /** Of one app, or of all. */
   clearTitles: (appId?: number) => change<void>("clear_titles", { appId }),
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),

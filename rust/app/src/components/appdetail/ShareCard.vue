@@ -164,8 +164,9 @@ function onTap(L: L, x: number) {
     <template #title>
       <span>{{ t("detail.share.title") }}</span>
       <span class="hero">{{ Math.round(cur) }}%</span>
-      <span v-if="med != null" class="chip" :class="{ up: cur > med * 1.3 }">{{ t("detail.usualPct", { p: Math.round(med) }) }}</span>
+      <span v-if="med != null && !(narrow && $slots.tools)" class="chip" :class="{ up: cur > med * 1.3 }">{{ t("detail.usualPct", { p: Math.round(med) }) }}</span>
     </template>
+    <template v-if="$slots.tools" #tools><slot name="tools" /></template>
     <template #default="{ w, h }">
       <template v-for="L in [layout(w, h)]" :key="'l'">
         <Plot :w="w" :h="h" :shapes="L.shapes" pointer @move="(x, y, ev) => onMove(L, x, y, ev)" @tap="(x) => onTap(L, x)" />

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 // Left column, top (vA gen.py ident()): icon + name (pencil = 设别名) + process, the exe path (click = copy), one action
-// row (改分类 select · 打开所在文件夹 · 忽略 · ⋯ with 启动 / 复制 / 白名单 / 清空统计), then 全部记录 — plain key/value rows
+// row (改分类 select · 打开所在文件夹 · 忽略 · ⋯ with 启动 / 复制 / 窗口标题 / 白名单 / 清空统计), then 全部记录 — plain key/value rows
 // that ignore the period. Rows that do not fit the card are dropped from the end; spare room stretches them (≤ 30 px).
 import { computed, ref } from "vue";
 import { lang, t } from "../../i18n";
 import { api, type App, type DetailFacts, type IgnoreState } from "../../lib/api";
-import { clearAppData, clearEntries, displayName, editAppAlias, toggleIgnoreApp, toggleWhiteApp } from "../../lib/actions";
+import { clearAppData, clearEntries, displayName, editAppAlias, toggleAppTitles, toggleIgnoreApp, toggleWhiteApp } from "../../lib/actions";
 import { appCats } from "../../lib/charts";
 import { fail, state, toast } from "../../lib/store";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
@@ -27,6 +27,8 @@ const props = defineProps<{
   ig: IgnoreState | null;
   /** The page period, for 清空所选时段统计. */
   sel: Sel;
+  /** It has window titles. */
+  titled?: boolean;
 }>();
 const emit = defineEmits<{ changed: []; cleared: [] }>();
 
@@ -41,6 +43,7 @@ const catOptions = computed<SelectOption<number>[]>(() => {
   ];
 });
 const catValue = computed(() => (state.categories.some((c) => c.id === props.app.categoryId) ? props.app.categoryId : 0));
+const titlesOff = computed(() => props.ig?.titles === "off");
 const whiteOn = computed(() => !!state.config?.Behavior.IsWhiteList);
 
 async function setCategory(v: string | number | null) {
@@ -82,6 +85,15 @@ function more(ev: MouseEvent) {
     reminderItem(appTarget(a)),
     { label: t("menu.list.copyProcess"), icon: "copy", run: () => copyText(a.name).then(() => toast(t("common.copied"))) },
     { label: t("menu.copyAppPath"), icon: "copy", disabled: !a.file, run: () => copyText(a.file).then(() => toast(t("common.copied"))) },
+    ...(props.ig && props.ig.titles !== "never"
+      ? [
+          {
+            label: t(titlesOff.value ? "menu.titlesOn" : "menu.titlesOff"),
+            icon: titlesOff.value ? "eye" : "eyeoff",
+            run: () => toggleAppTitles(a, titlesOff.value, props.titled ? () => emit("changed") : undefined),
+          },
+        ]
+      : []),
     ...(whiteOn.value
       ? [
           {

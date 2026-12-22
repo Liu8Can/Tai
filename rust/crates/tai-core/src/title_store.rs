@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 use anyhow::Result;
 use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
 
 use crate::cleared::{Cleared, Writes};
 use crate::db::{fmt_dt, Db};
@@ -29,6 +30,50 @@ pub(crate) const OTHER: i64 = 0;
 
 /// `(clock hour, app id, title, seconds)`; no title = other windows.
 pub(crate) type WindowHour = (String, i64, Option<String>, i64);
+
+/// Rows of each list of [`AppWindows`].
+const MAX_WINDOWS: usize = 1000;
+
+/// One window of an app; windows with the same title are one.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowRow {
+    pub name: String,
+    pub secs: i64,
+    /// The last hour it was used in, `yyyy-MM-dd HH:00:00`.
+    pub last: String,
+}
+
+/// What an app's time in a period was made of ([`Db::app_windows`]).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppWindows {
+    /// Used in the period, the longest first, at most [`MAX_WINDOWS`].
+    pub rows: Vec<WindowRow>,
+    /// Windows from before or after the period only, with their time of all records; as many.
+    pub older: Vec<WindowRow>,
+    /// All of them, also those that are not in the lists.
+    pub count: usize,
+    pub older_count: usize,
+    /// The app's time in the period. What `named_secs` and `other_secs` leave of it has no title recorded.
+    pub app_secs: i64,
+    pub named_secs: i64,
+    pub other_secs: i64,
+}
+
+/// Seconds of a window and the last hour they are from.
+#[derive(Default, Clone, Copy)]
+struct Used {
+    secs: i64,
+    last: u32,
+}
+
+impl Used {
+    fn add(&mut self, secs: i64, hour: u32) {
+        self.secs += secs;
+        self.last = self.last.max(hour);
+    }
+}
 
 fn hour_key(t: NaiveDateTime) -> i64 {
     i64::from(day_slot(t.date()) + t.hour())
@@ -287,6 +332,62 @@ impl Db {
         log::info!("delete one window of app {app_id}: {n} row(s)");
         self.titles_changed();
         Ok(n)
+    }
+
+    /// The windows of an app, those of the period first.
+    pub fn app_windows(&self, app_id: i64, start: NaiveDate, end: NaiveDate) -> Result<AppWindows> {
+        let (lo, hi) = (day_slot(start), day_slot(end) + 23);
+        let c = self.conn();
+        let titles: Vec<(u32, String, i64)> = c
+            .prepare(
+                "SELECT l.Hour, COALESCE(t.Title,''), l.Time FROM TitleHourLogModels l LEFT JOIN WindowTitleModels t ON t.ID=l.TitleID
+                 WHERE l.AppModelID=?1 AND l.Time>0 AND l.Hour BETWEEN 0 AND 4294967295 ORDER BY l.Hour, l.Time DESC",
+            )?
+            .query_map([app_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let from = titles.first().map_or(lo, |t| t.0.min(lo));
+        let to = titles.last().map_or(hi, |t| t.0.max(hi));
+        let hours: HashMap<String, i64> = c
+            .prepare(&merged_hours("AND AppModelID=?3"))?
+            .query_map(params![slot_text(from), slot_text(to), app_id], |r| Ok((r.get(0)?, r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        drop(c);
+
+        let (first, last) = (slot_text(lo), slot_text(hi));
+        let mut out = AppWindows { app_secs: hours.iter().filter(|(h, _)| **h >= first && **h <= last).map(|(_, s)| s).sum(), ..Default::default() };
+        // title -> in the period, in all records
+        let mut used: HashMap<&str, (Used, Used)> = HashMap::new();
+        for g in titles.chunk_by(|a, b| a.0 == b.0) {
+            let hour = g[0].0;
+            let app_secs = hours.get(&slot_text(hour)).copied().unwrap_or(0);
+            for (t, secs) in g.iter().zip(fit_hour(app_secs, &g.iter().map(|t| t.2).collect::<Vec<_>>())) {
+                if secs <= 0 {
+                    continue;
+                }
+                let (now, ever) = used.entry(&t.1).or_default();
+                ever.add(secs, hour);
+                if (lo..=hi).contains(&hour) {
+                    now.add(secs, hour);
+                }
+            }
+        }
+        let row = |name: &str, u: Used| WindowRow { name: name.into(), secs: u.secs, last: slot_text(u.last) };
+        for (name, (now, ever)) in used {
+            if name.is_empty() {
+                out.other_secs = now.secs;
+            } else if now.secs > 0 {
+                out.named_secs += now.secs;
+                out.rows.push(row(name, now));
+            } else {
+                out.older.push(row(name, ever));
+            }
+        }
+        (out.count, out.older_count) = (out.rows.len(), out.older.len());
+        for list in [&mut out.rows, &mut out.older] {
+            list.sort_by(|a, b| b.secs.cmp(&a.secs).then_with(|| b.last.cmp(&a.last)).then_with(|| a.name.cmp(&b.name)));
+            list.truncate(MAX_WINDOWS);
+        }
+        Ok(out)
     }
 
     /// How many different windows are recorded, over all apps.
@@ -550,6 +651,71 @@ mod tests {
         assert!(fit_hour(10, &[]).is_empty());
     }
 
+    /// `name secs last` of a list, `yyyy-MM-dd HH`.
+    fn list(rows: &[WindowRow]) -> Vec<String> {
+        rows.iter().map(|r| format!("{} {} {}", r.name, r.secs, &r.last[..13])).collect()
+    }
+
+    #[test]
+    fn windows_of_an_app() {
+        let db = with_apps();
+        write(&db, "word", "年会.docx", "03 09:00:00", 700);
+        write(&db, "word", "合同.docx", "03 10:00:00", 60);
+        write(&db, "word", "娱乐稿.docx", "05 10:00:00", 900);
+        write(&db, "word", "合同.docx", "05 10:20:00", 1200);
+        db.record_app_duration("word", 300, at("05 10:50:00")).unwrap();
+        write(&db, "word", "娱乐稿.docx", "05 11:00:00", 900);
+        write(&db, "word", "合同.docx", "05 11:20:00", 600);
+        write(&db, "chat", "群聊", "05 10:00:00", 500);
+        // an hour that has less app time than titles now
+        db.conn().execute("UPDATE HoursLogModels SET Time=1000 WHERE AppModelID=1 AND DataTime='2026-01-05 11:00:00'", []).unwrap();
+
+        let w = db.app_windows(1, day(5), day(5)).unwrap();
+        assert_eq!(list(&w.rows), ["合同.docx 1600 2026-01-05 11", "娱乐稿.docx 1500 2026-01-05 11"]);
+        assert_eq!(list(&w.older), ["年会.docx 700 2026-01-03 09"]);
+        assert_eq!((w.count, w.older_count), (2, 1));
+        assert_eq!((w.app_secs, w.named_secs, w.other_secs), (3400, 3100, 0));
+
+        // both days; a window without a title is no row
+        write(&db, "word", "", "04 08:00:00", 50);
+        let w = db.app_windows(1, day(3), day(5)).unwrap();
+        assert_eq!(list(&w.rows), ["合同.docx 1660 2026-01-05 11", "娱乐稿.docx 1500 2026-01-05 11", "年会.docx 700 2026-01-03 09"]);
+        assert!(w.older.is_empty());
+        assert_eq!((w.app_secs, w.named_secs, w.other_secs), (4210, 3860, 50));
+
+        // a day without any, and an app without any
+        let w = db.app_windows(1, day(6), day(6)).unwrap();
+        assert_eq!((w.count, w.older_count, w.app_secs), (0, 3, 0));
+        db.ensure_app("game", "", "", "").unwrap();
+        db.record_app_duration("game", 90, at("05 10:00:00")).unwrap();
+        assert_eq!(db.app_windows(3, day(5), day(5)).unwrap(), AppWindows { app_secs: 90, ..Default::default() });
+
+        // deleting one window leaves the app's time
+        db.delete_window(1, "合同.docx").unwrap();
+        let w = db.app_windows(1, day(5), day(5)).unwrap();
+        assert_eq!(list(&w.rows), ["娱乐稿.docx 1800 2026-01-05 11"], "it no longer shares the hour");
+        assert_eq!((w.app_secs, w.named_secs), (3400, 1800));
+        assert_eq!(texts(&db), ["娱乐稿.docx", "年会.docx", "群聊"]);
+    }
+
+    #[test]
+    fn long_lists_are_cut_but_counted() {
+        let db = with_apps();
+        db.record_app_duration("word", 3000, at("05 10:00:00")).unwrap();
+        db.conn()
+            .execute_batch(
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1200)
+                   INSERT INTO WindowTitleModels (ID, AppModelID, Title) SELECT i, 1, 'w' || i FROM n;
+                 INSERT INTO TitleHourLogModels (AppModelID, Hour, TitleID, Time) SELECT 1, 2026010510, ID, 1 + (ID>1190) FROM WindowTitleModels;",
+            )
+            .unwrap();
+        let w = db.app_windows(1, day(5), day(5)).unwrap();
+        assert_eq!((w.rows.len(), w.count, w.named_secs), (1000, 1200, 1210));
+        assert_eq!((w.rows[0].secs, w.rows[10].secs), (2, 1));
+        let w = db.app_windows(1, day(6), day(6)).unwrap();
+        assert_eq!((w.older.len(), w.older_count), (1000, 1200));
+    }
+
     /// The day an app has its number of titles is asked for with every new one: the key must answer it.
     #[test]
     fn title_questions_use_the_key() {
@@ -558,6 +724,7 @@ mod tests {
         for sql in [
             "SELECT COUNT(DISTINCT TitleID) FROM TitleHourLogModels WHERE AppModelID=1 AND Hour>=2026010500 AND Hour<=2026010599",
             "SELECT ID FROM WindowTitleModels WHERE AppModelID=1 AND Title='a'",
+            "SELECT Hour, Time FROM TitleHourLogModels WHERE AppModelID=1 AND Time>0 ORDER BY Hour",
         ] {
             let mut s = c.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
             let plan: Vec<String> = s.query_map([], |r| r.get(3)).unwrap().map(Result::unwrap).collect();

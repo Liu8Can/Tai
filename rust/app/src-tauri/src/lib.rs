@@ -581,6 +581,8 @@ pub fn run() {
             commands::delete_web_category,
             commands::clear_range,
             commands::title_notice_shown,
+            commands::app_windows,
+            commands::delete_window,
             commands::title_count,
             commands::clear_titles,
             commands::ignored_data,

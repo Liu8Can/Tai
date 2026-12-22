@@ -1044,7 +1044,7 @@ mod tests {
         assert!(is_background_app("msedgewebview2", "Microsoft Edge WebView2", 49 * 3600));
         assert!(!is_background_app("msedgewebview2", "Microsoft Edge WebView2", 50 * 3600), ">= 50 h is never background");
         assert!(is_background_app("steamwebhelper", "Steam Client WebHelper", 500 * 3600), "always background");
-        assert!(is_background_app("WeChatAppEx", "", 500 * 3600));
+        assert!(!is_background_app("WeChatAppEx", "", 0) && !is_background_app("WeChatAppEx", "WeChatAppEx", 500 * 3600), "mini programs (#161)");
         assert!(!is_background_app("chrome", "Google Chrome", 10));
         // Case-sensitive like the mock: "SERVICE" is not a match, "Service" is.
         assert!(!is_background_app("x", "SERVICE", 10));
