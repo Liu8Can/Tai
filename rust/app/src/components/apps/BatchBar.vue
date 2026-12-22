@@ -29,7 +29,7 @@ function pick(id: number | null) {
     <button type="button" class="half" :title="t('apps.batch.clear')" :aria-label="t('apps.batch.clear')" @click="emit('clear')">
       <Icon name="minus" :size="10" :stroke="2.8" />
     </button>
-    <b class="tnum">{{ t("apps.batch.n", { n: count }) }}</b>
+    <b class="tnum">{{ t("common.nSelected", { n: count }) }}</b>
     <Popover v-model:open="open" placement="top" align="start" :offset="6">
       <template #trigger="{ toggle }">
         <button type="button" class="bb" :disabled="busy" @click="toggle">{{ t("menu.list.category") }}<Icon name="down" :size="10" :stroke="2.2" /></button>

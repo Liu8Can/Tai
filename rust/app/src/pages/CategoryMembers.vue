@@ -11,6 +11,7 @@
 // Every move (加入 / 移出 / 移到… / drag) records [(id, old category)] and offers 撤销 (lib/categories moveTo / undoMove).
 import { computed, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { t as tx, tn } from "../i18n";
 import { api, type App, type CatalogKind, type CategoryHours, type Lifelines, type MemberChange, type NearItem, type WebSite } from "../lib/api";
 import { appMenu, siteMenu } from "../lib/actions";
 import {
@@ -51,7 +52,6 @@ const router = useRouter();
 const myPath = route.path;
 const kind: CatalogKind = route.params.kind === "site" || route.params.kind === "web" ? "site" : "app";
 const catId = Number(route.params.id) || 0;
-const noun = kind === "app" ? "应用" : "网站";
 
 // ------------------------------------------------------------------ period (URL ?p=&d= · ?p=custom&s=&e=; default 周)
 const PERIODS: Period[] = ["day", "week", "month", "year", "custom"];
@@ -86,7 +86,7 @@ const info = computed(() => infos.value.find((c) => c.id === catId) ?? null);
 const cat = computed(() => info.value?.cat ?? null);
 const isUnc = catId === 0;
 const missing = computed(() => !isUnc && !info.value && (state.categories.length > 0 || state.webCategories.length > 0 || !!state.config));
-const catName = (id: number) => infos.value.find((c) => c.id === id)?.name ?? "未分类";
+const catName = (id: number) => infos.value.find((c) => c.id === id)?.name ?? tx("cat.uncategorized");
 
 // ------------------------------------------------------------------ data
 const items = shallowRef<CatalogItem[]>([]);
@@ -238,7 +238,7 @@ async function move(ids: number[], to: number, label: string) {
       ids.forEach((id) => s.delete(id));
       addedIds.value = s;
     }
-    showUndo(to === 0 && !isUnc ? `已把 ${label} 移出 ${catName(catId)}` : `已把 ${label} 移到 ${catName(to)}`, rec, added);
+    showUndo(to === 0 && !isUnc ? tx("members.removed", { name: label, cat: catName(catId) }) : tx("cats.moved", { name: label, cat: catName(to) }), rec, added);
     addPanel.value?.clearSel();
     await load(true);
   } catch (e) {
@@ -257,7 +257,7 @@ async function doUndo() {
       u.added.forEach((id) => s.delete(id));
       addedIds.value = s;
     }
-    toast("已撤销");
+    toast(tx("common.undone"));
     await load(true);
   } catch (e) {
     fail(e);
@@ -269,10 +269,10 @@ function pickTarget(ev: MouseEvent, ids: number[], label: string) {
   const list: MenuEntry[] = infos.value
     .filter((c) => c.id !== 0)
     .map((c) => ({ label: c.name, checked: c.id === only, run: () => void move(ids, c.id, label) }));
-  list.push("-", { label: "未分类", checked: only === 0, run: () => void move(ids, 0, label) });
+  list.push("-", { label: tx("cat.uncategorized"), checked: only === 0, run: () => void move(ids, 0, label) });
   // #160: a new category for these, then the same move (+ undo)
   list.push({
-    label: "新建分类…",
+    label: tx("menu.newCategory"),
     icon: "plus",
     run: async () => {
       const id = await createCategory(kind === "app" ? "app" : "web");
@@ -312,13 +312,13 @@ async function removeCategory() {
   const c = cat.value;
   if (!c) return;
   const n = rows.value.reduce((s, r) => s + r.ids.length, 0);
-  const ok = await confirm(`删除「${c.name}」？`, `它的 ${n} 个${noun}会回到未分类${reminderNote(kind, c.id)}`, { ok: "删除", danger: true });
-  if (!ok) return;
+  const what = tn(`members.delete.${kind}`, n, { note: reminderNote(kind, c.id) });
+  if (!(await confirm(tx("cats.delete.title", { name: c.name }), what, { ok: tx("common.delete"), danger: true }))) return;
   try {
     if (kind === "app") await api.deleteCategory(c.id);
     else await api.deleteWebCategory(c.id);
     await loadCategories();
-    toast(`已删除「${c.name}」`);
+    toast(tx("cats.deleted", { name: c.name }));
     router.replace({ path: "/categories", query: { ...selToQuery(sel.value, "p", "week"), kind } });
   } catch (e) {
     fail(e);
@@ -330,10 +330,10 @@ async function removeCategory() {
   <div class="cmp" :class="{ nar: narrow }">
     <Teleport to="#tb-title" defer>
       <span class="tb-crumb">
-        <IconButton icon="left" size="sm" title="返回分类" @click="back" />
-        <button v-if="!narrow" type="button" class="crumb" @click="back">分类</button>
+        <IconButton icon="left" size="sm" :title="tx('members.back')" @click="back" />
+        <button v-if="!narrow" type="button" class="crumb" @click="back">{{ tx("nav.categories") }}</button>
         <span v-if="!narrow" class="crumb-sep">/</span>
-        <span class="tb-nm truncate" :title="info?.name">{{ info?.name ?? (missing ? "找不到" : "…") }}</span>
+        <span class="tb-nm truncate" :title="info?.name">{{ info?.name ?? (missing ? tx("members.notFound") : "…") }}</span>
       </span>
     </Teleport>
     <Teleport to="#tb-period" defer>
@@ -341,8 +341,8 @@ async function removeCategory() {
     </Teleport>
 
     <div v-if="missing" class="nf">
-      <EmptyState icon="tag" title="找不到这个分类" description="它可能已经被删除了。">
-        <template #action><Button variant="primary" size="sm" icon="left" @click="back">回到分类</Button></template>
+      <EmptyState icon="tag" :title="tx('members.missing')" :description="tx('members.missing.note')">
+        <template #action><Button variant="primary" size="sm" icon="left" @click="back">{{ tx("members.missing.back") }}</Button></template>
       </EmptyState>
     </div>
 
@@ -367,7 +367,7 @@ async function removeCategory() {
               :kind="kind"
               :name="info.name"
               :color="info.color"
-              :pw="words.pw"
+              :within="words.within"
               :hours="hours"
               :changes="changes"
               :lookup="lookup"
@@ -404,7 +404,7 @@ async function removeCategory() {
             />
           </div>
           <div class="kw">
-            <MonthsStack :months="months" :rows="stack" :noun="noun" :busy="busy" />
+            <MonthsStack :months="months" :rows="stack" :kind="kind" :busy="busy" />
           </div>
         </template>
         <template v-else>
@@ -420,7 +420,7 @@ async function removeCategory() {
           :kind="kind"
           :backlog="backlog"
           :target="isUnc ? '' : info.name"
-          :pw="words.pw"
+          :within="words.within"
           :cat-name="catName"
           :lookup="lookup"
           :via="via"
@@ -437,7 +437,7 @@ async function removeCategory() {
             <Icon name="check" :size="13" />
             <span class="ut-t truncate">{{ undo.text }}</span>
             <span class="sp" />
-            <button type="button" class="ut-b" @click="doUndo">撤销</button>
+            <button type="button" class="ut-b" @click="doUndo">{{ tx("common.undo") }}</button>
           </div>
         </Transition>
       </div>

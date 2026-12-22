@@ -14,7 +14,7 @@ const scope = defineModel<Scope>({ required: true });
     <button type="button" role="tab" :aria-selected="scope === 'used'" :class="{ on: scope === 'used' }" @click="scope = 'used'">
       {{ usedLabel }}<em class="tnum" :class="{ wait: loading }">{{ used }}</em>
     </button>
-    <button type="button" role="tab" :aria-selected="scope === 'all'" :class="{ on: scope === 'all' }" @click="scope = 'all'">{{ t("apps.scope.all") }}</button>
+    <button type="button" role="tab" :aria-selected="scope === 'all'" :class="{ on: scope === 'all' }" @click="scope = 'all'">{{ t("common.all") }}</button>
     <button type="button" role="tab" :aria-selected="scope === 'stale'" :class="{ on: scope === 'stale' }" @click="scope = 'stale'">
       {{ t("apps.scope.stale") }}<em class="tnum" :class="{ wait: loading }">{{ stale }}</em>
     </button>

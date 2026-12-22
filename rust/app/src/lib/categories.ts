@@ -21,7 +21,7 @@ import { dateRange, dateText } from "../i18n/fmt";
 import { siteName } from "./actions";
 import { catalogRange, durShort, loadCatalog, shortName, type CatalogItem, type CatalogRange } from "./catalog";
 import { appCats, webCats } from "./charts";
-import { nonePrev, periodName, periodRef, prevName, prevRef } from "./period";
+import { nonePrev, periodIn, periodName, periodRef, prevName, prevRef } from "./period";
 import { state } from "./store";
 import { addDays, isLiveRange, parseYmd, rangeOf, rangeShort, today, ymd, type Sel } from "./time";
 
@@ -120,6 +120,8 @@ export function catNameWord(name: string): string {
 }
 /** 应用 / 网站 noun of a kind. */
 export const itemNoun = (k: CatalogKind) => tx(k === "app" ? "common.app" : "common.site");
+/** 3 个应用 / 3 个网站. */
+export const nItems = (k: CatalogKind, n: number) => tn(k === "app" ? "common.nApps" : "common.nSites", n);
 
 // ------------------------------------------------------------------ period wording (§9)
 
@@ -127,6 +129,8 @@ export interface CatWords {
   period: Sel["period"];
   /** 本期词 PW: 今天 / 这天 / 本周 / 那周 / 本月 / 11 月 / 今年 / 2025 年 / 这 28 天. */
   pw: string;
+  /** The same inside a sentence: 本周 / this week. */
+  within: string;
   /** 上期词 (legend / facts): 昨天这时 / 前一天 / 上周这时 / 上一周 / 11 月同期 / 10 月 / 去年同期 / 2024 年 / 前 28 天. */
   prev: string;
   /** Top-bar tag: `本周 · 12/14–12/20`. */
@@ -136,8 +140,9 @@ export interface CatWords {
 /** §9 words for a selection. Ranges + cuts come from `catalogRange(sel)` (lib/catalog). */
 export function catWords(sel: Sel): CatWords {
   const r = rangeOf(sel.period, sel.anchor, sel.end);
-  const pw = periodName(periodRef(sel, "cat"));
-  return { period: sel.period, pw, prev: prevName(prevRef(sel, "cat")), tag: `${pw} · ${rangeShort(r)}`, live: isLiveRange(r) };
+  const p = periodRef(sel, "cat");
+  const pw = periodName(p);
+  return { period: sel.period, pw, within: periodIn(p), prev: prevName(prevRef(sel, "cat")), tag: `${pw} · ${rangeShort(r)}`, live: isLiveRange(r) };
 }
 
 /** 比较词 of a ledger row (§2). `kind`: up = `--up` orange, down = muted, same = `--subtle`, none = nothing. */

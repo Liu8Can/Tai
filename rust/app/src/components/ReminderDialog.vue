@@ -145,7 +145,7 @@ function onClosed() {
           <span class="nm truncate">{{ c.t.name }}</span>
           <span class="sb truncate">{{ c.sub }}</span>
         </button>
-        <div v-if="!shown.length" class="none">{{ tx(loading ? 'common.loading' : q.trim() ? 'remind.noMatch' : 'remind.noChoice') }}</div>
+        <div v-if="!shown.length" class="none">{{ tx(loading ? 'common.loading' : q.trim() ? 'common.noMatch' : 'remind.noChoice') }}</div>
         <div v-else-if="found.length > MAX_ROWS" class="none">{{ tx('remind.more', { n: found.length - MAX_ROWS }) }}</div>
       </div>
     </template>

@@ -5,8 +5,9 @@
 // `本周没用，但近 30 天用过` + pale rows. 全部 view: every listable row by all-time seconds (windowed list), `上次 M/D`.
 // Rows drag onto the members table (DRAG_MIME). Footer (always there): ☑ 已选 N 个 · → 加入 社交 · 移到… ▾.
 import { computed, ref, watch } from "vue";
+import { t as tx, tn } from "../../i18n";
 import type { CatalogKind } from "../../lib/api";
-import { hintWord, lastText, sinceText, type Backlog, type UncRow } from "../../lib/categories";
+import { hintWord, lastText, nItems, sinceText, type Backlog, type UncRow } from "../../lib/categories";
 import { durShort, normText } from "../../lib/catalog";
 import AppIcon from "../AppIcon.vue";
 import Icon from "../Icon.vue";
@@ -21,7 +22,8 @@ const props = defineProps<{
   backlog: Backlog | null;
   /** This category's name (加入 X); "" on the 未分类 page (no 加入, only 移到…). */
   target: string;
-  pw: string;
+  /** The period inside a sentence: 本周 / this week. */
+  within: string;
   catName: (id: number) => string;
   lookup: (id: number) => { name: string; iconFile: string };
   /** Record id → short name of the member whose folder it shares (§8.5 `在 QQ 目录下`). */
@@ -37,7 +39,6 @@ const emit = defineEmits<{
   moveTo: [ev: MouseEvent, ids: number[], label: string];
 }>();
 
-const noun = computed(() => (props.kind === "app" ? "应用" : "网站"));
 type View = "used" | "all";
 const view = ref<View>("used");
 const q = ref("");
@@ -46,16 +47,17 @@ const q = ref("");
 const localRow = computed<UncRow | null>(() => {
   const b = props.backlog;
   if (props.kind !== "site" || !b || b.localUsed.length < 2) return null;
+  const name = tx("cats.local");
   return {
     ids: b.localUsed,
-    name: "本机地址",
-    short: "本机地址",
+    name,
+    short: name,
     period: 0,
     total: 0,
     recent: 0,
     first: "",
     last: "",
-    hint: { id: b.localUsed[0], name: "本机地址", total: 0, recent: 0, first: "", last: "", installer: false, local: true },
+    hint: { id: b.localUsed[0], name, total: 0, recent: 0, first: "", last: "", installer: false, local: true },
   };
 });
 const used = computed(() => props.backlog?.used ?? []);
@@ -63,8 +65,8 @@ const recent = computed(() => props.backlog?.recent ?? []);
 const all = computed(() => props.backlog?.all ?? []);
 const usedCount = computed(() => used.value.length + (localRow.value ? 1 : 0));
 const options = computed(() => [
-  { value: "used", label: `${props.pw}用过`, count: usedCount.value },
-  { value: "all", label: "全部", count: props.backlog?.allCount ?? 0 },
+  { value: "used", label: tx("cats.unc.used", { period: props.within }), count: usedCount.value },
+  { value: "all", label: tx("common.all"), count: props.backlog?.allCount ?? 0 },
 ]);
 
 const match = (r: UncRow) => {
@@ -132,7 +134,7 @@ function toggle(r: UncRow, on: boolean) {
 }
 const picked = computed(() => [...sel.value.values()]);
 const pickedIds = computed(() => picked.value.flatMap((r) => r.ids));
-const pickedLabel = computed(() => (picked.value.length === 1 ? picked.value[0].short : `${picked.value.length} 个${noun.value}`));
+const pickedLabel = computed(() => (picked.value.length === 1 ? picked.value[0].short : nItems(props.kind, picked.value.length)));
 const visible = computed(() => (scrolling.value ? allWindow.value.list : [...usedShown.value, ...recentFit.value]));
 const allOn = computed(() => picked.value.length > 0 && visible.value.every((r) => sel.value.has(rkey(r))));
 function toggleAll() {
@@ -156,11 +158,11 @@ defineExpose({ clearSel });
 
 // ------------------------------------------------------------------ rows
 function hintOf(r: UncRow): string {
-  if (r === localRow.value) return `${r.ids.length} 个${props.pw}用过`;
+  if (r === localRow.value) return tx("cats.unc.nLocal", { n: r.ids.length, period: props.within });
   return hintWord(props.kind, r, props.catName, (id) => props.lookup(id).name, narrow.value, props.via.get(r.ids[0]));
 }
 function dateOf(r: UncRow, dim: boolean): string {
-  if (dim) return "近 30 天";
+  if (dim) return tn("period.lastDays", 30);
   if (view.value === "all") return lastText(r.last);
   return sinceText(r.first);
 }
@@ -170,7 +172,7 @@ function timeOf(r: UncRow, dim: boolean): string {
 }
 function dragStart(r: UncRow, e: DragEvent) {
   const rows = sel.value.has(rkey(r)) ? picked.value : [r];
-  const load: DragLoad = { ids: rows.flatMap((x) => x.ids), label: rows.length === 1 ? rows[0].short : `${rows.length} 个${noun.value}` };
+  const load: DragLoad = { ids: rows.flatMap((x) => x.ids), label: rows.length === 1 ? rows[0].short : nItems(props.kind, rows.length) };
   e.dataTransfer?.setData(DRAG_MIME, JSON.stringify(load));
   e.dataTransfer?.setData("text/plain", load.label);
   if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
@@ -179,13 +181,13 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
 </script>
 
 <template>
-  <MCard :desc="`${pw}用过、还没归类的 · 拖过去或勾选`" foot-bar>
-    <template #title><span>从未分类里加</span></template>
+  <MCard :desc="tx('members.add.desc', { period: within })" foot-bar>
+    <template #title><span>{{ tx("members.add.title") }}</span></template>
     <template #tools>
       <Segmented v-model="view" size="sm" :options="options" />
     </template>
     <div class="srch">
-      <SearchInput v-model="q" size="sm" width="100%" :placeholder="`搜索未分类的${noun}`" />
+      <SearchInput v-model="q" size="sm" width="100%" :placeholder="tx(`members.add.search.${kind}`)" />
     </div>
     <div ref="box" class="rows" :class="{ scroll: scrolling, busy }" @scroll="onScroll">
       <template v-if="scrolling">
@@ -213,7 +215,7 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
             </template>
           </div>
         </div>
-        <div v-if="!allWindow.list.length" class="empty">{{ q ? "没有匹配的" : `没有未分类的${noun}` }}</div>
+        <div v-if="!allWindow.list.length" class="empty">{{ q ? tx("common.noMatch") : tx(`members.add.none.${kind}`) }}</div>
       </template>
       <template v-else>
         <div
@@ -226,7 +228,7 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
           <span class="grip"><Icon name="grip" :size="12" /></span>
           <span @click.stop><Checkbox :model-value="sel.has(rkey(localRow))" @change="(v: boolean) => toggle(localRow!, v)" /></span>
           <span class="loc"><Icon name="monitor" :size="12" /></span>
-          <span class="un">本机地址</span>
+          <span class="un">{{ localRow.short }}</span>
           <span class="uh">{{ hintOf(localRow) }}</span>
           <span class="sp" />
         </div>
@@ -251,11 +253,11 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
           <b class="ut">{{ timeOf(r, false) }}</b>
         </div>
         <button v-if="usedMore > 0" type="button" class="ur more" @click="expanded = true">
-          还有 {{ usedMore }} 个 · {{ durShort(usedRows.slice(usedShown.length).reduce((s, r) => s + r.period, 0)) }} ›
+          {{ tx("cats.unc.more", { n: usedMore, dur: durShort(usedRows.slice(usedShown.length).reduce((s, r) => s + r.period, 0)) }) }}
         </button>
-        <div v-if="!usedRows.length && !localRow" class="empty">{{ q ? "没有匹配的" : `${pw}没有用过未分类的${noun}` }}</div>
+        <div v-if="!usedRows.length && !localRow" class="empty">{{ q ? tx("common.noMatch") : tx(`members.add.noneUsed.${kind}`, { period: within }) }}</div>
         <template v-if="recentFit.length">
-          <div class="udiv">{{ pw }}没用，但近 30 天用过</div>
+          <div class="udiv">{{ tx("cats.unc.recent", { period: within }) }}</div>
           <div
             v-for="r in recentFit"
             :key="'r' + rkey(r)"
@@ -281,10 +283,10 @@ const iconOf = (r: UncRow) => (r === localRow.value ? "" : props.lookup(r.ids[0]
     </div>
     <template #foot>
       <Checkbox :model-value="allOn" :indeterminate="picked.length > 0 && !allOn" @change="toggleAll" />
-      <b class="selw">{{ picked.length ? `已选 ${picked.length} 个` : "没选" }}</b>
+      <b class="selw">{{ picked.length ? tx("common.nSelected", { n: picked.length }) : tx("members.add.nothing") }}</b>
       <span class="sp" />
-      <Button v-if="target" size="sm" variant="primary" icon="arrow-right" :disabled="!picked.length" @click="addPicked">加入 {{ target }}</Button>
-      <Button size="sm" icon-right="chevron-down" :disabled="!picked.length" @click="movePicked">移到…</Button>
+      <Button v-if="target" size="sm" variant="primary" icon="arrow-right" :disabled="!picked.length" @click="addPicked">{{ tx("members.add.to", { cat: target }) }}</Button>
+      <Button size="sm" icon-right="chevron-down" :disabled="!picked.length" @click="movePicked">{{ tx("menu.moveTo") }}</Button>
     </template>
   </MCard>
 </template>

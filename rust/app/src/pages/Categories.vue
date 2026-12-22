@@ -8,6 +8,7 @@
 // moveTo and show the undo toast (lib/store toastUndo) over the 未分类 card; everything reloads after a move.
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { t, tn } from "../i18n";
 import { api, type UncHint } from "../lib/api";
 import {
   catInfos,
@@ -16,7 +17,6 @@ import {
   fallbackRange,
   groupCatalog,
   isLowData,
-  itemNoun,
   knownCats,
   loadCatCatalog,
   loadCatPage,
@@ -220,15 +220,15 @@ async function move(ids: number[], to: number, label: string) {
   const k = kind.value;
   const known = knownCats(k);
   const target = catOfId(to, known);
-  const name = target ? (catInfos(k).find((c) => c.id === target)?.name ?? "") : "未分类";
+  const name = target ? (catInfos(k).find((c) => c.id === target)?.name ?? "") : t("cat.uncategorized");
   try {
     const rec = await moveTo(k, ids, target, rawCat);
     const b = uncBox.value?.getBoundingClientRect();
     toastUndo(
-      `已把 ${label} 移到 ${name}`,
+      t("cats.moved", { name: label, cat: name }),
       async () => {
         await undoMove(k, rec);
-        toast("已撤销");
+        toast(t("common.undone"));
         heatTick.value++;
         await load(true);
       },
@@ -261,13 +261,14 @@ async function onEditorClose(saved: boolean) {
 async function removeCat(id: number) {
   const row = page.value?.rows.find((r) => r.id === id);
   if (!row) return;
-  const ok = await confirm(`删除「${row.info.name}」？`, `它的 ${row.members} 个${itemNoun(kind.value)}会回到未分类${reminderNote(kind.value, id)}。`, { ok: "删除", danger: true });
-  if (!ok) return;
+  const name = row.info.name;
+  const what = tn(`cats.delete.${kind.value}`, row.members, { note: reminderNote(kind.value, id) });
+  if (!(await confirm(t("cats.delete.title", { name }), what, { ok: t("common.delete"), danger: true }))) return;
   try {
     if (kind.value === "app") await api.deleteCategory(id);
     else await api.deleteWebCategory(id);
     await loadCategories();
-    toast(`已删除「${row.info.name}」`);
+    toast(t("cats.deleted", { name }));
     await load(true);
   } catch (e) {
     fail(e);
@@ -275,7 +276,7 @@ async function removeCat(id: number) {
 }
 
 // ------------------------------------------------------------------ top bar
-const tbTitle = computed(() => `分类 · ${W.value.tag}`);
+const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
 </script>
 
 <template>
