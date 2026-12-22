@@ -123,11 +123,7 @@ const rows = computed<Row[]>(() => [
   { k: "关联", v: links.value.n ? `${links.value.live}/${links.value.n} 组生效` : "无", go: "links" },
   { k: "主题", v: THEME[props.cfg.General.Theme] ?? "跟随系统", go: "appearance" },
   { k: "默认页面", v: PAGE[props.cfg.General.StartPage] ?? "概览", go: "general" },
-  {
-    k: "开机自启",
-    v: props.cfg.General.IsStartatboot ? (props.cfg.General.IsStartupShowMainWindow ? "开启" : "仅托盘") : "关闭",
-    go: "startup",
-  },
+  { k: "开机自启", v: props.cfg.General.IsStartatboot ? "开启" : "关闭", go: "startup" },
 ]);
 </script>
 

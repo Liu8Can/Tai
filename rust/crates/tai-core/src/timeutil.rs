@@ -66,9 +66,30 @@ pub fn year_range(year: i32) -> (NaiveDate, NaiveDate) {
     )
 }
 
+/// A duration in the UI's words, same rules as `dur()` in app/src/lib/time.ts: `1小时 23分`, `45分钟`, `5分 10秒`, `8秒`.
+pub fn dur_text(seconds: i64) -> String {
+    let sec = seconds.max(0);
+    let (h, m, s) = (sec / 3600, sec % 3600 / 60, sec % 60);
+    match (h, m) {
+        (0, 0) => format!("{s}秒"),
+        (0, 1..=9) if s > 0 => format!("{m}分 {s}秒"),
+        (0, _) => format!("{m}分钟"),
+        (_, 0) => format!("{h}小时"),
+        _ => format!("{h}小时 {m}分"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durations_read_like_the_ui() {
+        let cases = [(-5, "0秒"), (8, "8秒"), (60, "1分钟"), (310, "5分 10秒"), (2710, "45分钟"), (7200, "2小时"), (7259, "2小时"), (11520, "3小时 12分")];
+        for (sec, text) in cases {
+            assert_eq!(dur_text(sec), text);
+        }
+    }
 
     fn dt(s: &str) -> NaiveDateTime {
         NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").unwrap()

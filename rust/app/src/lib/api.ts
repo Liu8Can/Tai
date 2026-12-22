@@ -133,7 +133,10 @@ export interface Config {
     /** Main window maximized when last closed / quit (new in 2.0; restored on start with IsSaveWindowSize). */
     IsWindowMaximized?: boolean;
     StartPage: number;
+    /** Applies when Tai is opened by hand; an autostart always stays in the tray. */
     IsStartupShowMainWindow: boolean;
+    /** Show the tray icon (new in 2.0, default true). Off: opening Tai again shows the window. */
+    ShowTrayIcon: boolean;
     IndexPageFrequentUseNum: number;
     IndexPageMoreNum: number;
     IsWebEnabled: boolean;

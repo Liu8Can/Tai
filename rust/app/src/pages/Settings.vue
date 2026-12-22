@@ -522,12 +522,15 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
         </SettingSection>
 
         <!-- 启动 -->
-        <SettingSection id="startup" :accent="SECTION_ACCENT.startup" title="启动" description="开机自启与托盘" footer="关闭窗口只会隐藏到托盘，统计不会中断。">
-          <SettingRow icon="power" label="开机自启动" description="登录 Windows 后在后台启动" keywords="自启 开机">
+        <SettingSection id="startup" :accent="SECTION_ACCENT.startup" title="启动" description="开机自启与托盘" footer="关闭窗口后 Tai 仍在后台运行，统计不会中断。">
+          <SettingRow icon="power" label="开机自启动" description="登录 Windows 后在后台启动" keywords="自启 开机 启动项 任务管理器">
             <template #control><Switch v-model="cfg.General.IsStartatboot" size="sm" /></template>
           </SettingRow>
-          <SettingRow icon="app" label="启动时显示主界面" description="关闭后，开机自启时只在托盘中运行" keywords="托盘 窗口" :disabled="!cfg.General.IsStartatboot">
+          <SettingRow icon="app" label="启动时显示主界面" description="自己打开 Tai 时显示窗口；开机自启时始终只在托盘中运行" keywords="托盘 窗口 自启 手动 最小化">
             <template #control><Switch v-model="cfg.General.IsStartupShowMainWindow" size="sm" /></template>
+          </SettingRow>
+          <SettingRow icon="eye" label="显示托盘图标" description="关闭后，再次打开 Tai 会显示窗口；退出在「关于」里" keywords="托盘 图标 隐藏 右下角 任务栏 通知区域">
+            <template #control><Switch v-model="cfg.General.ShowTrayIcon" size="sm" /></template>
           </SettingRow>
         </SettingSection>
 
@@ -652,7 +655,7 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
               v-model="cfg.Behavior.ProcessWhiteList"
               placeholder="进程名或正则表达式"
               file-name="whitelist.json"
-              empty-text="白名单为空时不统计任何应用"
+              empty-text="白名单为空时照常统计所有应用"
               io
             />
           </SettingRow>
@@ -721,7 +724,7 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
         </SettingSection>
 
         <!-- 关于 -->
-        <SettingSection id="about" :accent="SECTION_ACCENT.about" title="关于" description="版本与反馈" footer="关闭窗口只会隐藏到托盘；退出后将停止统计。">
+        <SettingSection id="about" :accent="SECTION_ACCENT.about" title="关于" description="版本与反馈" footer="关闭窗口后仍在后台统计；退出后将停止统计。">
           <SettingRow keywords="tai 版本 关于 rust tauri" class="about-row">
             <template #label>
               <span class="about">

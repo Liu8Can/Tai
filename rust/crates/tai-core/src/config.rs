@@ -21,6 +21,9 @@ pub struct General {
     /// 0 overview, 1 chart, 2 detail, 3 category.
     pub start_page: i32,
     pub is_startup_show_main_window: bool,
+    /// Show the tray icon (#389). Off: starting Tai again brings the window back. New in the Rust version; 1.x ignores
+    /// the unknown key.
+    pub show_tray_icon: bool,
     /// Option index: shows `value + 1` items.
     pub index_page_frequent_use_num: i32,
     /// Option index: shows `value + 1` items.
@@ -81,6 +84,7 @@ impl Default for General {
             is_window_maximized: false,
             start_page: 0,
             is_startup_show_main_window: true,
+            show_tray_icon: true,
             index_page_frequent_use_num: 2,
             index_page_more_num: 11,
             is_web_enabled: false,
@@ -205,7 +209,7 @@ impl Config {
         let (g, b) = (&self.general, &self.behavior);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), autostart {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), autostart {}, tray icon {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -218,6 +222,7 @@ impl Config {
             self.links.len(),
             self.links.iter().filter(|l| l.process_list.len() >= 2).count(),
             on(g.is_startatboot),
+            on(g.show_tray_icon),
             if g.log_level.is_empty() { "default" } else { g.log_level.as_str() },
         )
     }
@@ -238,6 +243,7 @@ impl Config {
         flag("whitelist", ob.is_white_list, nb.is_white_list);
         flag("hide ignored in stats", og.hide_ignored_in_stats, ng.hide_ignored_in_stats);
         flag("show window at startup", og.is_startup_show_main_window, ng.is_startup_show_main_window);
+        flag("tray icon", og.show_tray_icon, ng.show_tray_icon);
         flag("save window size", og.is_save_window_size, ng.is_save_window_size);
         let mut list = |name: &str, a: &[String], b: &[String]| {
             if a != b {
@@ -375,6 +381,8 @@ mod tests {
         assert_eq!(c.behavior.away_ms(), 5 * 60 * 1000, "a 1.x config (no key) keeps the 5 min away rule");
         assert!(c.behavior.overlay_process_list.is_empty());
         assert!(c.general.hide_ignored_in_stats, "a 1.x config (no key) hides ignored apps from statistics");
+        assert!(c.general.show_tray_icon, "a 1.x config (no key) keeps the tray icon");
+        assert!(serde_json::to_string(&c).unwrap().contains(r#""ShowTrayIcon":true"#));
         assert_eq!(c.general.theme_color, "#2b20d9");
 
         let dir = tempfile::tempdir().unwrap();

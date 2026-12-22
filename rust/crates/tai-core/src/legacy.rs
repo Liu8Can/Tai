@@ -512,6 +512,8 @@ pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
         }
     };
     c.general.is_startatboot = current.general.is_startatboot;
+    // 1.x always has a tray icon: keep 2.0's choice.
+    c.general.show_tray_icon = current.general.show_tray_icon;
     // 1.x has no log level: keep 2.0's (the running logger uses it, and the diagnostics must agree with the file).
     c.general.log_level = current.general.log_level.clone();
     Some(c)
@@ -823,9 +825,11 @@ mod tests {
         let before = std::fs::read(src.join("Data").join("AppConfig.json")).unwrap();
         let mut cur = Config::default();
         cur.general.log_level = "debug".into();
+        cur.general.show_tray_icon = false;
         let c = merged_config(&src, &cur).unwrap();
         assert!(!c.general.is_startatboot, "2.0's autostart choice is kept");
         assert_eq!(c.general.log_level, "debug", "2.0's log level is kept");
+        assert!(!c.general.show_tray_icon, "2.0's tray icon choice is kept");
         assert_eq!(c.general.theme, 1);
         assert_eq!(c.behavior.ignore_process_list, vec!["steam"]);
         assert!(merged_config(tmp.path(), &cur).is_none());

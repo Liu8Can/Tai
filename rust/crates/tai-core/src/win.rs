@@ -520,6 +520,51 @@ pub fn os_version() -> String {
     format!("{product} {display} (build {build}{ubr}, {arch})").replace("  ", " ")
 }
 
+/// Ask Windows to start Tai again (with `args`) after a crash or a hang it ended; Windows only does so for a process
+/// that ran for 60 s. Not after an update or a reboot: that is the autostart entry's job.
+pub fn register_restart(args: &str) -> windows::core::Result<()> {
+    use windows::Win32::System::Recovery::{RegisterApplicationRestart, RESTART_NO_PATCH, RESTART_NO_REBOOT};
+    unsafe { RegisterApplicationRestart(&windows::core::HSTRING::from(args), RESTART_NO_PATCH | RESTART_NO_REBOOT) }
+}
+
+/// Undo [`register_restart`] before a deliberate exit.
+pub fn unregister_restart() {
+    let _ = unsafe { windows::Win32::System::Recovery::UnregisterApplicationRestart() };
+}
+
+/// Where the tray icon is drawn. Any change (scaling, resolution, Explorer restarted) means the icon has to be set
+/// again, or Windows keeps showing a stretched copy (#206).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TaskbarDisplay {
+    taskbar: isize,
+    dpi: u32,
+    screen: (i32, i32),
+}
+
+impl TaskbarDisplay {
+    /// None while there is no taskbar (Explorer not started yet, or restarting).
+    pub fn current() -> Option<Self> {
+        use windows::Win32::UI::HiDpi::GetDpiForWindow;
+        use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+        unsafe {
+            let taskbar = FindWindowW(windows::core::w!("Shell_TrayWnd"), None).ok()?;
+            let dpi = GetDpiForWindow(taskbar);
+            (dpi > 0).then(|| Self { taskbar: taskbar.0 as isize, dpi, screen: (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) })
+        }
+    }
+
+    /// Side of the small icon at the taskbar's scaling, in pixels (16 at 100 %, 32 at 200 %).
+    pub fn icon_size(&self) -> u32 {
+        small_icon_size(self.dpi)
+    }
+}
+
+fn small_icon_size(dpi: u32) -> u32 {
+    use windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
+    use windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON;
+    unsafe { GetSystemMetricsForDpi(SM_CXSMICON, dpi) }.max(16) as u32
+}
+
 /// A modal error box (works before any window exists).
 pub fn error_box(title: &str, text: &str) {
     use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK, MB_SETFOREGROUND};
@@ -673,6 +718,11 @@ mod tests {
         for w in [WinTraits { tool: true, ..normal }, WinTraits { minimized: true, ..normal }] {
             assert!(!is_passthrough(&w, false) && !is_normal_target(&w), "{w:?}");
         }
+    }
+
+    #[test]
+    fn small_icon_follows_the_scaling() {
+        assert_eq!([96, 120, 144, 192].map(small_icon_size), [16, 20, 24, 32]);
     }
 
     #[test]

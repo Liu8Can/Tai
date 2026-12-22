@@ -56,7 +56,9 @@ onMounted(async () => {
 onBeforeUnmount(() => unlisten?.());
 const minimize = () => win?.minimize();
 const toggleMax = () => win?.toggleMaximize();
-const hide = () => win?.hide();
+// A close request: the shell hides the window to the tray, saves its size and tells store.ts to stop refreshing.
+const hide = () => win?.close();
+const closeTip = computed(() => (state.config?.General.ShowTrayIcon === false ? "关闭窗口" : "关闭到托盘"));
 </script>
 
 <template>
@@ -96,7 +98,7 @@ const hide = () => win?.hide();
         <button type="button" :title="maximized ? '还原' : '最大化'" :aria-label="maximized ? '还原' : '最大化'" @click="toggleMax">
           <Icon :name="maximized ? 'restore' : 'max'" :size="12" :stroke="1.5" />
         </button>
-        <button type="button" class="close" title="关闭到托盘" aria-label="关闭到托盘" @click="hide">
+        <button type="button" class="close" :title="closeTip" :aria-label="closeTip" @click="hide">
           <Icon name="close" :size="14" :stroke="1.5" />
         </button>
       </div>

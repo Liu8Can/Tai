@@ -75,7 +75,7 @@
 | [#173](https://github.com/woijfwefw/Tai/issues/173) | tai崩溃了，怎么办 | 不适用 | .NET 程序集缺失，2.0 不依赖 .NET |
 | [#174](https://github.com/woijfwefw/Tai/issues/174) | 程序打不开，小图标一直显示加载中请稍后... | 不适用 | 1.x 没解压导致加载卡住 |
 | [#178](https://github.com/woijfwefw/Tai/issues/178) | 开机启动是打开的，任务管理器里tai是运行的，但在右下角看不到图标，结束进程，重新双击打开出错 | 已解决 | 同 #167 |
-| [#182](https://github.com/woijfwefw/Tai/issues/182) | 点击固定在任务栏的图标无法打开 | 已解决 | 同 #172；开机自启时是否显示窗口可以在设置里选 |
+| [#182](https://github.com/woijfwefw/Tai/issues/182) | 点击固定在任务栏的图标无法打开 | 已解决 | 同 #172；开机自启时始终只在托盘中运行，「启动时显示主界面」只影响自己打开 Tai 的时候 |
 | [#183](https://github.com/woijfwefw/Tai/issues/183) | tai数据导出没manictime方便 | 仍存在 | 复制数据给大模型分析；只有 CSV 导出，没有复制到剪贴板（P3） |
 | [#185](https://github.com/woijfwefw/Tai/issues/185) | 周、月、年时间统计的自动计算 | 仍存在 | 周/月/年平均；详情页有“用的那天平均”（facts.ts），概览和分类页没有周期平均（P3） |
 | [#188](https://github.com/woijfwefw/Tai/issues/188) | 统计窗口空闲时长需求 | 不适用 | 统计应用在后台空闲的时长，超出 Tai 只统计前台使用的定位 |

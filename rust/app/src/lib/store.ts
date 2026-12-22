@@ -1,6 +1,7 @@
 // Small global store: config, categories, tracker status, live refresh tick, toasts.
 import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, isTauri, type Category, type Config, type Status, type WebCategory } from "./api";
 
 export const state = reactive({
@@ -124,6 +125,31 @@ function applyTheme() {
 media.addEventListener("change", applyTheme);
 watch(() => state.config?.General.Theme, applyTheme);
 
+// ------------------------------------------------------------------ window shown / hidden to the tray (#335)
+
+let shown = true;
+let poll: ReturnType<typeof setInterval> | undefined;
+async function loadStatus() {
+  try {
+    state.status = await api.status();
+  } catch {
+    /* ignore */
+  }
+}
+function setPolling(on: boolean) {
+  clearInterval(poll);
+  poll = on ? setInterval(loadStatus, 3000) : undefined;
+}
+/** Hidden: no status polling and no re-queries. Shown again: catch up with one refresh. */
+function setShown(v: boolean) {
+  if (v === shown) return;
+  shown = v;
+  setPolling(v);
+  if (!v) return;
+  loadStatus();
+  state.tick++;
+}
+
 // ------------------------------------------------------------------ boot
 
 export async function boot() {
@@ -140,18 +166,20 @@ export async function boot() {
   let pending = false;
   await listen("tai://updated", () => {
     // Coalesce bursts (one write per segment) into one refresh.
-    if (pending) return;
+    if (pending || !shown) return;
     pending = true;
     setTimeout(() => {
       pending = false;
-      state.tick++;
+      if (shown) state.tick++;
     }, 800);
   });
-  setInterval(async () => {
-    try {
-      state.status = await api.status();
-    } catch {
-      /* ignore */
-    }
-  }, 3000);
+  setPolling(true);
+  // Sent by the shell when the window is hidden to the tray or shown again; an autostart begins hidden.
+  let told = false;
+  await listen<boolean>("tai://visible", (e) => {
+    told = true;
+    setShown(e.payload);
+  });
+  const visible = await getCurrentWindow().isVisible();
+  if (!told) setShown(visible);
 }

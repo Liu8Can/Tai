@@ -7,16 +7,17 @@ mod diagnostics;
 mod insight_app;
 mod insight_web;
 mod legacy;
+mod tray;
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use parking_lot::Mutex;
 use tai_core::session::State as TrackState;
 use tai_core::tracker::{Shared, Status, Tracker};
 use tai_core::webserver::WebServer;
-use tai_core::{Config, Db};
+use tai_core::{diag, Config, Db};
 use tauri::http::{Request, Response, StatusCode};
 use tauri::menu::{Menu, MenuItem};
 use tauri::Wry;
@@ -38,6 +39,9 @@ pub struct AppState {
     pub geometry: Mutex<WindowGeometry>,
     /// Why the extension server is not running: None = running / switched off. Shown in Settings › 网站统计.
     pub web_error: Mutex<Option<WebError>>,
+    pub tray: Mutex<tray::TrayState>,
+    /// Start time of the previous run when it did not exit cleanly (crash, killed, power loss).
+    pub unclean_exit: OnceLock<String>,
 }
 
 /// Why the extension server could not start.
@@ -70,13 +74,12 @@ pub struct WindowGeometry {
 }
 
 pub const STATUS_EVENT: &str = "tai://status";
+/// Payload: whether the main window is shown (false = hidden, only running in the tray). The page cannot see it itself:
+/// hiding the window does not change `document.visibilityState`. lib/store.ts stops refreshing while hidden (#335).
+const VISIBLE_EVENT: &str = "tai://visible";
 
 fn pause_label(paused: bool) -> &'static str {
     if paused { "继续记录" } else { "暂停记录" }
-}
-
-fn tray_tooltip(paused: bool) -> &'static str {
-    if paused { "Tai · 已暂停" } else { "Tai" }
 }
 
 /// Reflect the pause state in the tray (menu label + tooltip). Safe from any thread.
@@ -84,9 +87,7 @@ fn sync_tray_pause(app: &AppHandle, paused: bool) {
     if let Some(item) = app.state::<AppState>().pause_item.lock().as_ref() {
         let _ = item.set_text(pause_label(paused));
     }
-    if let Some(tray) = app.tray_by_id("tai") {
-        let _ = tray.set_tooltip(Some(tray_tooltip(paused)));
-    }
+    tray::refresh_tooltip(app);
 }
 
 /// Pause/resume recording (runtime only). Waits until the tracker thread has applied it,
@@ -139,6 +140,7 @@ pub fn show_main_window(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+        let _ = app.emit(VISIBLE_EVENT, true);
     }
 }
 
@@ -301,6 +303,7 @@ pub fn run() {
     let root = root_dir();
     diagnostics::init_log(&root);
     log::info!("Tai {} starting, root {}", env!("CARGO_PKG_VERSION"), root.display());
+    diagnostics::enable_crash_restart();
 
     let config_path = root.join("Data").join("AppConfig.json");
     let config = Config::load(&config_path).unwrap_or_else(|e| {
@@ -332,14 +335,19 @@ pub fn run() {
             pause_item: Mutex::new(None),
             geometry: Mutex::new(WindowGeometry::default()),
             web_error: Mutex::new(None),
+            tray: Mutex::default(),
+            unclean_exit: OnceLock::new(),
         })
         .setup(move |app| {
             let handle = app.handle().clone();
+            // Here and not earlier: a second instance has already exited, it must not touch the marker.
+            diagnostics::mark_running(&handle);
 
             // Push "data changed" to the UI (throttled by the tracker's write cadence).
             let h2 = handle.clone();
             *shared.on_update.lock() = Some(Box::new(move || {
                 let _ = h2.emit("tai://updated", ());
+                tray::refresh_tooltip(&h2);
             }));
             // Push tracker status changes (state / foreground app / paused) to the UI.
             let h3 = handle.clone();
@@ -370,9 +378,9 @@ pub fn run() {
             let quit_i = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open_i, &pause_i, &quit_i])?;
             *app.state::<AppState>().pause_item.lock() = Some(pause_i);
-            TrayIconBuilder::with_id("tai")
-                .icon(app.default_window_icon().cloned().expect("window icon"))
-                .tooltip(tray_tooltip(paused))
+            TrayIconBuilder::with_id(tray::TRAY_ID)
+                .icon(tray::first_icon(&handle))
+                .tooltip("Tai")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, ev| match ev.id().as_ref() {
@@ -394,6 +402,11 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            tray::refresh_tooltip(&handle);
+            if !cfg.general.show_tray_icon {
+                tray::set_visible(&handle, false);
+            }
+            tray::start_watch(handle.clone());
 
             if let Some(w) = app.get_webview_window("main") {
                 if let Some((size, maximized)) = cfg.general.window_to_restore() {
@@ -408,7 +421,8 @@ pub fn run() {
                     }
                     *app.state::<AppState>().geometry.lock() = WindowGeometry { size, maximized };
                 }
-                if !self_start && cfg.general.is_startup_show_main_window {
+                // Without a tray icon a start by hand has to show something.
+                if !self_start && (cfg.general.is_startup_show_main_window || !cfg.general.show_tray_icon) {
                     let _ = w.show();
                     let _ = w.set_focus();
                 }
@@ -425,6 +439,7 @@ pub fn run() {
                     api.prevent_close();
                     track_geometry(window);
                     let _ = window.hide();
+                    let _ = window.app_handle().emit(VISIBLE_EVENT, false);
                     save_geometry(window.app_handle());
                 }
                 WindowEvent::Resized(_) => track_geometry(window),
@@ -538,12 +553,14 @@ pub fn run() {
     app.run(|handle, ev| match ev {
         // Tray 退出 / Settings 退出 (app.exit): the window still exists, read it once more (#392).
         RunEvent::ExitRequested { .. } => {
+            diagnostics::disable_crash_restart();
             if let Some(w) = handle.get_webview_window("main") {
                 track_geometry(&w.as_ref().window());
             }
             save_geometry(handle);
         }
         RunEvent::Exit => {
+            diagnostics::disable_crash_restart();
             // Also reached on system shutdown / restart (WM_ENDSESSION), which skips ExitRequested: save the geometry
             // last seen by the resize events.
             save_geometry(handle);
@@ -555,6 +572,7 @@ pub fn run() {
             if let Some(mut t) = st.tracker.lock().take() {
                 t.stop();
             }
+            diag::mark_stopped(&st.shared.data_dir);
             log::info!("Tai exited");
         }
         _ => {}
