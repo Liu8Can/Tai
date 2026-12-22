@@ -26,4 +26,3 @@ export const RULE_COLORS: Record<RuleKind, string> = {
   regex: "var(--chart-3)",
   bad: "var(--destructive)",
 };
-export const RULE_LABELS: Record<RuleKind, string> = { plain: "普通", regex: "正则", bad: "无效" };

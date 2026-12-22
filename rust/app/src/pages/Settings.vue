@@ -11,6 +11,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { open } from "@tauri-apps/plugin-dialog";
+import { t, tn } from "../i18n";
+import T from "../i18n/T";
+import { dateText } from "../i18n/fmt";
 import { api, type AppInfo, type Config } from "../lib/api";
 import { state, fail, saveConfig, SYSTEM_FONT, toast } from "../lib/store";
 import { confirm, copyText } from "../lib/ui";
@@ -33,6 +36,7 @@ import RuleStats from "../components/settings/RuleStats.vue";
 import UsageHistory from "../components/settings/UsageHistory.vue";
 import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
+import { START_PAGES, statusName, themeName } from "../components/settings/names";
 import { reloadUsage, sliceDays, useUsage } from "../components/settings/usage";
 import { QUERY_KEY, VIS_KEY } from "../components/settings/context";
 import { useWindowWidth } from "../components/apps/useWindowWidth";
@@ -104,7 +108,7 @@ async function refreshInfo(manual = false) {
   infoBusy.value = true;
   try {
     info.value = await api.info(manual);
-    if (manual) toast(info.value.webServerRunning ? "网站统计服务运行中" : "服务仍未启动", info.value.webServerRunning ? "info" : "error");
+    if (manual) toast(t(info.value.webServerRunning ? "set.srv.toastOn" : "set.srv.toastOff"), info.value.webServerRunning ? "info" : "error");
   } catch (e) {
     if (manual) fail(e);
   } finally {
@@ -113,26 +117,16 @@ async function refreshInfo(manual = false) {
 }
 
 // ------------------------------------------------------------------ options
-const PAGES: SelectOption<number>[] = [
-  { value: 0, label: "概览", icon: "home" },
-  { value: 1, label: "应用", icon: "app" },
-  { value: 2, label: "网站", icon: "globe" },
-  { value: 3, label: "分类", icon: "tag" },
-];
+const pages = computed<SelectOption<number>[]>(() => START_PAGES.map((p, i) => ({ value: i, label: t(p.label), icon: p.icon })));
 const range = (n: number): SelectOption<number>[] => Array.from({ length: n }, (_, i) => ({ value: i, label: String(i + 1) }));
 const FREQ = range(10); // C# GeneralModel Options "1..10" (stored as index 0–9)
 const MORE = range(30);
-const THEME_NAMES = ["浅色", "深色", "跟随系统"];
-const AWAY_MINUTES: SelectOption<number>[] = [1, 3, 5, 10, 15, 30].map((m) => ({ value: m, label: `${m} 分钟` }));
+const awayMinutes = computed<SelectOption<number>[]>(() => [1, 3, 5, 10, 15, 30].map((n) => ({ value: n, label: t("common.nMin", { n }) })));
 
 const ZOOMS: SegOption<number>[] = [100, 110, 125].map((v) => ({ value: v, label: `${v}%` }));
 
 // ------------------------------------------------------------------ font (外观)
-const FONTS: SegOption[] = [
-  { value: "default", label: "默认" },
-  { value: "system", label: "跟随系统" },
-  { value: "custom", label: "自定义" },
-];
+const fonts = computed<SegOption[]>(() => (["default", "system", "custom"] as const).map((v) => ({ value: v, label: t(`set.font.${v}`) })));
 /** 自定义 picked: stays so while the name is still empty (saved as 默认). */
 const customFont = ref(false);
 let lastFont = ""; // the name comes back after a look at the other two
@@ -170,17 +164,17 @@ const noMatch = computed(() => !!query.value.trim() && hidden.value.size === SEC
 
 // ------------------------------------------------------------------ index (left)
 const SECTIONS = [
-  { id: "general", label: "常规", icon: "settings" },
-  { id: "appearance", label: "外观", icon: "sun" },
-  { id: "startup", label: "启动", icon: "power" },
-  { id: "overview", label: "概览", icon: "home" },
-  { id: "web", label: "网站统计", icon: "globe" },
-  { id: "behavior", label: "行为", icon: "eyeoff" },
-  { id: "reminders", label: "提醒", icon: "bell" },
-  { id: "links", label: "关联", icon: "link" },
-  { id: "data", label: "数据", icon: "database" },
-  { id: "about", label: "关于", icon: "info" },
-] as const satisfies readonly { id: string; label: string; icon: string }[];
+  { id: "general", icon: "settings" },
+  { id: "appearance", icon: "sun" },
+  { id: "startup", icon: "power" },
+  { id: "overview", icon: "home" },
+  { id: "web", icon: "globe" },
+  { id: "behavior", icon: "eyeoff" },
+  { id: "reminders", icon: "bell" },
+  { id: "links", icon: "link" },
+  { id: "data", icon: "database" },
+  { id: "about", icon: "info" },
+] as const satisfies readonly { id: string; icon: string }[];
 type SectionId = (typeof SECTIONS)[number]["id"];
 /** Section accent colours (palette vars → live re-theme). */
 const SECTION_ACCENT: Record<SectionId, string> = {
@@ -196,33 +190,31 @@ const SECTION_ACCENT: Record<SectionId, string> = {
   about: "var(--chart-8)",
 };
 
+/** Groups with at least two apps: the others do nothing. */
+const liveLinks = computed(() => cfg.value?.Links.filter((l) => l.ProcessList.length >= 2).length ?? 0);
 /** Small right-aligned status per index item (iOS sidebar "detail"). */
 const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; dot?: boolean }>>>(() => {
   const c = cfg.value;
   if (!c) return {};
   const b = c.Behavior;
-  const live = c.Links.filter((l) => l.ProcessList.length >= 2).length;
   return {
-    appearance: { t: THEME_NAMES[c.General.Theme] ?? "跟随系统" },
-    startup: { t: c.General.IsStartatboot ? "自启" : "关" },
+    appearance: { t: themeName(c.General.Theme) },
+    startup: { t: t(c.General.IsStartatboot ? "set.idx.autostart" : "set.idx.off") },
     web: !c.General.IsWebEnabled
-      ? { t: "关" }
+      ? { t: t("set.idx.off") }
       : info.value
         ? info.value.webServerRunning
-          ? { t: "运行中", c: "var(--success)", dot: true }
+          ? { t: t("set.srv.on"), c: "var(--success)", dot: true }
           : info.value.sandbox
-            ? { t: "测试实例" }
-            : { t: "未启动", c: "var(--destructive)", dot: true }
+            ? { t: t("set.srv.test") }
+            : { t: t("set.srv.off"), c: "var(--destructive)", dot: true }
         : { t: "…" },
     behavior: { t: String(b.IgnoreProcessList.length + b.IgnoreURLList.length) },
     reminders: { t: String(c.Reminders.filter((r) => r.Enabled).length) },
-    links: { t: c.Links.length ? `${live}/${c.Links.length}` : "0" },
-    about: state.update ? { t: "有新版本", c: "var(--primary-text)", dot: true } : { t: info.value ? `v${info.value.version}` : "" },
+    links: { t: c.Links.length ? `${liveLinks.value}/${c.Links.length}` : "0" },
+    about: state.update ? { t: t("set.idx.update"), c: "var(--primary-text)", dot: true } : { t: info.value ? `v${info.value.version}` : "" },
   };
 });
-
-const STATUS_TEXT: Record<string, string> = { tracking: "正在记录", idle: "空闲", away: "离开中", locked: "已锁屏", paused: "已暂停记录", error: "记录出错" };
-const statusText = computed(() => STATUS_TEXT[state.status.state] ?? "空闲");
 
 // ------------------------------------------------------------------ scroll spy
 const active = ref<SectionId>("general");
@@ -322,13 +314,13 @@ const expDays = computed(() => days(expStart.value, expEnd.value));
 const clearDays = computed(() => days(clearStart.value, clearEnd.value));
 
 async function exportData() {
-  if (expStart.value > expEnd.value) return toast("开始日期不能晚于结束日期", "error");
-  const dir = await open({ directory: true, title: "选择导出位置" });
+  if (expStart.value > expEnd.value) return toast(t("set.range.wrong"), "error");
+  const dir = await open({ directory: true, title: t("set.export.pick") });
   if (typeof dir !== "string") return;
   exporting.value = true;
   try {
     const files = await api.exportData(dir, expStart.value, expEnd.value);
-    toast(`已导出 ${files.length} 个文件`);
+    toast(tn("set.export.done", files.length));
     api.openPath(dir).catch(() => {});
   } catch (e) {
     fail(e);
@@ -344,9 +336,9 @@ async function copyTable() {
   try {
     const text = await api.usageTable(expStart.value, expEnd.value, tableDaily.value);
     const rows = text.split("\n").length - 1; // the first line is the header
-    if (!rows) return toast("这段时间没有记录");
+    if (!rows) return toast(t("common.noRecords"));
     await copyText(text);
-    toast(`已复制 ${rows} 行`);
+    toast(tn("set.table.done", rows));
   } catch (e) {
     fail(e);
   } finally {
@@ -354,11 +346,11 @@ async function copyTable() {
   }
 }
 async function clearData() {
-  if (clearStart.value > clearEnd.value) return toast("开始日期不能晚于结束日期", "error");
+  if (clearStart.value > clearEnd.value) return toast(t("set.range.wrong"), "error");
   const ok = await confirm(
-    "清空数据",
-    `确定清空 ${clearStart.value} 至 ${clearEnd.value}（${clearDays.value} 天）的全部应用与网页统计吗？此操作无法撤销。`,
-    { ok: "清空", danger: true },
+    t("set.clear"),
+    tn("set.clear.ask", clearDays.value, { a: dateText("date.iso", clearStart.value), b: dateText("date.iso", clearEnd.value) }),
+    { ok: t("common.clear"), danger: true },
   );
   if (!ok) return;
   clearing.value = true;
@@ -366,7 +358,7 @@ async function clearData() {
     await api.clearRange(clearStart.value, clearEnd.value);
     state.tick++;
     reloadUsage();
-    toast("已清空");
+    toast(t("common.cleared"));
   } catch (e) {
     fail(e);
   } finally {
@@ -377,7 +369,7 @@ async function copyDir() {
   if (!info.value) return;
   try {
     await copyText(info.value.dataDir);
-    toast("已复制路径");
+    toast(t("set.dir.copied"));
   } catch (e) {
     fail(e);
   }
@@ -395,7 +387,7 @@ async function copyDiagnostics() {
   copyingDiag.value = true;
   try {
     await copyText(await api.diagnosticsText());
-    toast("已复制，贴到 issue 前请看一眼（含应用名、网站域名和文件路径）");
+    toast(t("set.diag.done"));
   } catch (e) {
     fail(e);
   } finally {
@@ -408,10 +400,10 @@ const openUrl = (u: string) => api.openUrl(u).catch(fail);
 const checking = ref(false);
 const checked = ref<"latest" | "failed" | null>(null);
 const updateText = computed(() => {
-  if (checking.value) return "正在检查…";
-  if (checked.value === "failed") return "检查失败，详情见日志";
-  if (state.update) return `有新版本 ${state.update.version}`;
-  return checked.value === "latest" ? "已是最新" : "看看有没有新版本";
+  if (checking.value) return t("set.update.checking");
+  if (checked.value === "failed") return t("set.update.failed");
+  if (state.update) return t("set.update.found", { v: state.update.version });
+  return t(checked.value === "latest" ? "set.update.latest" : "set.update.hint");
 });
 async function checkUpdate() {
   checking.value = true;
@@ -439,24 +431,22 @@ async function clearIgnored() {
   clearingIgnored.value = true;
   try {
     const d = await api.ignoredData();
-    const parts = [
-      ...(d.apps ? [`${d.apps} 个应用（共 ${dur(d.appSeconds)}）`] : []),
-      ...(d.sites ? [`${d.sites} 个网站（共 ${dur(d.siteSeconds)}）`] : []),
-    ];
-    if (!parts.length) {
-      toast("已忽略的应用和网址没有记录");
+    const apps = d.apps ? tn("set.clearIgnored.apps", d.apps, { dur: dur(d.appSeconds) }) : "";
+    const sites = d.sites ? tn("set.clearIgnored.sites", d.sites, { dur: dur(d.siteSeconds) }) : "";
+    if (!apps && !sites) {
+      toast(t("set.clearIgnored.nothing"));
       return;
     }
     const ok = await confirm(
-      "清空已忽略应用的记录",
-      `忽略名单匹配到 ${parts.join("、")}，将删除它们的全部记录。应用和网站本身会保留。此操作无法撤销。`,
-      { ok: "清空", danger: true },
+      t("set.clearIgnored"),
+      t("set.clearIgnored.ask", { what: apps && sites ? t("set.clearIgnored.both", { apps, sites }) : apps || sites }),
+      { ok: t("common.clear"), danger: true },
     );
     if (!ok) return;
     const r = await api.clearIgnored();
     state.tick++;
     reloadUsage();
-    toast(`已清空 ${r.apps + r.sites} 项的记录`);
+    toast(tn("set.clearIgnored.done", r.apps + r.sites));
   } catch (e) {
     fail(e);
   } finally {
@@ -467,16 +457,16 @@ async function clearIgnored() {
 const expRows = computed(() => sliceDays(usage.days.value, expStart.value, expEnd.value));
 const clearRows = computed(() => sliceDays(usage.days.value, clearStart.value, clearEnd.value));
 const ranges = computed(() => [
-  ...(expDays.value ? [{ start: expStart.value, end: expEnd.value, tone: "primary" as const, label: "导出" }] : []),
-  ...(clearDays.value ? [{ start: clearStart.value, end: clearEnd.value, tone: "danger" as const, label: "清空" }] : []),
+  ...(expDays.value ? [{ start: expStart.value, end: expEnd.value, tone: "primary" as const, label: t("common.export") }] : []),
+  ...(clearDays.value ? [{ start: clearStart.value, end: clearEnd.value, tone: "danger" as const, label: t("common.clear") }] : []),
 ]);
 const ruleRows = computed(() => {
   const b = cfg.value?.Behavior;
   if (!b) return [];
   return [
-    { key: "ignore-app", label: "忽略应用", list: b.IgnoreProcessList },
-    { key: "ignore-url", label: "忽略网址", list: b.IgnoreURLList },
-    { key: "whitelist", label: "白名单", list: b.ProcessWhiteList, off: !b.IsWhiteList },
+    { key: "ignore-app", label: t("set.ignoreApp"), list: b.IgnoreProcessList },
+    { key: "ignore-url", label: t("set.ignoreUrl"), list: b.IgnoreURLList },
+    { key: "whitelist", label: t("set.white.short"), list: b.ProcessWhiteList, off: !b.IsWhiteList },
   ];
 });
 function pickRule(key: string) {
@@ -486,25 +476,24 @@ function pickRule(key: string) {
 
 /** 数据 card footer: last 30 days vs the 30 before (apps + web). */
 const dataTrend = computed(() => {
-  if (usage.loading.value) return { text: "载入中…", dir: "flat" as const };
+  if (usage.loading.value) return { text: t("common.loading"), dir: "flat" as const };
   const { cur, prev } = usage.window(30);
   const tot = (rows: { app: number; web: number }[]) => rows.reduce((s, r) => s + r.app + r.web, 0);
   const c = tot(cur);
   const p = tot(prev);
   const d = change(c, p);
-  if (d === null) return { text: `近 30 天记录 ${durShort(c)}`, dir: "flat" as const };
-  if (d === 0) return { text: "近 30 天与前 30 天持平", dir: "flat" as const };
-  return { text: `近 30 天比前 30 天${d > 0 ? "多" : "少"} ${Math.abs(d)}%`, dir: d > 0 ? ("up" as const) : ("down" as const) };
+  if (d === null) return { text: t("set.trend.only", { dur: durShort(c) }), dir: "flat" as const };
+  if (d === 0) return { text: t("set.trend.same"), dir: "flat" as const };
+  return { text: t(d > 0 ? "set.trend.more" : "set.trend.less", { p: Math.abs(d) }), dir: d > 0 ? ("up" as const) : ("down" as const) };
 });
 
-const saveText = computed(() => (saving.value ? "保存中…" : savedFlash.value ? "已保存" : "更改会自动保存"));
-const REGEX_FOOT = "忽略名单和白名单的条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正则表达式匹配，如 ^steam.*、C:\\\\Games\\\\.*；双击条目可编辑，可导入/导出 JSON。";
+const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value ? "common.saved" : "set.autosave"));
 </script>
 
 <template>
   <div ref="root" class="page st-page">
     <div class="page-header">
-      <h1 class="page-title">设置</h1>
+      <h1 class="page-title">{{ t("nav.settings") }}</h1>
       <span class="save" :class="{ saving, saved: savedFlash && !saving }">
         <span v-if="saving" class="spin" />
         <Icon v-else-if="savedFlash" name="check" :size="12" />
@@ -512,23 +501,23 @@ const REGEX_FOOT = "忽略名单和白名单的条目包含 ^ $ . * + ? ( ) [ ] 
       </span>
       <!-- ≥900px the search lives in the left index under the Tai card; narrower here -->
       <div v-if="!idxSearch" class="hd-r">
-        <SearchInput v-model="query" size="sm" :width="200" placeholder="搜索设置" hotkey />
+        <SearchInput v-model="query" size="sm" :width="200" :placeholder="t('set.search')" hotkey />
       </div>
     </div>
 
     <div class="layout">
       <!-- ============================== index -->
-      <nav class="idx" aria-label="设置分区">
+      <nav class="idx" :aria-label="t('set.sections')">
         <button type="button" class="brand" @click="go('about')">
           <LogoMark :size="30" :paused="state.status.state === 'paused'" />
           <span class="b-t">
             <span class="b-n">Tai</span>
             <span class="b-s">
-              <span class="b-dot" :class="state.status.state" />{{ statusText }}<template v-if="info"> · v{{ info.version }}</template>
+              <span class="b-dot" :class="state.status.state" />{{ statusName(state.status.state) }}<template v-if="info"> · v{{ info.version }}</template>
             </span>
           </span>
         </button>
-        <SearchInput v-if="idxSearch" v-model="query" class="idx-search" width="100%" placeholder="搜索设置" hotkey />
+        <SearchInput v-if="idxSearch" v-model="query" class="idx-search" width="100%" :placeholder="t('set.search')" hotkey />
         <div class="ilist">
           <button
             v-for="s in SECTIONS"
@@ -540,7 +529,7 @@ const REGEX_FOOT = "忽略名单和白名单的条目包含 ^ $ . * + ? ( ) [ ] 
             @click="go(s.id)"
           >
             <Icon :name="s.icon" :size="14" class="ni-i" :style="{ color: SECTION_ACCENT[s.id] }" />
-            <span class="ni-l">{{ s.label }}</span>
+            <span class="ni-l">{{ t(`set.sec.${s.id}`) }}</span>
             <span
               v-if="indexDetail[s.id]?.t"
               class="ni-d tnum"
@@ -567,16 +556,16 @@ const REGEX_FOOT = "忽略名单和白名单的条目包含 ^ $ . * + ? ( ) [ ] 
       </div>
 
       <div v-else class="col">
-        <EmptyState v-if="noMatch" size="sm" icon="search" :title="`没有与「${query.trim()}」匹配的设置`" />
+        <EmptyState v-if="noMatch" size="sm" icon="search" :title="t('set.noMatch', { q: query.trim() })" />
 
         <!-- 常规 -->
-        <SettingSection id="general" :accent="SECTION_ACCENT.general" title="常规" description="启动页与窗口">
-          <SettingRow icon="home" label="默认页面" description="启动后打开的页面" keywords="启动页 首页">
+        <SettingSection id="general" :accent="SECTION_ACCENT.general" :title="t('set.sec.general')" :description="t('set.desc.general')">
+          <SettingRow icon="home" :label="t('set.startPage')" :description="t('set.startPage.d')" :keywords="t('set.startPage.kw')">
             <template #control>
-              <Select v-model="cfg.General.StartPage" :options="PAGES" size="sm" :width="104" placement="bottom-end" />
+              <Select v-model="cfg.General.StartPage" :options="pages" size="sm" :width="104" placement="bottom-end" />
             </template>
           </SettingRow>
-          <SettingRow icon="max" label="记住窗口大小" description="下次打开时恢复上次的窗口尺寸" keywords="窗口 尺寸">
+          <SettingRow icon="max" :label="t('set.winSize')" :description="t('set.winSize.d')" :keywords="t('set.winSize.kw')">
             <template #control><Switch v-model="cfg.General.IsSaveWindowSize" size="sm" /></template>
           </SettingRow>
         </SettingSection>
@@ -585,50 +574,55 @@ const REGEX_FOOT = "忽略名单和白名单的条目包含 ^ $ . * + ? ( ) [ ] 
         <SettingSection
           id="appearance"
           :accent="SECTION_ACCENT.appearance"
-          title="外观"
-          description="主题、缩放与字体"
-          footer="配色取自 Tai 的 logo（橙 · 藏青 · 红 · 琥珀）；应用和网站的图表颜色取自各自图标。顶栏的太阳 / 月亮按钮也能切换主题。"
+          :title="t('set.sec.appearance')"
+          :description="t('set.desc.appearance')"
+          :footer="t('set.foot.appearance')"
         >
-          <SettingRow icon="moon" label="主题" :description="`当前：${THEME_NAMES[cfg.General.Theme] ?? '跟随系统'}${cfg.General.Theme === 2 ? '，随 Windows 深浅色自动切换' : ''}`" keywords="深色 浅色 暗色 夜间 跟随系统 外观">
+          <SettingRow
+            icon="moon"
+            :label="t('set.theme')"
+            :description="cfg.General.Theme === 2 ? t('set.theme.dSystem') : t('set.theme.d', { theme: themeName(cfg.General.Theme) })"
+            :keywords="t('set.theme.kw')"
+          >
             <template #control><ThemePicker v-model="cfg.General.Theme" /></template>
           </SettingRow>
-          <SettingRow icon="monitor" label="界面缩放" description="放大整个界面，窗口的最小尺寸会跟着变大" keywords="缩放 放大 大小 字号 字体大小 zoom dpi">
+          <SettingRow icon="monitor" :label="t('set.zoom')" :description="t('set.zoom.d')" :keywords="t('set.zoom.kw')">
             <template #control><Segmented v-model="cfg.General.UiZoom" :options="ZOOMS" size="sm" /></template>
           </SettingRow>
           <SettingRow
             icon="type"
-            label="字体"
-            :description="fontMode === 'custom' ? '填已安装的字体名称，没有这个字体时用默认字体' : '界面文字用的字体'"
-            keywords="字体 字型 font 系统字体 自定义"
+            :label="t('set.font')"
+            :description="t(fontMode === 'custom' ? 'set.font.dCustom' : 'set.font.d')"
+            :keywords="t('set.font.kw')"
           >
             <template #control>
-              <Input v-if="fontMode === 'custom'" v-model="fontName" size="sm" class="font-in" placeholder="如 微软雅黑" :maxlength="64" />
-              <Segmented v-model="fontMode" :options="FONTS" size="sm" />
+              <Input v-if="fontMode === 'custom'" v-model="fontName" size="sm" class="font-in" :placeholder="t('set.font.placeholder')" :maxlength="64" />
+              <Segmented v-model="fontMode" :options="fonts" size="sm" />
             </template>
           </SettingRow>
         </SettingSection>
 
         <!-- 启动 -->
-        <SettingSection id="startup" :accent="SECTION_ACCENT.startup" title="启动" description="开机自启与托盘" footer="关闭窗口后 Tai 仍在后台运行，统计不会中断。">
-          <SettingRow icon="power" label="开机自启动" description="登录 Windows 后在后台启动" keywords="自启 开机 启动项 任务管理器">
+        <SettingSection id="startup" :accent="SECTION_ACCENT.startup" :title="t('set.sec.startup')" :description="t('set.desc.startup')" :footer="t('set.foot.startup')">
+          <SettingRow icon="power" :label="t('set.autostart')" :description="t('set.autostart.d')" :keywords="t('set.autostart.kw')">
             <template #control><Switch v-model="cfg.General.IsStartatboot" size="sm" /></template>
           </SettingRow>
-          <SettingRow icon="app" label="启动时显示主界面" description="自己打开 Tai 时显示窗口；开机自启时始终只在托盘中运行" keywords="托盘 窗口 自启 手动 最小化">
+          <SettingRow icon="app" :label="t('set.showOnStart')" :description="t('set.showOnStart.d')" :keywords="t('set.showOnStart.kw')">
             <template #control><Switch v-model="cfg.General.IsStartupShowMainWindow" size="sm" /></template>
           </SettingRow>
-          <SettingRow icon="eye" label="显示托盘图标" description="关闭后，再次打开 Tai 会显示窗口；退出在「关于」里" keywords="托盘 图标 隐藏 右下角 任务栏 通知区域">
+          <SettingRow icon="eye" :label="t('set.tray')" :description="t('set.tray.d')" :keywords="t('set.tray.kw')">
             <template #control><Switch v-model="cfg.General.ShowTrayIcon" size="sm" /></template>
           </SettingRow>
         </SettingSection>
 
         <!-- 概览 -->
-        <SettingSection id="overview" :accent="SECTION_ACCENT.overview" title="概览" description="概览页显示的条目数" footer="控制概览页「常用应用」图标条与应用排行显示的条目数。">
-          <SettingRow icon="grid" label="常用应用数量" description="概览页顶部图标条显示的应用数" keywords="常用">
+        <SettingSection id="overview" :accent="SECTION_ACCENT.overview" :title="t('set.sec.overview')" :description="t('set.desc.overview')" :footer="t('set.foot.overview')">
+          <SettingRow icon="grid" :label="t('set.frequent')" :description="t('set.frequent.d')" :keywords="t('set.frequent.kw')">
             <template #control>
               <Select v-model="cfg.General.IndexPageFrequentUseNum" :options="FREQ" size="sm" :width="64" placement="bottom-end" />
             </template>
           </SettingRow>
-          <SettingRow icon="list" label="排行显示数量" description="概览页应用排行的行数" keywords="排行 排名">
+          <SettingRow icon="list" :label="t('set.topApps')" :description="t('set.topApps.d')" :keywords="t('set.topApps.kw')">
             <template #control>
               <Select v-model="cfg.General.IndexPageMoreNum" :options="MORE" size="sm" :width="64" placement="bottom-end" />
             </template>
@@ -636,11 +630,13 @@ const REGEX_FOOT = "忽略名单和白名单的条目包含 ^ $ . * + ? ( ) [ ] 
         </SettingSection>
 
         <!-- 网站统计 -->
-        <SettingSection id="web" :accent="SECTION_ACCENT.web" title="网站统计" description="浏览器扩展与本机服务" footer="浏览器扩展通过本机端口 8908 与 Tai 通信，数据只保存在本机。">
-          <SettingRow icon="globe" label="启用网站浏览统计" keywords="浏览器 扩展 插件 网页 安装 chrome edge firefox 火狐">
+        <SettingSection id="web" :accent="SECTION_ACCENT.web" :title="t('set.sec.web')" :description="t('set.desc.web')" :footer="t('set.foot.web')">
+          <SettingRow icon="globe" :label="t('set.web')" :keywords="t('set.web.kw')">
             <template #description>
-              需要安装浏览器扩展：<button type="button" class="lnk" @click="openUrl(EXT_CHROME)">Chrome / Edge</button> ·
-              <button type="button" class="lnk" title="商店里的版本：离开后回来，切换一次标签页或窗口才会继续计时" @click="openUrl(EXT_FIREFOX)">Firefox</button>
+              <T k="set.web.d">
+                <template #chrome><button type="button" class="lnk" @click="openUrl(EXT_CHROME)">Chrome / Edge</button></template>
+                <template #firefox><button type="button" class="lnk" :title="t('set.web.store')" @click="openUrl(EXT_FIREFOX)">Firefox</button></template>
+              </T>
             </template>
             <template #control><Switch v-model="cfg.General.IsWebEnabled" size="sm" /></template>
           </SettingRow>
@@ -648,100 +644,114 @@ const REGEX_FOOT = "忽略名单和白名单的条目包含 ^ $ . * + ? ( ) [ ] 
             v-if="cfg.General.IsWebEnabled"
             icon="activity"
             :tone="info && !info.webServerRunning && !info.sandbox ? 'danger' : 'neutral'"
-            label="服务状态"
-            keywords="端口 8908 websocket 服务"
+            :label="t('set.srv')"
+            :keywords="t('set.srv.kw')"
           >
             <template #description>
-              <span v-if="!info" class="stt muted"><span class="sd idle" />检测中…</span>
-              <span v-else-if="info.webServerRunning" class="stt ok"><span class="sd" />运行中 · <span class="mono">ws://127.0.0.1:8908</span></span>
-              <span v-else-if="info.sandbox" class="stt muted"><span class="sd idle" />测试实例不启动服务</span>
-              <span v-else-if="info.webError === 'inUse'" class="stt bad"><span class="sd" />未启动 · 端口 8908 被其他程序占用，关掉后点刷新</span>
-              <span v-else-if="info.webError === 'reserved'" class="stt bad"><span class="sd" />未启动 · 端口 8908 被系统保留或无权限（常见于开了 WSL / Hyper-V），详情见日志</span>
-              <span v-else class="stt bad"><span class="sd" />未启动 · 详情见日志</span>
+              <span v-if="!info" class="stt muted"><span class="sd idle" />{{ t("set.srv.checking") }}</span>
+              <span v-else-if="info.webServerRunning" class="stt ok"><span class="sd" />{{ t("set.srv.on") }} · <span class="mono">ws://127.0.0.1:8908</span></span>
+              <span v-else-if="info.sandbox" class="stt muted"><span class="sd idle" />{{ t("set.srv.testLong") }}</span>
+              <span v-else-if="info.webError === 'inUse'" class="stt bad"><span class="sd" />{{ t("set.srv.inUse") }}</span>
+              <span v-else-if="info.webError === 'reserved'" class="stt bad"><span class="sd" />{{ t("set.srv.reserved") }}</span>
+              <span v-else class="stt bad"><span class="sd" />{{ t("set.srv.other") }}</span>
             </template>
             <template #control>
-              <Button size="sm" variant="ghost" icon="refresh" :loading="infoBusy" @click="refreshInfo(true)">刷新</Button>
+              <Button size="sm" variant="ghost" icon="refresh" :loading="infoBusy" @click="refreshInfo(true)">{{ t("set.srv.refresh") }}</Button>
             </template>
           </SettingRow>
         </SettingSection>
 
         <!-- 行为 -->
-        <SettingSection id="behavior" :accent="SECTION_ACCENT.behavior" title="行为" description="离开检测与过滤规则" :footer="REGEX_FOOT">
+        <SettingSection id="behavior" :accent="SECTION_ACCENT.behavior" :title="t('set.sec.behavior')" :description="t('set.desc.behavior')" :footer="t('set.foot.behavior')">
           <template #chart><RuleStats :rows="ruleRows" @pick="pickRule" /></template>
           <SettingRow
             icon="coffee"
-            label="离开时停止计时"
-            :description="`${cfg.Behavior.AwayMinutes} 分钟没有键鼠和手柄操作、也没有声音播放时视为离开；独占全屏的游戏运行时不算离开。锁屏、睡眠时始终停止计时`"
-            keywords="离开 空闲 睡眠 锁屏 手柄 游戏 全屏"
+            :label="t('set.away')"
+            :description="tn('set.away.d', cfg.Behavior.AwayMinutes)"
+            :keywords="t('set.away.kw')"
           >
             <template #control><Switch v-model="cfg.Behavior.IsSleepWatch" size="sm" /></template>
           </SettingRow>
-          <SettingRow v-if="cfg.Behavior.IsSleepWatch" icon="timer" label="多久算离开" description="没有任何操作多长时间后停止计时" keywords="离开 空闲 时长 分钟">
+          <SettingRow v-if="cfg.Behavior.IsSleepWatch" icon="timer" :label="t('set.awayAfter')" :description="t('set.awayAfter.d')" :keywords="t('set.awayAfter.kw')">
             <template #control>
-              <Select v-model="cfg.Behavior.AwayMinutes" :options="AWAY_MINUTES" size="sm" :width="88" placement="bottom-end" />
+              <Select v-model="cfg.Behavior.AwayMinutes" :options="awayMinutes" size="sm" :width="88" placement="bottom-end" />
             </template>
           </SettingRow>
-          <SettingRow icon="filter" label="统计里不算已忽略的应用" description="概览、排行、图表和分类总时长里去掉忽略名单中的应用；明细页仍可显示" keywords="忽略 统计 排行 总时长">
+          <SettingRow icon="filter" :label="t('set.hideIgnored')" :description="t('set.hideIgnored.d')" :keywords="t('set.hideIgnored.kw')">
             <template #control><Switch v-model="cfg.General.HideIgnoredInStats" size="sm" /></template>
           </SettingRow>
-          <SettingRow data-rule="ignore-app" icon="eyeoff" label="忽略应用" description="匹配进程名或完整路径，支持正则表达式" :keywords="`忽略 进程 正则 ${cfg.Behavior.IgnoreProcessList.join(' ')}`" stack>
+          <SettingRow
+            data-rule="ignore-app"
+            icon="eyeoff"
+            :label="t('set.ignoreApp')"
+            :description="t('set.ignoreApp.d')"
+            :keywords="`${t('set.ignoreApp.kw')} ${cfg.Behavior.IgnoreProcessList.join(' ')}`"
+            stack
+          >
             <StringList
               v-model="cfg.Behavior.IgnoreProcessList"
-              placeholder="进程名，如 notepad，或正则表达式"
+              :placeholder="t('set.ignoreApp.placeholder')"
               file-name="ignore-process.json"
-              empty-text="没有忽略的应用"
+              :empty-text="t('set.ignoreApp.empty')"
               io
             />
           </SettingRow>
-          <SettingRow data-rule="ignore-url" icon="globe" label="忽略网址" description="匹配域名或网址，支持正则表达式" :keywords="`忽略 网址 域名 正则 ${cfg.Behavior.IgnoreURLList.join(' ')}`" stack>
+          <SettingRow
+            data-rule="ignore-url"
+            icon="globe"
+            :label="t('set.ignoreUrl')"
+            :description="t('set.ignoreUrl.d')"
+            :keywords="`${t('set.ignoreUrl.kw')} ${cfg.Behavior.IgnoreURLList.join(' ')}`"
+            stack
+          >
             <StringList
               v-model="cfg.Behavior.IgnoreURLList"
-              placeholder="域名，如 example.com，或正则表达式"
+              :placeholder="t('set.ignoreUrl.placeholder')"
               file-name="ignore-url.json"
-              empty-text="没有忽略的网址"
+              :empty-text="t('set.ignoreUrl.empty')"
               io
             />
           </SettingRow>
           <SettingRow
             icon="trash"
             tone="danger"
-            label="清空已忽略应用的记录"
-            :description="cfg.Behavior.IgnoreURLList.some((s) => s.trim()) ? '删除忽略名单匹配到的应用和网址的全部记录' : '删除忽略名单匹配到的应用的全部记录'"
-            keywords="忽略 清空 删除 记录 清除"
+            :label="t('set.clearIgnored')"
+            :description="t(cfg.Behavior.IgnoreURLList.some((s) => s.trim()) ? 'set.clearIgnored.dBoth' : 'set.clearIgnored.d')"
+            :keywords="t('set.clearIgnored.kw')"
           >
             <template #control>
-              <Button size="sm" variant="destructive" icon="trash" :loading="clearingIgnored" :disabled="!ignoreRules" @click="clearIgnored">清空…</Button>
+              <Button size="sm" variant="destructive" icon="trash" :loading="clearingIgnored" :disabled="!ignoreRules" @click="clearIgnored">{{ t("set.clearIgnored.button") }}</Button>
             </template>
           </SettingRow>
           <SettingRow
             icon="layers"
-            label="覆盖层程序"
-            description="这些程序盖在游戏上时，时间记给下面的窗口。填完整的进程名，不支持正则；插帧软件、显卡覆盖层已内置"
-            :keywords="`覆盖层 插帧 显卡 叠加 lossless scaling amd nvidia ${cfg.Behavior.OverlayProcessList.join(' ')}`"
+            :label="t('set.overlay')"
+            :description="t('set.overlay.d')"
+            :keywords="`${t('set.overlay.kw')} ${cfg.Behavior.OverlayProcessList.join(' ')}`"
             stack
           >
             <StringList
               v-model="cfg.Behavior.OverlayProcessList"
-              placeholder="进程名，如 RTSS"
-              empty-text="只用内置名单"
+              :placeholder="t('set.overlay.placeholder')"
+              :empty-text="t('set.overlay.empty')"
               :regex="false"
             />
           </SettingRow>
           <SettingRow
             data-rule="whitelist"
             icon="shield"
-            label="白名单模式"
-            description="开启后只统计白名单中的应用"
-            :keywords="`白名单 ${cfg.Behavior.ProcessWhiteList.join(' ')}`"
+            :label="t('set.white')"
+            :description="t('set.white.d')"
+            :keywords="`${t('set.white.kw')} ${cfg.Behavior.ProcessWhiteList.join(' ')}`"
             :stack="cfg.Behavior.IsWhiteList"
           >
             <template #control><Switch v-model="cfg.Behavior.IsWhiteList" size="sm" /></template>
             <StringList
               v-if="cfg.Behavior.IsWhiteList"
               v-model="cfg.Behavior.ProcessWhiteList"
-              placeholder="进程名或正则表达式"
+              :placeholder="t('set.white.placeholder')"
               file-name="whitelist.json"
-              empty-text="白名单为空时照常统计所有应用"
+              :empty-text="t('set.white.empty')"
               io
             />
           </SettingRow>
@@ -751,20 +761,26 @@ const REGEX_FOOT = "忽略名单和白名单的条目包含 ^ $ . * + ? ( ) [ ] 
         <SettingSection
           id="reminders"
           :accent="SECTION_ACCENT.reminders"
-          title="提醒"
-          description="当天用到设定的时长时，弹出 Windows 通知"
-          footer="每条提醒每天最多弹一次。给主域名设的提醒会算上子域名，和网站详情页一致。网页的时长在离开网页或切换到别的窗口时才记下，所以网站提醒可能会晚一些。"
+          :title="t('set.sec.reminders')"
+          :description="t('set.desc.reminders')"
+          :footer="t('set.foot.reminders')"
         >
           <ReminderRules v-model="cfg.Reminders" :web-on="cfg.General.IsWebEnabled" />
         </SettingSection>
 
         <!-- 关联 -->
-        <SettingSection id="links" :accent="SECTION_ACCENT.links" title="关联" :description="`${cfg.Links.length} 组 · ${cfg.Links.filter((l) => l.ProcessList.length >= 2).length} 组生效`" footer="关联中的任一应用在前台计时时，同组其他正在运行的应用也会同步计时，例如写代码时同时统计终端。同步计的时间只显示在该应用的详情里，不算进总时长。每组至少需要两个进程名才会生效。">
+        <SettingSection
+          id="links"
+          :accent="SECTION_ACCENT.links"
+          :title="t('set.sec.links')"
+          :description="tn('set.desc.links', cfg.Links.length, { live: liveLinks })"
+          :footer="t('set.foot.links')"
+        >
           <LinkGroups v-model="cfg.Links" />
         </SettingSection>
 
         <!-- 数据 -->
-        <SettingSection id="data" :accent="SECTION_ACCENT.data" title="数据" description="记录概况、导入、导出与清空">
+        <SettingSection id="data" :accent="SECTION_ACCENT.data" :title="t('set.sec.data')" :description="t('set.desc.data')">
           <template #chart>
             <UsageHistory
               :months="usage.months.value"
@@ -775,100 +791,96 @@ const REGEX_FOOT = "忽略名单和白名单的条目包含 ^ $ . * + ? ( ) [ ] 
               :ranges="ranges"
             />
           </template>
-          <SettingRow icon="download" label="导出数据" keywords="导出 csv excel 备份">
+          <SettingRow icon="download" :label="t('set.export')" :keywords="t('set.export.kw')">
             <template #description>
-              <span class="tnum">{{ expDays ? `${expDays} 天` : "日期范围无效" }}</span>
+              <span class="tnum">{{ expDays ? tn("common.nDays", expDays) : t("set.range.invalid") }}</span>
             </template>
             <template #control>
               <DateRange v-model:start="expStart" v-model:end="expEnd">
-                <Button size="sm" variant="primary" icon="download" :loading="exporting" :disabled="expStart > expEnd" @click="exportData">导出</Button>
+                <Button size="sm" variant="primary" icon="download" :loading="exporting" :disabled="expStart > expEnd" @click="exportData">{{ t("common.export") }}</Button>
               </DateRange>
             </template>
             <RangeBars v-if="expDays" :rows="expRows" :loading="usage.loading.value" />
           </SettingRow>
           <SettingRow
             icon="copy"
-            label="复制为表格"
-            :description="expDays ? `${expStart} 至 ${expEnd} 每个应用和网站的时长，可以粘贴到 Excel` : '日期范围无效'"
-            keywords="复制 表格 剪贴板 excel 导出 汇总 逐日 明细 粘贴"
+            :label="t('set.table')"
+            :description="expDays ? t('set.table.d', { a: dateText('date.iso', expStart), b: dateText('date.iso', expEnd) }) : t('set.range.invalid')"
+            :keywords="t('set.table.kw')"
           >
             <template #control>
-              <Switch v-model="tableDaily" size="sm">逐日明细</Switch>
-              <Button size="sm" icon="copy" :loading="copyingTable" :disabled="!expDays" @click="copyTable">复制</Button>
+              <Switch v-model="tableDaily" size="sm">{{ t("set.table.daily") }}</Switch>
+              <Button size="sm" icon="copy" :loading="copyingTable" :disabled="!expDays" @click="copyTable">{{ t("common.copy") }}</Button>
             </template>
           </SettingRow>
-          <SettingRow icon="trash" tone="danger" label="清空数据" keywords="删除 清除 清空">
+          <SettingRow icon="trash" tone="danger" :label="t('set.clear')" :keywords="t('set.clear.kw')">
             <template #description>
-              <span class="tnum">{{ clearDays ? `${clearDays} 天的应用与网页统计` : "日期范围无效" }}</span>
+              <span class="tnum">{{ clearDays ? tn("set.clear.d", clearDays) : t("set.range.invalid") }}</span>
             </template>
             <template #control>
               <DateRange v-model:start="clearStart" v-model:end="clearEnd">
-                <Button size="sm" variant="destructive" icon="trash" :loading="clearing" :disabled="clearStart > clearEnd" @click="clearData">清空</Button>
+                <Button size="sm" variant="destructive" icon="trash" :loading="clearing" :disabled="clearStart > clearEnd" @click="clearData">{{ t("common.clear") }}</Button>
               </DateRange>
             </template>
             <RangeBars v-if="clearDays" :rows="clearRows" :loading="usage.loading.value" tone="danger" />
           </SettingRow>
-          <SettingRow icon="upload" label="从 1.x 导入" description="复制旧版的记录、图标和设置，旧版文件不会改动" keywords="导入 旧版 1.x 迁移 升级">
+          <SettingRow icon="upload" :label="t('legacy.title.manual')" :description="t('set.import.d')" :keywords="t('set.import.kw')">
             <template #control>
-              <Button size="sm" icon="upload" @click="openLegacyImport">导入…</Button>
+              <Button size="sm" icon="upload" @click="openLegacyImport">{{ t("set.import.button") }}</Button>
             </template>
           </SettingRow>
-          <SettingRow icon="folder" label="数据目录" :keywords="`目录 路径 文件夹 ${info?.dataDir ?? ''}`">
+          <SettingRow icon="folder" :label="t('set.dir')" :keywords="`${t('set.dir.kw')} ${info?.dataDir ?? ''}`">
             <template #description>
               <span class="mono path ellipsis" :title="info?.dataDir">{{ info?.dataDir ?? "…" }}</span>
             </template>
             <template #control>
-              <IconButton icon="copy" title="复制路径" size="sm" :disabled="!info" @click="copyDir" />
-              <Button size="sm" icon="folderopen" :disabled="!info" @click="openDir">打开</Button>
+              <IconButton icon="copy" :title="t('set.dir.copy')" size="sm" :disabled="!info" @click="copyDir" />
+              <Button size="sm" icon="folderopen" :disabled="!info" @click="openDir">{{ t("common.open") }}</Button>
             </template>
           </SettingRow>
           <template #footer>
-            <CardTrend
-              :text="dataTrend.text"
-              :dir="dataTrend.dir"
-              sub="导出为 CSV（每日、时段、网页三个文件）；清空无法撤销，建议先导出备份。图中虚线框为当前选择的范围。"
-            />
+            <CardTrend :text="dataTrend.text" :dir="dataTrend.dir" :sub="t('set.foot.data')" />
           </template>
         </SettingSection>
 
         <!-- 关于 -->
-        <SettingSection id="about" :accent="SECTION_ACCENT.about" title="关于" description="版本与反馈" footer="关闭窗口后仍在后台统计；退出后将停止统计。">
-          <SettingRow keywords="tai 版本 关于 rust tauri" class="about-row">
+        <SettingSection id="about" :accent="SECTION_ACCENT.about" :title="t('set.sec.about')" :description="t('set.desc.about')" :footer="t('set.foot.about')">
+          <SettingRow :keywords="t('set.about.kw')" class="about-row">
             <template #label>
               <span class="about">
                 <LogoMark :size="40" />
                 <span class="ab-t">
                   <span class="ab-n">Tai</span>
-                  <span class="ab-d">在 Windows 上统计软件使用时长和网站浏览时长</span>
-                  <span class="ab-v tnum">版本 {{ info?.version ?? "…" }} · Rust + Tauri</span>
+                  <span class="ab-d">{{ t("set.about.d") }}</span>
+                  <span class="ab-v tnum">{{ t("set.about.version", { v: info?.version ?? "…" }) }} · Rust + Tauri</span>
                 </span>
               </span>
             </template>
           </SettingRow>
-          <SettingRow icon="refresh" label="检查更新" :description="updateText" keywords="更新 升级 新版本 版本 下载">
+          <SettingRow icon="refresh" :label="t('set.update')" :description="updateText" :keywords="t('set.update.kw')">
             <template #control>
-              <Button v-if="state.update" size="sm" variant="primary" icon="external" @click="openUrl(state.update.url)">打开下载页</Button>
-              <Button size="sm" :loading="checking" @click="checkUpdate">检查更新</Button>
+              <Button v-if="state.update" size="sm" variant="primary" icon="external" @click="openUrl(state.update.url)">{{ t("set.update.download") }}</Button>
+              <Button size="sm" :loading="checking" @click="checkUpdate">{{ t("set.update") }}</Button>
             </template>
           </SettingRow>
-          <SettingRow icon="clock" label="启动时检查更新" description="每天最多一次，只向 GitHub 查询版本号，不上传任何数据" keywords="更新 升级 自动 新版本 联网 github">
+          <SettingRow icon="clock" :label="t('set.updateOnStart')" :description="t('set.updateOnStart.d')" :keywords="t('set.updateOnStart.kw')">
             <template #control><Switch v-model="cfg.General.CheckUpdateOnStart" size="sm" /></template>
           </SettingRow>
-          <SettingRow icon="code" label="项目主页" description="github.com/woijfwefw/Tai" keywords="github 主页" clickable external @click="openUrl('https://github.com/woijfwefw/Tai')" />
-          <SettingRow icon="message" label="问题反馈" description="提交 Bug 或功能建议" keywords="issues bug 反馈" clickable external @click="openUrl('https://github.com/woijfwefw/Tai/issues')" />
-          <SettingRow icon="file" label="日志" description="每天一个文件，保留 30 天" keywords="日志 log 排查 诊断">
+          <SettingRow icon="code" :label="t('set.home')" description="github.com/woijfwefw/Tai" :keywords="t('set.home.kw')" clickable external @click="openUrl('https://github.com/woijfwefw/Tai')" />
+          <SettingRow icon="message" :label="t('set.feedback')" :description="t('set.feedback.d')" :keywords="t('set.feedback.kw')" clickable external @click="openUrl('https://github.com/woijfwefw/Tai/issues')" />
+          <SettingRow icon="file" :label="t('set.log')" :description="t('set.log.d')" :keywords="t('set.log.kw')">
             <template #control>
-              <Button size="sm" icon="folderopen" :disabled="!info" @click="openLogDir">打开日志目录</Button>
+              <Button size="sm" icon="folderopen" :disabled="!info" @click="openLogDir">{{ t("set.log.open") }}</Button>
             </template>
           </SettingRow>
-          <SettingRow icon="copy" label="诊断信息" description="版本、系统、开关状态和最近 200 行日志，反馈问题时附上" keywords="诊断 日志 反馈 issue 排查">
+          <SettingRow icon="copy" :label="t('set.diag')" :description="t('set.diag.d')" :keywords="t('set.diag.kw')">
             <template #control>
-              <Button size="sm" icon="copy" :disabled="copyingDiag" @click="copyDiagnostics">复制诊断信息</Button>
+              <Button size="sm" icon="copy" :disabled="copyingDiag" @click="copyDiagnostics">{{ t("set.diag.copy") }}</Button>
             </template>
           </SettingRow>
-          <SettingRow icon="power" tone="danger" label="退出 Tai" description="退出后将停止统计" keywords="退出 关闭">
+          <SettingRow icon="power" tone="danger" :label="t('set.quit')" :description="t('set.quit.d')" :keywords="t('set.quit.kw')">
             <template #control>
-              <Button size="sm" variant="destructive" icon="power" @click="api.quit()">退出</Button>
+              <Button size="sm" variant="destructive" icon="power" @click="api.quit()">{{ t("set.quit.button") }}</Button>
             </template>
           </SettingRow>
         </SettingSection>

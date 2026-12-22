@@ -3,6 +3,7 @@
 // Switch and delete edit the bound array in place (deep-watched by Settings); the minutes and new rules go through the
 // shared dialog (lib/reminders.ts).
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { t } from "../../i18n";
 import { api, type Reminder, type ReminderInfo } from "../../lib/api";
 import { fail, state } from "../../lib/store";
 import { kindLabel, openReminder } from "../../lib/reminders";
@@ -38,39 +39,39 @@ function about(r: Reminder): string {
   const kind = kindLabel(r.Kind);
   const i = infos.value.get(r.Id);
   if (!i) return kind;
-  if (i.missing) return `找不到这个${kind}了，不会再提醒`;
-  if (i.ignored) return `${kind} · 已忽略，不会提醒`;
-  if (!props.webOn && (r.Kind === "site" || r.Kind === "siteCategory")) return `${kind} · 网站统计没有打开，不会提醒`;
-  return `${kind} · 今天 ${dur(i.seconds)}${i.fired ? " · 已提醒" : ""}`;
+  if (i.missing) return t(`set.remind.missing.${r.Kind}`);
+  if (i.ignored) return t("set.remind.ignored", { kind });
+  if (!props.webOn && (r.Kind === "site" || r.Kind === "siteCategory")) return t("set.remind.webOff", { kind });
+  return t(i.fired ? "set.remind.fired" : "set.remind.today", { kind, dur: dur(i.seconds) });
 }
 function edit(r: Reminder) {
   const i = infos.value.get(r.Id);
   openReminder({ kind: r.Kind, id: r.TargetId, name: nameOf(r), iconFile: i?.iconFile ?? "", color: i?.color }, true);
 }
 async function remove(r: Reminder) {
-  if (await confirm("删除提醒", `确定删除「${nameOf(r)}」的提醒吗？`, { ok: "删除", danger: true })) {
+  if (await confirm(t("set.remind.delete"), t("set.remind.deleteAsk", { name: nameOf(r) }), { ok: t("common.delete"), danger: true })) {
     rules.value = rules.value.filter((x) => x.Id !== r.Id);
   }
 }
 </script>
 
 <template>
-  <SettingRow v-if="blocked" icon="alert" tone="danger" label="Windows 通知没有打开" description="在 Windows 设置里打开通知后，提醒才会弹出" keywords="提醒 通知">
-    <template #control><Button size="sm" @click="api.openPath('ms-settings:notifications').catch(fail)">打开通知设置</Button></template>
+  <SettingRow v-if="blocked" icon="alert" tone="danger" :label="t('set.remind.blocked')" :description="t('set.remind.blocked.d')" :keywords="t('set.remind.kw')">
+    <template #control><Button size="sm" @click="api.openPath('ms-settings:notifications').catch(fail)">{{ t("set.remind.openWin") }}</Button></template>
   </SettingRow>
-  <SettingRow v-for="r in rules" :key="r.Id" :description="about(r)" :keywords="`提醒 通知 ${nameOf(r)}`">
+  <SettingRow v-for="r in rules" :key="r.Id" :description="about(r)" :keywords="`${t('set.remind.kw')} ${nameOf(r)}`">
     <template #icon>
       <TargetIcon :id="r.TargetId" :kind="r.Kind" :name="nameOf(r)" :icon-file="infos.get(r.Id)?.iconFile ?? ''" :color="infos.get(r.Id)?.color" :size="22" />
     </template>
     <template #label><span class="truncate" :title="nameOf(r)">{{ nameOf(r) }}</span></template>
     <template #control>
-      <Button size="sm" variant="ghost" title="改时长" :disabled="infos.get(r.Id)?.missing" @click="edit(r)">每天 {{ r.Minutes }} 分钟</Button>
+      <Button size="sm" variant="ghost" :title="t('set.remind.edit')" :disabled="infos.get(r.Id)?.missing" @click="edit(r)">{{ t("set.remind.perDay", { n: r.Minutes }) }}</Button>
       <Switch v-model="r.Enabled" size="sm" />
-      <IconButton icon="trash" title="删除提醒" size="sm" danger @click="remove(r)" />
+      <IconButton icon="trash" :title="t('set.remind.delete')" size="sm" danger @click="remove(r)" />
     </template>
   </SettingRow>
-  <SettingRow keywords="添加提醒 新建 通知 时长 上限 限制" clickable class="add" @click="openReminder()">
-    <template #label><span class="add-l"><Icon name="plus" :size="14" />添加提醒</span></template>
+  <SettingRow :keywords="t('set.remind.kwAdd')" clickable class="add" @click="openReminder()">
+    <template #label><span class="add-l"><Icon name="plus" :size="14" />{{ t("remind.title.add") }}</span></template>
   </SettingRow>
 </template>
 

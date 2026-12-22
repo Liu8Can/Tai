@@ -3,7 +3,8 @@
 // 白名单), a flat stacked bar of 普通 / 正则 / 无效 entries scaled to the longest list (4px radius, 1px gaps, no track),
 // the count outside on the right, square legend below. Clicking a row emits `pick` (the page scrolls to that list). Colours are CSS vars (rules.ts) → live re-theme on palette rolls.
 import { computed } from "vue";
-import { RULE_COLORS, RULE_LABELS, ruleCounts, type RuleKind } from "./rules";
+import { t } from "../../i18n";
+import { RULE_COLORS, ruleCounts, type RuleKind } from "./rules";
 
 const props = defineProps<{
   rows: { key: string; label: string; list: string[]; off?: boolean }[];
@@ -29,15 +30,15 @@ const sums = computed(() => {
           <i
             v-if="r.c[k]"
             :style="{ width: (r.c[k] / max) * 100 + '%', background: RULE_COLORS[k] }"
-            :title="`${RULE_LABELS[k]} ${r.c[k]}`"
+            :title="`${t(`rule.${k}`)} ${r.c[k]}`"
           />
         </template>
-        <span class="n tnum">{{ r.c.total }}<small v-if="r.off">停用</small></span>
+        <span class="n tnum">{{ r.c.total }}<small v-if="r.off">{{ t("set.rules.off") }}</small></span>
       </span>
     </button>
     <div class="lg">
       <span v-for="k in KINDS" :key="k" class="li" :class="{ zero: !sums[k] }">
-        <i :style="{ background: RULE_COLORS[k] }" />{{ RULE_LABELS[k] }} <b class="tnum">{{ sums[k] }}</b>
+        <i :style="{ background: RULE_COLORS[k] }" />{{ t(`rule.${k}`) }} <b class="tnum">{{ sums[k] }}</b>
       </span>
     </div>
   </div>

@@ -33,7 +33,7 @@
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { t as tx, tn } from "../i18n";
 import { dateText } from "../i18n/fmt";
-import { canShift, dayKey, parseYmd, periodLabel, rangeOf, selToToday, shiftSel, spanDays, today, unitName, ymd, type Period, type Sel } from "../lib/time";
+import { canShift, dayKey, parseYmd, periodLabel, rangeOf, selToToday, shiftSel, spanDays, today, unitName, type Period, type Sel } from "../lib/time";
 import { dialog, menu } from "../lib/ui";
 import RangePicker, { type PresetKey } from "./RangePicker.vue";
 import { Button, IconButton, Popover, Segmented } from "./ui";
@@ -72,7 +72,7 @@ const label = computed(() => periodLabel(period.value, anchor.value, end.value, 
 const range = computed(() => rangeOf(period.value, anchor.value, end.value));
 const rangeTitle = computed(() => {
   const r = range.value;
-  const base = tx("period.isoRange", { a: ymd(r.start), b: ymd(r.end) });
+  const base = tx("period.isoRange", { a: dateText("date.iso", r.start), b: dateText("date.iso", r.end) });
   return period.value === "custom" ? tn("period.rangeDays", spanDays(r), { range: base }) : base;
 });
 const containsToday = computed(() => {

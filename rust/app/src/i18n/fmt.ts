@@ -36,12 +36,12 @@ function names(): Names {
 const toDate = (d: Date | string) => (typeof d === "string" ? new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) || 1) : d);
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** What a date text may use: y m d, mm dd (two digits), mon month (names), wd wdn wdl (weekday: short, narrow, long). */
+/** What a date text may use: y m d, yy mm dd (two digits), mon month (names), wd wdn wdl (weekday: short, narrow, long). */
 export function dateParams(d: Date | string): Params {
   const x = toDate(d);
   const n = names();
   const [m, day, w] = [x.getMonth(), x.getDate(), x.getDay()];
-  return { y: x.getFullYear(), m: m + 1, d: day, mm: pad(m + 1), dd: pad(day), mon: n.mon[m], month: n.month[m], wd: n.wd.short[w], wdn: n.wd.narrow[w], wdl: n.wd.long[w] };
+  return { y: x.getFullYear(), m: m + 1, d: day, yy: pad(x.getFullYear() % 100), mm: pad(m + 1), dd: pad(day), mon: n.mon[m], month: n.month[m], wd: n.wd.short[w], wdn: n.wd.narrow[w], wdl: n.wd.long[w] };
 }
 export const dateText = (k: DateKey, d: Date | string): string => t(k, dateParams(d));
 
@@ -52,8 +52,8 @@ export const weekdays = (w: WeekdayWidth): string[] => [1, 2, 3, 4, 5, 6, 0].map
 
 /** The forms a range has in Chinese; other languages have one.
  *  num 11/20–12/14 · days the same, never with years · spaced 12/17 – 12/31 · tiny 12/7–13 · week 12/14–12/20 ·
- *  pad 12/01 – 12/14 · long 11月20日 – 12月14日 · title 12月3日–9日 · hyphen 12月7日 - 12月13日 */
-export type RangeStyle = "num" | "days" | "spaced" | "tiny" | "week" | "pad" | "long" | "title" | "hyphen";
+ *  pad 12/01 – 12/14 · long 11月20日 – 12月14日 · title 12月3日–9日 · hyphen 12月7日 - 12月13日 · iso 2026-12-07 – 12-13 */
+export type RangeStyle = "num" | "days" | "spaced" | "tiny" | "week" | "pad" | "long" | "title" | "hyphen" | "iso";
 
 /** First to last day. Years show when one is not `thisYear`. */
 export function dateRange(from: Date | string, to: Date | string, style: RangeStyle, thisYear = new Date().getFullYear()): string {
@@ -92,6 +92,8 @@ export function dateRange(from: Date | string, to: Date | string, style: RangeSt
     }
     case "hyphen":
       return join("date.range.hyphen", "date.md");
+    case "iso":
+      return join("date.range.spaced", "date.iso", "date.isoMd");
   }
 }
 

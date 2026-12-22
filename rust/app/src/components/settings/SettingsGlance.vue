@@ -7,8 +7,9 @@
 //   3. dashboard-01 table card: the current state of every section (each row jumps to its section).
 // Read-only; edits happen in the groups. Data colours are CSS vars (--primary / --web) → re-themed live.
 import { computed } from "vue";
+import { t as tx, tn } from "../../i18n";
 import { weekdays } from "../../i18n/fmt";
-import type { AppInfo, Config } from "../../lib/api";
+import type { AppInfo, Config, Status } from "../../lib/api";
 import { state } from "../../lib/store";
 import { addDays, change, today, ymd } from "../../lib/time";
 import { durShort } from "../../lib/charts";
@@ -17,6 +18,7 @@ import Sparkline from "../charts/Sparkline.vue";
 import RadarChart, { type RadarSeries } from "../charts/RadarChart.vue";
 import DeltaBadge from "./DeltaBadge.vue";
 import CardTrend from "./CardTrend.vue";
+import { START_PAGES, statusName, themeName } from "./names";
 import { sliceDays, useUsage } from "./usage";
 
 const props = defineProps<{ cfg: Config; info: AppInfo | null }>();
@@ -39,13 +41,13 @@ const kpis = computed(() => {
     const diff = avg - pavg;
     const trend =
       delta === null
-        ? { text: "前 30 天没有记录", dir: "flat" as const }
+        ? { text: tx("set.gl.noBefore"), dir: "flat" as const }
         : Math.abs(diff) < 60
-          ? { text: "与前 30 天基本持平", dir: "flat" as const }
-          : { text: `比前 30 天日均${diff > 0 ? "多" : "少"} ${durShort(Math.abs(diff))}`, dir: diff > 0 ? ("up" as const) : ("down" as const) };
+          ? { text: tx("set.gl.same"), dir: "flat" as const }
+          : { text: tx(diff > 0 ? "set.gl.more" : "set.gl.less", { dur: durShort(Math.abs(diff)) }), dir: diff > 0 ? ("up" as const) : ("down" as const) };
     return { k, label, color, go, avg, delta, trend, spark: cur.map((r) => r[k]), total: c };
   };
-  return [mk("app", "应用 · 日均", "var(--chart-1)", "data"), mk("web", "网站 · 日均", "var(--chart-2)", "web")];
+  return [mk("app", tx("set.gl.appAvg"), "var(--chart-1)", "data"), mk("web", tx("set.gl.siteAvg"), "var(--chart-2)", "web")];
 });
 
 // ------------------------------------------------------------------ weekday bars (last 12 full weeks)
@@ -64,8 +66,8 @@ const weekday = computed(() => {
   return { app: app.map((v, i) => (n[i] ? v / n[i] : 0)), web: web.map((v, i) => (n[i] ? v / n[i] : 0)) };
 });
 const radar = computed<RadarSeries[]>(() => [
-  { key: "app", name: "应用", values: weekday.value.app, color: "var(--chart-1)" },
-  ...(weekday.value.web.some((v) => v > 0) ? [{ key: "web", name: "网站", values: weekday.value.web, color: "var(--chart-2)" }] : []),
+  { key: "app", name: tx("common.apps"), values: weekday.value.app, color: "var(--chart-1)" },
+  ...(weekday.value.web.some((v) => v > 0) ? [{ key: "web", name: tx("common.sites"), values: weekday.value.web, color: "var(--chart-2)" }] : []),
 ]);
 const busiest = computed(() => {
   const w = weekday.value.app;
@@ -77,30 +79,28 @@ const busiest = computed(() => {
 });
 
 // ------------------------------------------------------------------ state table
-const STATUS: Record<string, { t: string; c: string }> = {
-  tracking: { t: "正在记录", c: "var(--success)" },
-  idle: { t: "空闲", c: "var(--subtle-foreground)" },
-  away: { t: "离开中", c: "var(--warning)" },
-  locked: { t: "已锁屏", c: "var(--subtle-foreground)" },
-  paused: { t: "已暂停记录", c: "var(--negative)" },
-  error: { t: "记录出错", c: "var(--destructive)" },
+const STATUS_COLORS: Record<Status["state"], string> = {
+  tracking: "var(--success)",
+  idle: "var(--subtle-foreground)",
+  away: "var(--warning)",
+  locked: "var(--subtle-foreground)",
+  paused: "var(--negative)",
+  error: "var(--destructive)",
 };
-const st = computed(() => STATUS[state.status.state] ?? STATUS.idle);
-const THEME = ["浅色", "深色", "跟随系统"];
-const PAGE = ["概览", "应用", "网站", "分类"];
 
 const web = computed(() => {
-  if (!props.cfg.General.IsWebEnabled) return { t: "已关闭", c: "var(--subtle-foreground)" };
-  if (!props.info) return { t: "检测中…", c: "var(--subtle-foreground)" };
-  if (props.info.webServerRunning) return { t: "运行中", c: "var(--success)" };
-  if (props.info.sandbox) return { t: "测试实例", c: "var(--subtle-foreground)" };
-  const t = props.info.webError === "inUse" ? "端口被占用" : props.info.webError === "reserved" ? "端口被系统保留" : "未启动";
-  return { t, c: "var(--destructive)" };
+  if (!props.cfg.General.IsWebEnabled) return { t: tx("set.gl.webOff"), c: "var(--subtle-foreground)" };
+  if (!props.info) return { t: tx("set.srv.checking"), c: "var(--subtle-foreground)" };
+  if (props.info.webServerRunning) return { t: tx("set.srv.on"), c: "var(--success)" };
+  if (props.info.sandbox) return { t: tx("set.srv.test"), c: "var(--subtle-foreground)" };
+  const why = props.info.webError;
+  return { t: tx(why === "inUse" ? "set.gl.portUsed" : why === "reserved" ? "set.gl.portReserved" : "set.srv.off"), c: "var(--destructive)" };
 });
 const links = computed(() => {
   const all = props.cfg.Links;
   return { n: all.length, live: all.filter((l) => l.ProcessList.length >= 2).length };
 });
+const reminders = computed(() => ({ n: props.cfg.Reminders.length, on: props.cfg.Reminders.filter((r) => r.Enabled).length }));
 const b = computed(() => props.cfg.Behavior);
 const rules = computed(
   () => b.value.IgnoreProcessList.length + b.value.IgnoreURLList.length + (b.value.IsWhiteList ? b.value.ProcessWhiteList.length : 0),
@@ -114,41 +114,41 @@ interface Row {
   sw?: string;
 }
 const rows = computed<Row[]>(() => [
-  { k: "记录", v: st.value.t, dot: st.value.c, go: "behavior" },
-  { k: "网站服务", v: web.value.t, dot: web.value.c, go: "web" },
-  { k: "离开停止", v: b.value.IsSleepWatch ? `${b.value.AwayMinutes} 分钟` : "关闭", go: "behavior" },
-  { k: "过滤规则", v: `${rules.value} 条`, go: "behavior" },
-  { k: "白名单", v: b.value.IsWhiteList ? `${b.value.ProcessWhiteList.length} 条` : "关闭", go: "behavior" },
-  { k: "提醒", v: props.cfg.Reminders.length ? `${props.cfg.Reminders.filter((r) => r.Enabled).length}/${props.cfg.Reminders.length} 条开启` : "无", go: "reminders" },
-  { k: "关联", v: links.value.n ? `${links.value.live}/${links.value.n} 组生效` : "无", go: "links" },
-  { k: "主题", v: THEME[props.cfg.General.Theme] ?? "跟随系统", go: "appearance" },
-  { k: "默认页面", v: PAGE[props.cfg.General.StartPage] ?? "概览", go: "general" },
-  { k: "开机自启", v: props.cfg.General.IsStartatboot ? "开启" : "关闭", go: "startup" },
+  { k: tx("set.gl.record"), v: statusName(state.status.state), dot: STATUS_COLORS[state.status.state], go: "behavior" },
+  { k: tx("set.gl.service"), v: web.value.t, dot: web.value.c, go: "web" },
+  { k: tx("set.gl.away"), v: b.value.IsSleepWatch ? tx("common.nMin", { n: b.value.AwayMinutes }) : tx("common.off"), go: "behavior" },
+  { k: tx("set.gl.rules"), v: tn("set.gl.nRules", rules.value), go: "behavior" },
+  { k: tx("set.white.short"), v: b.value.IsWhiteList ? tn("set.gl.nRules", b.value.ProcessWhiteList.length) : tx("common.off"), go: "behavior" },
+  { k: tx("set.sec.reminders"), v: reminders.value.n ? tx("set.gl.nOn", reminders.value) : tx("common.none"), go: "reminders" },
+  { k: tx("set.sec.links"), v: links.value.n ? tx("set.gl.nLive", links.value) : tx("common.none"), go: "links" },
+  { k: tx("set.theme"), v: themeName(props.cfg.General.Theme), go: "appearance" },
+  { k: tx("set.startPage"), v: tx((START_PAGES[props.cfg.General.StartPage] ?? START_PAGES[0]).label), go: "general" },
+  { k: tx("set.gl.autostart"), v: tx(props.cfg.General.IsStartatboot ? "common.on" : "common.off"), go: "startup" },
 ]);
 </script>
 
 <template>
-  <aside class="gl" aria-label="设置一览">
+  <aside class="gl" :aria-label="tx('set.gl.title')">
     <!-- KPI cards (dashboard-01) -->
     <button v-for="c in kpis" :key="c.k" type="button" class="card kpi" @click="emit('go', c.go)">
       <div class="k-top">
         <span class="k-l"><i class="sq" :style="{ background: c.color }" />{{ c.label }}</span>
-        <DeltaBadge v-if="!loading" :delta="c.delta" title="近 30 天较前 30 天" />
+        <DeltaBadge v-if="!loading" :delta="c.delta" :title="tx('set.gl.deltaTip')" />
       </div>
       <div class="k-v tnum">{{ loading ? "…" : durShort(c.avg) }}</div>
       <div class="k-sp"><Sparkline :values="c.spark" :height="26" :color="c.color" :area-opacity="0.18" :dot="false" /></div>
       <CardTrend
-        :text="loading ? '载入中…' : c.trend.text"
+        :text="loading ? tx('common.loading') : c.trend.text"
         :dir="c.trend.dir"
-        :sub="loading ? '' : `近 30 天合计 ${durShort(c.total)}`"
+        :sub="loading ? '' : tx('set.gl.sum', { dur: durShort(c.total) })"
       />
     </button>
 
     <!-- Radar Chart -->
     <section class="card wk">
       <header class="c-h">
-        <h3 class="c-t">每周节律</h3>
-        <p class="c-d">近 12 周 · 每个星期几的日均</p>
+        <h3 class="c-t">{{ tx("set.gl.week") }}</h3>
+        <p class="c-d">{{ tx("set.gl.week.d") }}</p>
       </header>
       <div class="wk-plot">
         <RadarChart
@@ -157,25 +157,25 @@ const rows = computed<Row[]>(() => [
           :series="radar"
           :titles="weekdays('short')"
           :height="168"
-          empty-text="还没有记录"
+          :empty-text="tx('common.noneYet')"
         />
       </div>
       <footer class="c-f">
         <CardTrend
           v-if="busiest"
-          :text="`${busiest.day}最忙，日均 ${durShort(busiest.v)}`"
+          :text="tx('set.gl.busiest', { day: busiest.day, dur: durShort(busiest.v) })"
           :dir="busiest.pct > 0 ? 'up' : 'flat'"
-          :sub="busiest.pct > 0 ? `比一周平均高 ${busiest.pct}%` : '一周各天差不多'"
+          :sub="busiest.pct > 0 ? tx('set.gl.above', { p: busiest.pct }) : tx('set.gl.even')"
         />
-        <CardTrend v-else text="还没有足够的记录" sub="近 12 周" />
+        <CardTrend v-else :text="tx('set.gl.tooFew')" :sub="tx('set.gl.weeks12')" />
       </footer>
     </section>
 
     <!-- state table (dashboard-01 table) -->
     <section class="card tbl">
       <div class="th">
-        <span>项目</span>
-        <span>状态</span>
+        <span>{{ tx("set.gl.item") }}</span>
+        <span>{{ tx("set.gl.state") }}</span>
       </div>
       <button v-for="r in rows" :key="r.k" type="button" class="tr" @click="emit('go', r.go)">
         <span class="k">{{ r.k }}</span>
