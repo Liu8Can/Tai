@@ -12,7 +12,7 @@ use crate::db::Db;
 use crate::models::{App, Category, WebCategory};
 use crate::url;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RuleKind {
     App,
@@ -21,21 +21,21 @@ pub enum RuleKind {
 
 impl RuleKind {
     /// `CategoryRuleModels.Kind`.
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             RuleKind::App => "app",
             RuleKind::Site => "site",
         }
     }
 
-    fn items(self) -> &'static str {
+    pub(crate) fn items(self) -> &'static str {
         match self {
             RuleKind::App => "AppModels",
             RuleKind::Site => "WebSiteModels",
         }
     }
 
-    fn categories(self) -> &'static str {
+    pub(crate) fn categories(self) -> &'static str {
         match self {
             RuleKind::App => "CategoryModels",
             RuleKind::Site => "WebSiteCategoryModels",
@@ -43,7 +43,7 @@ impl RuleKind {
     }
 
     /// Condition for an item without a category (or with one that is gone).
-    fn unsorted(self) -> String {
+    pub(crate) fn unsorted(self) -> String {
         format!("COALESCE(CategoryID,0) NOT IN (SELECT ID FROM {})", self.categories())
     }
 }
@@ -105,8 +105,14 @@ pub fn clean_rule(kind: RuleKind, raw: &str) -> Option<String> {
     has_word(&p).then_some(p)
 }
 
+/// A folder of an app category as it is compared; None = it would match everything.
+pub(crate) fn clean_folder(dir: &str) -> Option<String> {
+    let p = dir.trim().replace('/', "\\");
+    has_word(&p).then_some(p)
+}
+
 /// What a rule is compared with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Target {
     Name,
     Path,
@@ -123,7 +129,7 @@ pub fn rule_key(kind: RuleKind, pattern: &str) -> (Target, String) {
 }
 
 /// `D:\Games`, `D:\Games\` and `D:\Games\*` all mean the folder.
-fn path_key(p: &str) -> String {
+pub(crate) fn path_key(p: &str) -> String {
     let p = p.to_lowercase();
     p.strip_suffix("\\*").or(p.strip_suffix('\\')).unwrap_or(&p).to_string()
 }
@@ -178,8 +184,8 @@ impl Compiled {
     }
 
     fn folder(dir: &str, category_id: i64) -> Option<Self> {
-        let p = dir.trim().replace('/', "\\");
-        has_word(&p).then(|| Self::new((Target::Path, path_key(&p)), p, category_id, i64::MAX))
+        let p = clean_folder(dir)?;
+        Some(Self::new((Target::Path, path_key(&p)), p, category_id, i64::MAX))
     }
 
     fn matches(&self, s: &[char]) -> bool {

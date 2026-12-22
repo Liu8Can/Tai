@@ -220,6 +220,12 @@ pub fn backup_status(st: State<AppState>) -> BackupStatus {
     status(&st)
 }
 
+/// For the texts of errors.
+pub fn size_text(bytes: u64) -> String {
+    let mb = bytes as f64 / (1u64 << 20) as f64;
+    if mb < 1000.0 { format!("{:.0} MB", mb.max(1.0)) } else { format!("{:.1} GB", mb / 1024.0) }
+}
+
 /// 立即备份, also while the automatic backup is off.
 #[tauri::command]
 pub async fn backup_now(app: AppHandle) -> Result<BackupStatus, String> {
@@ -229,7 +235,7 @@ pub async fn backup_now(app: AppHandle) -> Result<BackupStatus, String> {
     match r {
         None => Err(coded(CMD, "busy", json!({}))),
         Some(Ok(_)) => Ok(status(&app.state::<AppState>())),
-        Some(Err(BackupError::DiskFull { need })) => Err(coded(CMD, "diskFull", json!({ "size": format!("{:.0} MB", need as f64 / (1u64 << 20) as f64) }))),
+        Some(Err(BackupError::DiskFull { need })) => Err(coded(CMD, "diskFull", json!({ "size": size_text(need) }))),
         Some(Err(e)) => Err(coded(CMD, e.code(), json!({}))),
     }
 }

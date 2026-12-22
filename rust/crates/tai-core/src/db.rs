@@ -374,42 +374,30 @@ impl Db {
     /// held, then the schema/indexes are re-applied and checked. Nothing is renamed and no restart is needed.
     /// The source must look like a Tai database (`AppModels` + `DailyLogModels`).
     pub fn replace_from(&self, src: &Path) -> Result<()> {
-        self.replace_from_conn(&open_tai_source(src)?, None)
+        self.replace_from_conn(&open_tai_source(src)?, None, false)
     }
 
     /// Replace the content with an empty Tai database (schema only).
     pub fn replace_with_empty(&self) -> Result<()> {
         let empty = Connection::open_in_memory()?;
         empty.execute_batch(SCHEMA)?;
-        self.replace_from_conn(&empty, None)
+        self.replace_from_conn(&empty, None, false)
     }
 
     /// [`Db::replace_from`] with an already opened source (see [`open_tai_source`]). With `expect`, the row changes
     /// counted by [`Db::begin_import`], it fails with [`Written`] before touching anything when there were more.
-    pub(crate) fn replace_from_conn(&self, source: &Connection, expect: Option<u64>) -> Result<()> {
-        use rusqlite::backup::{Backup, StepResult};
+    /// `same_ids`: `source` is this database with more in it, so what is known about its apps and pages stays true.
+    pub(crate) fn replace_from_conn(&self, source: &Connection, expect: Option<u64>, same_ids: bool) -> Result<()> {
         let _one = self.snapshot.lock();
         let result = (|| -> Result<()> {
             let mut c = self.conn();
             if expect.is_some_and(|n| n != c.total_changes()) {
                 return Err(Written.into());
             }
-            {
-                let b = Backup::new(source, &mut c)?;
-                let mut waits = 0;
-                loop {
-                    match b.step(-1)? {
-                        StepResult::Done => break,
-                        StepResult::More => {}
-                        _ if waits < 50 => {
-                            waits += 1;
-                            std::thread::sleep(Duration::from_millis(100));
-                        }
-                        _ => anyhow::bail!("source database is busy"),
-                    }
-                }
+            copy_content(source, &mut c)?;
+            if !same_ids {
+                self.cleared.lock().forget();
             }
-            self.cleared.lock().forget();
             let report = migrate(&c)?;
             log::info!("database content replaced; {report}");
             quick_check(&c)
@@ -421,6 +409,24 @@ impl Db {
         self.web_changed();
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         result
+    }
+}
+
+/// Copy everything in `from` over what is in `to`.
+pub(crate) fn copy_content(from: &Connection, to: &mut Connection) -> Result<()> {
+    use rusqlite::backup::{Backup, StepResult};
+    let b = Backup::new(from, to)?;
+    let mut waits = 0;
+    loop {
+        match b.step(-1)? {
+            StepResult::Done => return Ok(()),
+            StepResult::More => {}
+            _ if waits < 50 => {
+                waits += 1;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            _ => anyhow::bail!("source database is busy"),
+        }
     }
 }
 
@@ -486,11 +492,14 @@ fn names_of(conn: &Connection, kind: &str) -> Result<std::collections::HashSet<S
     Ok(v)
 }
 
-/// Create missing tables, late columns and indexes (keeps existing data).
-pub(crate) fn migrate(conn: &Connection) -> Result<MigrateReport> {
-    let mut rep = MigrateReport::default();
-    let t0 = Instant::now();
-    let (tables0, indexes0) = (names_of(conn, "table")?, names_of(conn, "index")?);
+/// Create the tables and late columns that are missing, without the indexes: enough to read everything once.
+pub(crate) fn complete_tables(conn: &Connection) -> Result<()> {
+    add_tables(conn, &mut MigrateReport::default())?;
+    conn.execute_batch(RUST_SCHEMA).context("create 2.0 tables")?;
+    conn.execute_batch(DROP_OWNERLESS).context("drop rules without a category")
+}
+
+fn add_tables(conn: &Connection, rep: &mut MigrateReport) -> Result<()> {
     conn.execute_batch(SCHEMA).context("create tables")?;
     for (table, column, ty) in LATE_COLUMNS {
         if !has_column(conn, table, column)? {
@@ -498,6 +507,15 @@ pub(crate) fn migrate(conn: &Connection) -> Result<MigrateReport> {
             rep.new_columns.push(format!("{table}.{column}"));
         }
     }
+    Ok(())
+}
+
+/// Create missing tables, late columns and indexes (keeps existing data).
+pub(crate) fn migrate(conn: &Connection) -> Result<MigrateReport> {
+    let mut rep = MigrateReport::default();
+    let t0 = Instant::now();
+    let (tables0, indexes0) = (names_of(conn, "table")?, names_of(conn, "index")?);
+    add_tables(conn, &mut rep)?;
     rep.tables_ms = t0.elapsed().as_millis();
     let t1 = Instant::now();
     conn.execute_batch(INDEXES).context("create indexes")?;
@@ -625,14 +643,14 @@ mod tests {
         db.set_web_icon("https://a.com/x", "late.ico").unwrap();
         assert_eq!(db.conn().total_changes(), hold.changes, "a late website icon is not written");
         db.ensure_app("two", "", "", "").unwrap();
-        let e = db.replace_from_conn(&empty, Some(hold.changes)).unwrap_err();
+        let e = db.replace_from_conn(&empty, Some(hold.changes), false).unwrap_err();
         assert!(e.is::<Written>());
         assert_eq!(db.all_apps().unwrap().len(), 2);
         drop(hold);
         db.set_web_icon("https://a.com/x", "now.ico").unwrap();
         assert_eq!(db.site_by_id(1).unwrap().unwrap().icon_file, "now.ico");
         let hold = db.begin_import();
-        db.replace_from_conn(&empty, Some(hold.changes)).unwrap();
+        db.replace_from_conn(&empty, Some(hold.changes), false).unwrap();
         drop(hold);
         assert!(!db.has_rows().unwrap());
     }

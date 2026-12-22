@@ -82,6 +82,12 @@ pub(crate) fn merged_days(extra: &str) -> String {
 pub(crate) const ALL_LO: &str = "0000-01-01 00:00:00";
 pub(crate) const ALL_HI: &str = "9999-12-31 23:59:59";
 
+/// Set the stored totals of all apps and websites to what their rows add up to.
+pub(crate) const RECOUNT_TOTALS: &str = "
+UPDATE AppModels SET TotalTime=(SELECT COALESCE(SUM(Time),0) FROM DailyLogModels WHERE AppModelID=AppModels.ID);
+UPDATE WebSiteModels SET Duration=(SELECT COALESCE(SUM(Duration),0) FROM WebBrowseLogModels WHERE SiteId=WebSiteModels.ID);
+";
+
 /// `((stats_gen, epoch), app ids left out of statistics)`.
 pub(crate) type StatsMemo = ((u64, u64), Arc<HashSet<i64>>);
 
@@ -649,10 +655,7 @@ impl Db {
         let tx = c.transaction()?;
         let r = Some((start, end));
         let rows = clear_slots(&tx, Items::All, r)?;
-        tx.execute_batch(
-            "UPDATE AppModels SET TotalTime=(SELECT COALESCE(SUM(Time),0) FROM DailyLogModels WHERE AppModelID=AppModels.ID);
-             UPDATE WebSiteModels SET Duration=(SELECT COALESCE(SUM(Duration),0) FROM WebBrowseLogModels WHERE SiteId=WebSiteModels.ID);",
-        )?;
+        tx.execute_batch(RECOUNT_TOTALS)?;
         tx.commit()?;
         self.cleared.lock().add(Cleared::All, r, now);
         drop(c);

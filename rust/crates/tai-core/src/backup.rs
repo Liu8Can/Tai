@@ -330,7 +330,7 @@ pub fn run(db: &Db, root: &Path, cfg: &Backup, st: &mut BackupState, now: NaiveD
     Ok(Done { file, kept, deleted })
 }
 
-fn free_bytes(dir: &Path) -> Option<u64> {
+pub(crate) fn free_bytes(dir: &Path) -> Option<u64> {
     #[cfg(windows)]
     return crate::win::free_bytes(dir);
     #[cfg(not(windows))]
@@ -589,7 +589,7 @@ mod tests {
         std::fs::write(folder.join("Tai-backup-OTHER-20260101-000000.db"), b"x").unwrap();
         let (c, no) = (Backup { keep_count: 2, ..cfg(&folder) }, AtomicBool::new(false));
         let mut st = BackupState::default();
-        let mut go = |st: &mut BackupState, s: &str| run(&db, &root, &c, st, at(s), &no).unwrap();
+        let go = |st: &mut BackupState, s: &str| run(&db, &root, &c, st, at(s), &no).unwrap();
         let first = go(&mut st, "2026-12-20 09:00:00");
         assert_eq!((first.kept, first.deleted, first.file.day_rows, first.file.web_rows), (1, 0, 1, 0));
         assert_eq!(first.file.bytes, std::fs::metadata(&first.file.path).unwrap().len());

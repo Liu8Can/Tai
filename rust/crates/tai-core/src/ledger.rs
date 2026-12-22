@@ -56,7 +56,7 @@ pub(crate) struct SlotKind {
 
 /// `ImportSlotModels.Kind` of the day table. Its slots hold what the hour table lacks: the day's row less the hours of
 /// that day.
-const DAILY: i64 = 2;
+pub(crate) const DAILY: i64 = 2;
 
 /// Every table with recorded time. Clearing, the ledger and merging go through this list, so a new table needs only a
 /// line here.
@@ -93,18 +93,32 @@ pub(crate) fn id_csv(ids: &[i64]) -> String {
     ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",")
 }
 
-fn read_table(c: &Connection, kind: &SlotKind, from: Option<NaiveDate>) -> Result<Slots> {
+/// A slot as it is stored: the first second of the hour or day.
+pub(crate) fn slot_text(slot: u32) -> String {
+    let (day, hour) = (slot / 100, slot % 100);
+    format!("{} {hour:02}:00:00", day_text(day))
+}
+
+/// `yyyyMMdd` as `yyyy-MM-dd`.
+pub(crate) fn day_text(day: u32) -> String {
+    format!("{:04}-{:02}-{:02}", day / 10_000, day / 100 % 100, day % 100)
+}
+
+/// `owner` gives the id to count an item under, None leaves its rows out. Rows without an owner or a readable date are
+/// counted in `lost`.
+fn read_table(c: &Connection, kind: &SlotKind, from: Option<NaiveDate>, owner: &dyn Fn(i64) -> Option<i64>, lost: &mut i64) -> Result<Slots> {
     let mut out = Slots::new();
     let since = from.map(|d| format!("WHERE {}>='{}'", kind.time, d.format("%Y-%m-%d"))).unwrap_or_default();
     let mut s = c.prepare(&format!("SELECT {}, {}, {} FROM {} {since}", kind.item, kind.time, kind.secs, kind.table))?;
     let mut rows = s.query([])?;
     while let Some(r) = rows.next()? {
-        let item = r.get::<_, Option<i64>>(0)?.unwrap_or(0);
+        let item = Some(r.get::<_, Option<i64>>(0)?.unwrap_or(0)).filter(|i| *i > 0).and_then(owner);
         // A date the program cannot read is shown on no page either.
-        let Some(slot) = r.get_ref(1)?.as_str().ok().and_then(slot_of) else { continue };
-        if item > 0 {
-            *out.entry((item, slot)).or_default() += r.get::<_, Option<i64>>(2)?.unwrap_or(0);
-        }
+        let (Some(item), Some(slot)) = (item, r.get_ref(1)?.as_str().ok().and_then(slot_of)) else {
+            *lost += 1;
+            continue;
+        };
+        *out.entry((item, slot)).or_default() += r.get::<_, Option<i64>>(2)?.unwrap_or(0);
     }
     for v in out.values_mut() {
         *v = (*v).clamp(0, kind.cap);
@@ -114,9 +128,20 @@ fn read_table(c: &Connection, kind: &SlotKind, from: Option<NaiveDate>) -> Resul
 
 /// The seconds of every slot of `kind` with recorded time, from the day `from` on (None = all time).
 pub(crate) fn read_slots(c: &Connection, kind: &SlotKind, from: Option<NaiveDate>) -> Result<Slots> {
-    let mut out = read_table(c, kind, from)?;
+    read_slots_as(c, kind, from, &Some, &mut 0)
+}
+
+/// [`read_slots`] with other ids for the items, see [`read_table`].
+pub(crate) fn read_slots_as(
+    c: &Connection,
+    kind: &SlotKind,
+    from: Option<NaiveDate>,
+    owner: &dyn Fn(i64) -> Option<i64>,
+    lost: &mut i64,
+) -> Result<Slots> {
+    let mut out = read_table(c, kind, from, owner, lost)?;
     if kind.id == DAILY {
-        for ((item, slot), secs) in read_table(c, &SLOT_KINDS[0], from)? {
+        for ((item, slot), secs) in read_table(c, &SLOT_KINDS[0], from, owner, &mut 0)? {
             if let Some(v) = out.get_mut(&(item, slot / 100 * 100)) {
                 *v -= secs;
             }
@@ -223,8 +248,15 @@ impl Db {
                 log::info!("record sources: first stretch of a new database");
                 return Ok(());
             }
+            // Nothing is here, so all the time of the stretch before is missing, not only that of today.
+            (Some(_), None) => {
+                insert("t", 0, host)?;
+                tx.commit()?;
+                log::info!("record sources: new stretch, nothing recorded before");
+                return Ok(());
+            }
             (None, Some(d)) => (insert("o", 0, "")?, d.min(today)),
-            (Some((id, _)), d) => (id, d.unwrap_or(today).min(today)),
+            (Some((id, _)), Some(d)) => (id, d.min(today)),
         };
         let from = day_slot(since);
         let mut booked = 0;
@@ -442,7 +474,13 @@ mod tests {
         };
         assert_eq!(open("aaaa").len(), 1);
         assert_eq!(open("aaaa").len(), 1);
-        assert_eq!(open("bbbb"), [src("t", 0, "aaaa"), src("t", 20260105, "bbbb")]);
+        // Nothing was recorded so far: the new stretch has no day it begins on.
+        assert_eq!(open("bbbb"), [src("t", 0, "aaaa"), src("t", 0, "bbbb")]);
+        let db = Db::open(&p).unwrap();
+        db.ensure_app("code", "", "", "").unwrap();
+        db.record_app_duration("code", 60, day(4).and_hms_opt(9, 0, 0).unwrap()).unwrap();
+        drop(db);
+        assert_eq!(open("cccc")[2], src("t", 20260104, "cccc"));
     }
 
     /// A clock that was once wrong left a row in the future: the stretch still starts today.

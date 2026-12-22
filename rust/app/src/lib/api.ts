@@ -108,16 +108,35 @@ export interface LegacyCandidate {
   error: string | null;
 }
 /** `state`: marker of an earlier decision; `fresh`: 2.0 has no records older than 7 days; `hasRows`: 2.0 has any
- *  records (an import replaces them). */
+ *  records (then an import merges or replaces them). */
 export interface LegacyStatus { state: "imported" | "dismissed" | null; fresh: boolean; hasRows: boolean }
+export type ImportMode = "merge" | "replace";
+export interface MergeReport {
+  /** App time and website time. */
+  addedSeconds: number;
+  addedWebSeconds: number;
+  addedDays: number;
+  newApps: number;
+  newSites: number;
+  newCategories: number;
+  /** Rules and folders another category here has already. */
+  skippedRules: number;
+  /** A backup of this very database. */
+  ownBackup: boolean;
+  seenBefore: boolean;
+  /** Both have the same history up to this day (`yyyy-MM-dd`), or "all". */
+  sameUntil: string | null;
+}
 export interface LegacyImportResult {
   days: number;
   apps: number;
   firstDay: string | null;
   lastDay: string | null;
   iconsCopied: number;
-  /** Backup of 2.0's previous database (null when it was empty). */
+  /** Backup of 2.0's previous database (null when it was empty, or a merge changed nothing). */
   backup: string | null;
+  /** What a merge added; null after a replacement. */
+  merge: MergeReport | null;
   /** The 1.x autostart task still starts the imported folder. */
   autostart: boolean;
   configImported: boolean;
@@ -720,7 +739,7 @@ export const api = {
   /** Validate a picked folder or database file. */
   legacyInspect: (dir: string) => call<LegacyCandidate>("legacy_inspect", { dir }),
   /** The error says whether the present records were kept, restored or left broken. */
-  legacyImport: (dir: string) => call<LegacyImportResult>("legacy_import", { dir }),
+  legacyImport: (dir: string, mode: ImportMode) => call<LegacyImportResult>("legacy_import", { dir, mode }),
   legacyDismiss: () => call<void>("legacy_dismiss"),
   /** false = Windows refused (no admin rights) or sandbox. */
   legacyDisableAutostart: () => call<boolean>("legacy_disable_autostart"),

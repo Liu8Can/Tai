@@ -425,7 +425,7 @@ impl Db {
 }
 
 /// Nothing belongs to the website category `id` any more. Returns the number of websites it had.
-pub(crate) fn forget_web_category(tx: &Transaction, id: i64) -> Result<usize> {
+pub(crate) fn forget_web_category(tx: &Connection, id: i64) -> Result<usize> {
     let sites = tx.execute("UPDATE WebSiteModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
     tx.execute("DELETE FROM CategoryRuleModels WHERE Kind='site' AND CategoryID=?1", [id])?;
     Ok(sites)

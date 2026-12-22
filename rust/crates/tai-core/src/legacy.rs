@@ -1,9 +1,9 @@
 //! Import from Tai 1.x (the C# WPF build), and from a backup file (`backup.rs`).
 //!
 //! 1.x is folder-portable: `Tai.exe`, `Data/data.db` (+ `data.db.version`, `AppConfig.json`), `AppIcons/`,
-//! `WebFavicons/`. Its database schema is the one [`crate::db`] reads, so an import is: copy the database content
-//! into the live connection, copy the icon files that are missing, take over the settings. A backup file is only a
-//! database: icons and settings stay as they are.
+//! `WebFavicons/`. Its database schema is the one [`crate::db`] reads. An import either replaces the content of the
+//! live database ([`import_data`]) or adds what is new to it ([`merge_data`]), then copies the icon files that are
+//! missing; the settings are the caller's. A backup file is only a database: there are no icons and settings.
 //!
 //! Everything here only *reads* the 1.x folder: its database is opened read-only, its files are copied, never moved.
 //! The only write that touches 1.x is [`disable_autostart`] (its scheduled task), and only on request.
@@ -17,10 +17,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OpenFlags};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::config::{Behavior, Config, General};
 use crate::db::Db;
+use crate::merge::MergeReport;
 
 /// Name of the 1.x autostart scheduled task.
 pub const TASK_NAME: &str = "Tai task";
@@ -449,7 +450,14 @@ fn xml_text(s: &str, tag: &str) -> Option<String> {
 
 // ------------------------------------------------------------------ import
 
-/// Result of [`import_data`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImportMode {
+    Merge,
+    Replace,
+}
+
+/// Result of [`import_data`] and [`merge_data`]: what the database has now, and what a merge added.
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportReport {
@@ -458,13 +466,18 @@ pub struct ImportReport {
     pub first_day: Option<String>,
     pub last_day: Option<String>,
     pub icons_copied: usize,
-    /// Backup of 2.0's database made before the import (None when it was empty).
+    /// Backup of 2.0's database made before the import (None when it was empty, or a merge changed nothing).
     pub backup: Option<String>,
+    pub merge: Option<MergeReport>,
 }
 
-/// Why [`import_data`] failed, and what state 2.0's database is left in. The inner error is for the log.
+/// Why [`import_data`] or [`merge_data`] failed, and what state 2.0's database is left in. The inner error is for the
+/// log.
 #[derive(Debug, thiserror::Error)]
 pub enum ImportError {
+    /// Nothing was touched.
+    #[error("not enough disk space, {need} bytes needed")]
+    NoSpace { need: u64 },
     /// Failed before 2.0's content was touched.
     #[error("import failed, database unchanged: {0:#}")]
     Unchanged(anyhow::Error),
@@ -500,7 +513,7 @@ pub fn import_data(db: &Db, root: &Path, src: &Source) -> Result<ImportReport, I
         Ok(Some(p))
     })()
     .map_err(ImportError::Unchanged)?;
-    let s = match db.replace_from_conn(&source, Some(hold.changes)).and_then(|()| stats(&db.conn())) {
+    let s = match db.replace_from_conn(&source, Some(hold.changes), false).and_then(|()| stats(&db.conn())) {
         Ok(s) => s,
         Err(e) if e.is::<crate::db::Written>() => {
             if let Some(p) = &backup {
@@ -534,7 +547,129 @@ pub fn import_data(db: &Db, root: &Path, src: &Source) -> Result<ImportReport, I
         last_day: s.last_day,
         icons_copied,
         backup: backup.map(|p| display_path(&p)),
+        merge: None,
     })
+}
+
+/// Add what is new in `src` to 2.0's `root` (whose database is `db`), see `merge.rs`. The caller stops the tracker
+/// first. The work is done on a copy, so the live database is only locked for the last step; the copy it starts from
+/// stays as `Data/backup/data-before-import-<stamp>.db` when anything was added. From a folder it also copies missing
+/// icons.
+pub fn merge_data(db: &Db, root: &Path, src: &Source) -> Result<ImportReport, ImportError> {
+    merge_steps(db, root, src, || {})
+}
+
+/// `between` runs before the live database is written.
+fn merge_steps(db: &Db, root: &Path, src: &Source, between: impl FnOnce()) -> Result<ImportReport, ImportError> {
+    let src_db = src.db_path();
+    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    // The backup, the copy that is worked on, the copy of the source, and room for them to grow.
+    let need = 3 * (size(db.path()) + size(&src_db));
+    if crate::backup::free_bytes(&root.join("Data")).is_some_and(|free| free < need) {
+        return Err(ImportError::NoSpace { need });
+    }
+    // Deleted at the end: it is declared before the connections to the files in it.
+    let tmp = Tmp::new(root).map_err(ImportError::Unchanged)?;
+    let hold = db.begin_import();
+    let backup = backup_path(root);
+    let undo = |e| {
+        let _ = std::fs::remove_file(&backup);
+        ImportError::Unchanged(e)
+    };
+    let (work, report) = db.backup_to(&backup).and_then(|()| merged_copy(&src_db, &backup, &tmp.0)).map_err(undo)?;
+    between();
+    if report.written {
+        if let Err(e) = db.replace_from_conn(&work, Some(hold.changes), true) {
+            if e.is::<crate::db::Written>() {
+                return Err(undo(e));
+            }
+            return Err(match restore(db, Some(&backup)) {
+                Ok(()) => ImportError::Restored(e),
+                Err(re) => ImportError::RestoreFailed { error: e, restore: re, backup: Some(display_path(&backup)) },
+            });
+        }
+    }
+    let mut icons_copied = 0;
+    if let Source::Folder(dir) = src {
+        for sub in ["AppIcons", "WebFavicons"] {
+            icons_copied += copy_missing(&dir.join(sub), &root.join(sub));
+        }
+    }
+    if report.changed {
+        drop_old_backups(root, Some(&backup));
+    } else {
+        let _ = std::fs::remove_file(&backup);
+    }
+    let s = stats(&db.conn()).unwrap_or_else(|e| {
+        log::error!("after a merge: {e:#}");
+        Stats { first_day: None, last_day: None, days: 0, apps: 0 }
+    });
+    Ok(ImportReport {
+        days: s.days,
+        apps: s.apps,
+        first_day: s.first_day,
+        last_day: s.last_day,
+        icons_copied,
+        backup: report.changed.then(|| display_path(&backup)),
+        merge: Some(report),
+    })
+}
+
+/// `current` (a copy of the live database) with the content of `src_db` merged into it, as a file in `tmp`.
+fn merged_copy(src_db: &Path, current: &Path, tmp: &Path) -> Result<(Connection, MergeReport)> {
+    // Nobody needs these files after a crash.
+    const FAST: &str = "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;";
+    let original = crate::db::open_tai_source(src_db)?;
+    crate::db::quick_check(&original)?;
+    // A copy, because an old database lacks tables and columns.
+    let mut source = Connection::open(tmp.join("source.db"))?;
+    source.execute_batch(FAST)?;
+    crate::db::copy_content(&original, &mut source)?;
+    crate::db::complete_tables(&source)?;
+    let path = tmp.join("work.db");
+    std::fs::copy(current, &path).with_context(|| format!("copy to {}", path.display()))?;
+    let mut work = Connection::open(&path)?;
+    work.execute_batch(FAST)?;
+    work.pragma_update(None, "cache_size", -128 * 1024)?;
+    let report = crate::merge::merge_into(&mut work, &source)?;
+    if report.written {
+        crate::db::quick_check(&work)?;
+    }
+    Ok((work, report))
+}
+
+/// `Data/import-tmp`, for the files of a merge.
+struct Tmp(PathBuf);
+
+impl Tmp {
+    fn new(root: &Path) -> Result<Self> {
+        clean_tmp(root);
+        let dir = tmp_dir(root);
+        std::fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
+        Ok(Self(dir))
+    }
+}
+
+impl Drop for Tmp {
+    fn drop(&mut self) {
+        remove_tmp(&self.0);
+    }
+}
+
+fn tmp_dir(root: &Path) -> PathBuf {
+    root.join("Data").join("import-tmp")
+}
+
+fn remove_tmp(dir: &Path) {
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => log::warn!("files of a merge: {e}"),
+        _ => {}
+    }
+}
+
+/// Remove what a merge left that was stopped in the middle. Called at start-up too.
+pub fn clean_tmp(root: &Path) {
+    remove_tmp(&tmp_dir(root));
 }
 
 /// Put back the content saved by [`import_data`] (`None` = 2.0 was empty).
@@ -996,6 +1131,106 @@ mod tests {
         want.extend(["data-before-import-重要.db", "data-before-import-20200101-000000 (1).db"].map(|n| display_path(&dir.join(n))));
         want.sort();
         assert_eq!(left, want);
+    }
+
+    #[test]
+    fn merge_adds_to_what_is_there() {
+        let tmp = tempfile::tempdir().unwrap();
+        let old = tmp.path().join("old");
+        legacy_folder(&old);
+        let root = tmp.path().join("new");
+        let db = Db::open(&root.join("Data").join("data.db")).unwrap();
+        db.set_host("aaaa");
+        db.ensure_segment(chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(), false).unwrap();
+        rec(&db, "mine", 100, crate::db::parse_dt("2026-12-01 10:00:00").unwrap());
+        db.clear_app_at(1, None, crate::db::parse_dt("2026-12-01 10:30:00").unwrap()).unwrap();
+        rec(&db, "mine", 100, crate::db::parse_dt("2026-12-01 11:00:00").unwrap());
+        let sum = || db.conn().query_row("SELECT SUM(Time) FROM DailyLogModels", [], |r| r.get::<_, i64>(0)).unwrap();
+        let backups = || std::fs::read_dir(root.join("Data").join("backup")).map_or(0, |d| d.count());
+        let clean = || assert!(!tmp_dir(&root).exists());
+        std::fs::create_dir_all(tmp_dir(&root).join("left")).unwrap();
+
+        // written meanwhile: nothing is changed
+        let src = Source::Folder(old.clone());
+        let e = merge_steps(&db, &root, &src, || rec(&db, "mine", 7, crate::db::parse_dt("2026-12-01 12:00:00").unwrap()));
+        assert!(matches!(&e, Err(ImportError::Unchanged(e)) if e.is::<crate::db::Written>()), "{e:?}");
+        assert_eq!((sum(), rows(&db, "AppModels"), backups()), (107, 1, 0));
+        clean();
+
+        // a 1.x folder without the late columns and the website tables
+        let rep = merge_data(&db, &root, &src).unwrap();
+        let m = rep.merge.unwrap();
+        assert_eq!((m.added_seconds, m.added_days, m.new_apps, m.seen_before), (105, 3, 2, false));
+        assert_eq!((sum(), rep.days, rep.apps, rep.icons_copied), (212, 4, 3, 3));
+        assert!(!root.join("Data").join("data.db.version").exists());
+        clean();
+        let before = Connection::open(rep.backup.unwrap()).unwrap();
+        assert_eq!(before.query_row("SELECT SUM(Time) FROM DailyLogModels", [], |r| r.get::<_, i64>(0)).unwrap(), 107);
+        drop(before);
+        assert_eq!(backups(), 1);
+        // what was cleared before the merge still is when a late record comes
+        rec(&db, "mine", 60, crate::db::parse_dt("2026-12-01 10:00:00").unwrap());
+        assert_eq!(sum(), 212);
+
+        // nothing new: no backup is left behind
+        let now = sum();
+        let rep = merge_data(&db, &root, &src).unwrap();
+        assert_eq!((rep.backup, rep.merge.unwrap().seen_before, sum(), backups()), (None, true, now, 1));
+        clean();
+
+        // not usable: nothing is changed
+        for bad in [Source::File(tmp.path().join("gone.db")), Source::File(old.join("Tai.exe"))] {
+            assert!(matches!(merge_data(&db, &root, &bad), Err(ImportError::Unchanged(_))));
+            assert_eq!((sum(), backups()), (now, 1));
+            clean();
+        }
+        // the 1.x folder is as it was
+        let s = Connection::open_with_flags(old.join("Data").join("data.db"), OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        assert_eq!(s.query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).unwrap(), 3);
+    }
+
+    /// How long a merge takes with two real-sized databases. `cargo test --release -- --ignored merge_speed --nocapture`.
+    #[test]
+    #[ignore]
+    fn merge_speed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let fill = |db: &Db, shift: i64| {
+            let mut c = db.conn();
+            let tx = c.transaction().unwrap();
+            for a in 1..=300 {
+                tx.execute("INSERT INTO AppModels (ID, Name) VALUES (?1, 'app'||?1)", [a]).unwrap();
+                tx.execute("INSERT INTO WebSiteModels (ID, Domain) VALUES (?1, 'site'||?1||'.com')", [a]).unwrap();
+            }
+            let first = chrono::NaiveDate::from_ymd_opt(2023, 1, 1).unwrap();
+            for d in 0..1100i64 {
+                let day = (first + chrono::Duration::days(d)).format("%Y-%m-%d").to_string();
+                for i in 0..200i64 {
+                    let (a, h) = ((d * 7 + i * 13) % 300 + 1, i % 16 + 8);
+                    let secs = 60 + (d * 31 + i * 17 + shift) % 900;
+                    tx.execute("INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES (?1,?2,?3)", rusqlite::params![format!("{day} {h:02}:00:00"), secs, a]).unwrap();
+                    tx.execute("INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES (?1,?2,?3)", rusqlite::params![format!("{day} 00:00:00"), secs, a]).unwrap();
+                }
+                for i in 0..800i64 {
+                    let u = d * 300 + i % 500 + 1;
+                    tx.execute("INSERT OR IGNORE INTO WebUrlModels (ID, Url, Title) VALUES (?1, 'https://site'||(?1%300+1)||'.com/page/'||?1, 'A page title '||?1)", [u]).unwrap();
+                    let h = i % 16 + 8;
+                    tx.execute("INSERT INTO WebBrowseLogModels (LogTime, Duration, UrlId, SiteId) VALUES (?1,?2,?3,?4)", rusqlite::params![format!("{day} {h:02}:00:00"), 5 + (i + shift) % 200, u, u % 300 + 1]).unwrap();
+                }
+            }
+            tx.commit().unwrap();
+        };
+        let root = tmp.path().join("new");
+        let db = Db::open(&root.join("Data").join("data.db")).unwrap();
+        db.set_host("aaaa");
+        fill(&db, 0);
+        let p = tmp.path().join("other.db");
+        fill(&Db::open(&p).unwrap(), 333);
+        eprintln!("{} MB each", std::fs::metadata(&p).unwrap().len() >> 20);
+        for _ in 0..2 {
+            let t = Instant::now();
+            let r = merge_data(&db, &root, &Source::File(p.clone())).unwrap();
+            eprintln!("{:.1} s: {:?}", t.elapsed().as_secs_f64(), r.merge);
+        }
     }
 
     #[test]

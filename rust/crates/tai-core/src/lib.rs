@@ -3,6 +3,7 @@
 
 pub mod autostart;
 pub mod backup;
+mod cat_add;
 pub mod cleared;
 pub mod config;
 pub mod db;
@@ -17,6 +18,7 @@ pub mod i18n;
 pub mod insights;
 pub mod ledger;
 pub mod legacy;
+mod merge;
 pub mod web_insights;
 pub mod models;
 pub mod reminders;

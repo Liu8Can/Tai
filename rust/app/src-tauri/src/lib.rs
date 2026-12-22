@@ -426,6 +426,7 @@ pub fn run() {
             let cfg = shared.config.read().clone();
             // Before anything is recorded.
             shared.db.set_host(&tai_core::ledger::host_id(&shared.data_dir));
+            tai_core::legacy::clean_tmp(&shared.data_dir);
             if let Err(e) = shared.db.ensure_segment(chrono::Local::now().date_naive(), false) {
                 log::error!("record sources: {e:#}");
             }

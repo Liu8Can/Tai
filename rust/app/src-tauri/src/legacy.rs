@@ -1,5 +1,5 @@
-//! 导入数据, from a 1.x folder or a backup file: IPC commands around `tai_core::legacy` (discovery, import, marker, 1.x
-//! autostart).
+//! 导入数据, from a 1.x folder or a backup file: IPC commands around `tai_core::legacy` (discovery, merging and
+//! replacing, marker, 1.x autostart).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::json;
-use tai_core::legacy::{self, Env, ImportError, LegacyCandidate, LegacyStatus, PickError, Source};
+use tai_core::legacy::{self, Env, ImportError, ImportMode, LegacyCandidate, LegacyStatus, PickError, Source};
 use tai_core::reminders;
 use tai_core::tracker::Tracker;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -92,15 +92,15 @@ pub struct ImportSummary {
     reminders_lost: usize,
 }
 
-/// Import `dir`, off the main thread. A 1.x folder: database content (in place), missing icons, settings. A database
-/// file: the content only.
+/// Import `dir`, off the main thread. A 1.x folder: database content, missing icons, settings (a merge takes them only
+/// for a fresh 2.0). A database file: the content only.
 #[tauri::command]
-pub async fn legacy_import(app: AppHandle, dir: String) -> R<ImportSummary> {
+pub async fn legacy_import(app: AppHandle, dir: String, mode: ImportMode) -> R<ImportSummary> {
     if IMPORTING.swap(true, Ordering::SeqCst) {
         return Err(coded(CMD, "busy", json!({})));
     }
     let h = app.clone();
-    let r = tauri::async_runtime::spawn_blocking(move || import(&h, Path::new(&dir))).await.map_err(crate::diagnostics::ipc_err("legacy_import (task)"));
+    let r = tauri::async_runtime::spawn_blocking(move || import(&h, Path::new(&dir), mode)).await.map_err(crate::diagnostics::ipc_err("legacy_import (task)"));
     IMPORTING.store(false, Ordering::SeqCst);
     let r = r?;
     if r.is_ok() {
@@ -116,7 +116,7 @@ fn restore_failed(backup: Option<&str>) -> String {
     }
 }
 
-fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
+fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
     let st = app.state::<AppState>();
     let shared = st.shared.clone();
     let root = shared.data_dir.clone();
@@ -129,7 +129,8 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
     if folder.is_some_and(|d| Env::current().running_in(d)) {
         return Err(coded(CMD, "legacyRunning", json!({})));
     }
-    log::info!("import started, from a {}", if folder.is_some() { "1.x folder" } else { "file" });
+    let merge = mode == ImportMode::Merge;
+    log::info!("import started ({}), from a {}", if merge { "merge" } else { "replace" }, if folder.is_some() { "folder" } else { "file" });
     // Until the end: a backup in between would keep half of it.
     let _no_backup = st.backup.hold();
 
@@ -146,9 +147,11 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
         crate::apply_web_server(app, web && !is_sandbox());
     };
 
-    // Reminders name their targets by id: remember what those are called.
     let current = shared.config.read().clone();
-    let targets = match reminders::target_keys(&shared.db, &current.reminders) {
+    // Asked before there are more records.
+    let with_settings = !merge || legacy::status(&shared.db, &root).is_ok_and(|s| s.fresh);
+    // Reminders name their targets by id: remember what those are called. A merge changes no id.
+    let targets = match if merge { Ok(None) } else { reminders::target_keys(&shared.db, &current.reminders).map(Some) } {
         Ok(k) => k,
         Err(e) => {
             log::error!("legacy import: reminders: {e:#}");
@@ -157,12 +160,14 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
         }
     };
 
-    let report = match legacy::import_data(&shared.db, &root, &source) {
+    let r = if merge { legacy::merge_data(&shared.db, &root, &source) } else { legacy::import_data(&shared.db, &root, &source) };
+    let report = match r {
         Ok(r) => r,
         Err(e) => {
             log::error!("legacy import: {e}");
             restart(shared.config.read().general.is_web_enabled);
             return Err(match e {
+                ImportError::NoSpace { need } => coded(CMD, "diskFull", json!({ "size": crate::backup::size_text(need) })),
                 ImportError::Unchanged(_) => coded(CMD, "importUnchanged", json!({})),
                 ImportError::Restored(_) => coded(CMD, "importRestored", json!({})),
                 ImportError::RestoreFailed { backup, .. } => restore_failed(backup.as_deref()),
@@ -171,29 +176,40 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
     };
 
     // Settings: what 1.x has comes from its file, everything else stays; the reminders follow their targets.
-    let old_config = folder.and_then(|d| legacy::merged_config(d, &current));
-    let config_imported = old_config.is_some();
+    let old_config = folder.filter(|_| with_settings).and_then(|d| legacy::merged_config(d, &current));
+    let mut config_imported = old_config.is_some();
     let mut cfg = old_config.unwrap_or_else(|| current.clone());
-    let (kept, reminders_lost) = reminders::remap(&shared.db, current.reminders.clone(), &targets).unwrap_or_else(|e| {
-        log::error!("legacy import: reminders: {e:#}");
-        (vec![], current.reminders.len())
-    });
-    cfg.reminders = kept;
+    let mut reminders_lost = 0;
+    if let Some(targets) = targets {
+        (cfg.reminders, reminders_lost) = reminders::remap(&shared.db, current.reminders.clone(), &targets).unwrap_or_else(|e| {
+            log::error!("legacy import: reminders: {e:#}");
+            (vec![], current.reminders.len())
+        });
+    }
     if config_imported || cfg.reminders != current.reminders {
-        if let Err(e) = cfg.save(&st.config_path) {
-            log::error!("legacy import: save config: {e:#}");
-            let back = legacy::restore(&shared.db, report.backup.as_deref().map(Path::new));
-            restart(current.general.is_web_enabled);
-            return Err(match back {
-                Ok(()) => coded(CMD, "importRestored", json!({})),
-                Err(re) => {
-                    log::error!("legacy import: restore failed: {re:#}");
-                    restore_failed(report.backup.as_deref())
-                }
-            });
+        match cfg.save(&st.config_path) {
+            Ok(()) => {
+                crate::diagnostics::apply_level(&cfg);
+                shared.set_config(cfg);
+            }
+            // The merged records are right without the old settings.
+            Err(e) if merge => {
+                log::error!("legacy import: save config: {e:#}");
+                config_imported = false;
+            }
+            Err(e) => {
+                log::error!("legacy import: save config: {e:#}");
+                let back = legacy::restore(&shared.db, report.backup.as_deref().map(Path::new));
+                restart(current.general.is_web_enabled);
+                return Err(match back {
+                    Ok(()) => coded(CMD, "importRestored", json!({})),
+                    Err(re) => {
+                        log::error!("legacy import: restore failed: {re:#}");
+                        restore_failed(report.backup.as_deref())
+                    }
+                });
+            }
         }
-        crate::diagnostics::apply_level(&cfg);
-        shared.set_config(cfg);
     }
 
     restart(shared.config.read().general.is_web_enabled);
@@ -201,6 +217,9 @@ fn import(app: &AppHandle, dir: &Path) -> R<ImportSummary> {
         if let Err(e) = legacy::write_marker(&root, "imported", Some(&legacy::display_path(d))) {
             log::error!("legacy import: marker: {e:#}");
         }
+    }
+    if let Some(m) = &report.merge {
+        log::info!("merged: {m:?}");
     }
     log::info!(
         "legacy import done: {} days, {} apps, {} icons, {reminders_lost} reminder(s) without a target",
