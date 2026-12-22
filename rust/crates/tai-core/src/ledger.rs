@@ -71,7 +71,7 @@ pub(crate) const SLOT_KINDS: &[SlotKind] = &[
 pub(crate) type Slots = HashMap<(i64, u32), i64>;
 
 /// Years past 4000 do not fit into the number (nor into any record): a typed range may still end there.
-fn day_slot(d: NaiveDate) -> u32 {
+pub(crate) fn day_slot(d: NaiveDate) -> u32 {
     (d.year().clamp(0, 4000) as u32 * 10_000 + d.month() * 100 + d.day()) * 100
 }
 
@@ -161,7 +161,7 @@ pub(crate) enum Items<'a> {
 
 impl Items<'_> {
     /// Condition on the item column `col` of a table of `of`; None when this does not concern the table.
-    fn sql(&self, of: SlotItem, col: &str) -> Option<String> {
+    pub(crate) fn sql(&self, of: SlotItem, col: &str) -> Option<String> {
         match (self, of) {
             (Items::All, _) => Some("1".into()),
             (Items::Apps(ids), SlotItem::App) | (Items::Urls(ids), SlotItem::Url) if !ids.is_empty() => {
@@ -185,8 +185,8 @@ pub(crate) fn clear_ledger(tx: &Connection, items: Items, r: DateRange) -> Resul
     Ok(n)
 }
 
-/// Delete the time of `items` in `r` from every time table and mark it in the ledger. Returns the deleted rows per
-/// table. The stored totals (`TotalTime`, `Duration`) are the caller's.
+/// Delete the time of `items` in `r` from every time table, the window titles included, and mark it in the ledger.
+/// Returns the deleted rows per table. The stored totals (`TotalTime`, `Duration`) are the caller's.
 pub(crate) fn clear_slots(tx: &Connection, items: Items, r: DateRange) -> Result<Vec<(&'static str, usize)>> {
     let mut out = Vec::new();
     for k in SLOT_KINDS {
@@ -194,6 +194,9 @@ pub(crate) fn clear_slots(tx: &Connection, items: Items, r: DateRange) -> Result
             let n = tx.execute(&format!("DELETE FROM {} WHERE {cond}{}", k.table, range_sql(k.time, r)), [])?;
             out.push((k.table, n));
         }
+    }
+    if let Some(n) = crate::title_store::clear_title_rows(tx, items, r)? {
+        out.push(("TitleHourLogModels", n));
     }
     clear_ledger(tx, items, r)?;
     Ok(out)
@@ -384,12 +387,13 @@ mod tests {
     /// A new time table must be added to `SLOT_KINDS`, or clearing would leave its rows.
     #[test]
     fn every_time_table_is_listed() {
+        // the window titles only split the time of these tables, see `title_store.rs`
         let db = Db::open_in_memory().unwrap();
         let c = db.conn();
         let mut s = c
             .prepare(
                 "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) p
-                 WHERE m.type='table' AND p.name IN ('AppModelID','UrlId') ORDER BY 1",
+                 WHERE m.type='table' AND p.name IN ('AppModelID','UrlId') AND m.name NOT IN ('WindowTitleModels','TitleHourLogModels') ORDER BY 1",
             )
             .unwrap();
         let found: Vec<String> = s.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();

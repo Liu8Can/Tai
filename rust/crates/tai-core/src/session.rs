@@ -15,6 +15,8 @@
 
 use chrono::{Duration, NaiveDateTime};
 
+use crate::titles::{Span, TitleTrack, WindowTitle};
+
 /// Default away time (`Behavior.AwayMinutes` = 5); the engine uses [`Engine::set_away_ms`].
 pub const AWAY_AFTER_MS: u64 = 5 * 60 * 1000;
 pub const AUDIO_AWAY_AFTER: i64 = 2 * 60 * 60;
@@ -42,6 +44,8 @@ pub struct Observed {
     pub exe_path: String,
     /// Already decided by the filter + system-component check.
     pub trackable: bool,
+    /// Title of the window, cleaned; None = titles of this app are not recorded.
+    pub title: Option<WindowTitle>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +73,16 @@ pub struct Segment {
     pub seconds: i64,
 }
 
+/// Time of one window inside the time of its app, see [`Engine::take_titles`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleSpan {
+    pub process: String,
+    pub start: NaiveDateTime,
+    pub seconds: i64,
+    /// None = other windows: without a name, or many in a short time.
+    pub title: Option<WindowTitle>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum State {
@@ -89,6 +103,7 @@ struct Current {
     start: NaiveDateTime,
     /// Idle ticks with sound since `start`, less the silent ones after them (see [`SOUND_TICKS`]).
     heard: u32,
+    titles: Option<TitleTrack>,
 }
 
 #[derive(Debug)]
@@ -107,6 +122,8 @@ pub struct Engine {
     idle_counted_to: Option<NaiveDateTime>,
     /// Suspend gap `(last tick, this tick)` detected by the latest [`Engine::tick`].
     gap: Option<(NaiveDateTime, NaiveDateTime)>,
+    /// See [`Engine::take_titles`].
+    titles: Vec<TitleSpan>,
 }
 
 impl Default for Engine {
@@ -122,6 +139,7 @@ impl Default for Engine {
             asleep_since: None,
             idle_counted_to: None,
             gap: None,
+            titles: Vec::new(),
         }
     }
 }
@@ -169,6 +187,21 @@ impl Engine {
     /// Suspend gap `(last tick before, first tick after)` seen by the latest tick, if any.
     pub fn last_gap(&self) -> Option<(NaiveDateTime, NaiveDateTime)> {
         self.gap
+    }
+
+    /// The window times since the last call. They come a little later than the segments they belong to, because a
+    /// short title is only decided by the one after it: record them after the segments.
+    pub fn take_titles(&mut self) -> Vec<TitleSpan> {
+        std::mem::take(&mut self.titles)
+    }
+
+    fn add_titles(&mut self, process: &str, spans: Vec<Span>) {
+        self.titles.extend(spans.into_iter().map(|(a, b, title)| TitleSpan {
+            process: process.to_string(),
+            start: a,
+            seconds: (b - a).num_seconds(),
+            title: Some(title).filter(|t| !t.is_empty()),
+        }));
     }
 
     /// Feed one observation; returns finished segments to record.
@@ -245,12 +278,17 @@ impl Engine {
 
         // 5. Foreground app changes.
         let fg = o.foreground.as_ref().filter(|f| f.trackable);
-        match (&self.current, fg) {
-            (Some(c), Some(f)) if c.process == f.process => {}
+        match (&mut self.current, fg) {
+            (Some(c), Some(f)) if c.process == f.process => match (&mut c.titles, &f.title) {
+                (Some(t), Some(title)) => t.see(o.now, title),
+                // switched on or off meanwhile
+                (t, title) => *t = title.clone().map(|title| TitleTrack::new(o.now, title)),
+            },
             (_, f) => {
                 self.close(o.now, &mut out);
                 if let Some(f) = f {
-                    self.current = Some(Current { process: f.process.clone(), exe_path: f.exe_path.clone(), start: o.now, heard: 0 });
+                    let titles = f.title.clone().map(|t| TitleTrack::new(o.now, t));
+                    self.current = Some(Current { process: f.process.clone(), exe_path: f.exe_path.clone(), start: o.now, heard: 0, titles });
                 }
             }
         }
@@ -259,6 +297,7 @@ impl Engine {
         //    to the last input: if they turn out to be away, those seconds must not count (with a
         //    1 min away time even a few idle seconds matter). Nothing is lost: the tail is in the next segment.
         //    With lasting sound or a full-screen game the idle time is use, so it is written up to now.
+        let mut spans = None;
         if let Some(c) = &mut self.current {
             let idle = o.sleep_watch && o.idle_ms >= FLUSH_IDLE_MS;
             if !idle {
@@ -275,10 +314,14 @@ impl Engine {
                 out.push(Segment { process: c.process.clone(), exe_path: c.exe_path.clone(), start: c.start, seconds: secs });
                 c.start = end;
                 c.heard = 0;
+                spans = c.titles.as_mut().map(|t| (c.process.clone(), t.cut(end, o.now, false)));
                 if idle && end == o.now {
                     self.idle_counted_to = Some(end);
                 }
             }
+        }
+        if let Some((process, spans)) = spans {
+            self.add_titles(&process, spans);
         }
         out
     }
@@ -293,6 +336,11 @@ impl Engine {
     fn close(&mut self, end: NaiveDateTime, out: &mut Vec<Segment>) {
         if let Some(c) = self.current.take() {
             let secs = (end - c.start).num_seconds();
+            // `end` can lie before what is written already (sound that stopped long ago): that stays written.
+            let end = end.max(c.start);
+            if let Some(spans) = c.titles.map(|mut t| t.cut(end, end, true)) {
+                self.add_titles(&c.process, spans);
+            }
             if secs > 0 {
                 out.push(Segment { process: c.process, exe_path: c.exe_path, start: c.start, seconds: secs });
             }
@@ -405,7 +453,7 @@ mod tests {
     fn obs(now: &str, app: Option<&str>) -> Observation {
         Observation {
             now: t(now),
-            foreground: app.map(|a| Observed { process: a.into(), exe_path: format!(r"C:\{a}.exe"), trackable: true }),
+            foreground: app.map(|a| Observed { process: a.into(), exe_path: format!(r"C:\{a}.exe"), trackable: true, title: None }),
             idle_ms: 0,
             locked: false,
             audio_playing: false,
@@ -444,7 +492,7 @@ mod tests {
     fn long_session_flushes_every_minute_without_losing_time() {
         let mut e = Engine::new();
         let mut segs = run(&mut e, "10:00:00", 150, |o, _| {
-            o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true })
+            o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true, title: None })
         });
         segs.extend(e.finish(t("10:02:30")));
         assert_eq!(total(&segs, "a"), 150);
@@ -466,7 +514,7 @@ mod tests {
     fn lock_screen_stops_and_unlock_resumes() {
         let mut e = Engine::new();
         let mut s = run(&mut e, "10:00:00", 20, |o, _| {
-            o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true })
+            o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true, title: None })
         });
         let mut o = obs("10:00:20", Some("a"));
         o.locked = true;
@@ -492,7 +540,7 @@ mod tests {
         o.idle_ms = 6 * 60 * 1000;
         // feed intermediate ticks so it isn't treated as a suspend gap
         let mut segs = run(&mut e, "10:00:01", 599, |ob, i| {
-            ob.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true });
+            ob.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true, title: None });
             // idle grows from 10:04:00 onwards
             let elapsed_since_4 = (i + 1) - 240;
             ob.idle_ms = if elapsed_since_4 > 0 { elapsed_since_4 as u64 * 1000 } else { 0 };
@@ -513,7 +561,7 @@ mod tests {
         let mut e = Engine::new();
         // active 0..60s, idle 60..240s (3 min), active again 240..300s
         let mut segs = run(&mut e, "10:00:00", 300, |o, i| {
-            o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true });
+            o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true, title: None });
             o.idle_ms = if (60..240).contains(&i) { ((i - 60) * 1000) as u64 } else { 0 };
         });
         segs.extend(e.finish(t("10:05:00")));
@@ -557,7 +605,7 @@ mod tests {
         o.audio_playing = true;
         // avoid suspend detection by ticking each second
         let segs = run(&mut e, "10:00:01", 359, |ob, _| {
-            ob.foreground = Some(Observed { process: "video".into(), exe_path: "x".into(), trackable: true })
+            ob.foreground = Some(Observed { process: "video".into(), exe_path: "x".into(), trackable: true, title: None })
         });
         assert!(segs.iter().all(|s| s.process == "video"));
         e.tick(&o);
@@ -579,7 +627,7 @@ mod tests {
     fn suspend_gap_closes_at_last_tick() {
         let mut e = Engine::new();
         let mut s = run(&mut e, "10:00:00", 31, |o, _| {
-            o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true })
+            o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true, title: None })
         });
         // machine slept from 10:00:30 to 11:00:00
         s.extend(e.tick(&obs("11:00:00", Some("a"))));
@@ -589,7 +637,7 @@ mod tests {
     }
 
     fn app_a(o: &mut Observation) {
-        o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true });
+        o.foreground = Some(Observed { process: "a".into(), exe_path: "x".into(), trackable: true, title: None });
     }
 
     #[test]
@@ -763,6 +811,157 @@ mod tests {
         o.fullscreen = true;
         assert!(e.tick(&o).is_empty());
         assert_eq!(e.state(), State::Away);
+    }
+
+    /// One session of `a`, one letter per second = its title ('x' and the digits: a new title every second, '_': no
+    /// name). Returns the seconds of the app and `A50 B100`, with `?` for other windows.
+    fn titled(seconds: &str, away_ms: u64, idle: impl Fn(i64) -> u64) -> (i64, String) {
+        let mut e = Engine::new();
+        e.set_away_ms(away_ms);
+        let letters: Vec<char> = seconds.chars().collect();
+        let (mut segs, mut spans) = (Vec::new(), Vec::new());
+        for (i, l) in letters.iter().enumerate() {
+            let mut o = obs("10:00:00", Some("a"));
+            o.now += Duration::seconds(i as i64);
+            o.idle_ms = idle(i as i64);
+            o.foreground.as_mut().unwrap().title = Some(match l {
+                '_' => WindowTitle::default(),
+                'x' => format!("x{i}").as_str().into(),
+                l => l.to_string().as_str().into(),
+            });
+            segs.extend(e.tick(&o));
+            spans.extend(e.take_titles());
+        }
+        segs.extend(e.finish(t("10:00:00") + Duration::seconds(letters.len() as i64)));
+        spans.extend(e.take_titles());
+        let mut at = t("10:00:00");
+        let mut row: Vec<(String, i64)> = Vec::new();
+        for s in &spans {
+            assert_eq!(s.start, at, "no gap and no overlap");
+            at += Duration::seconds(s.seconds);
+            let name = s.title.as_ref().map_or("?", |t| t.as_str()).to_string();
+            match row.last_mut() {
+                Some(l) if l.0 == name => l.1 += s.seconds,
+                _ => row.push((name, s.seconds)),
+            }
+        }
+        let secs = total(&segs, "a");
+        assert_eq!(row.iter().map(|r| r.1).sum::<i64>(), secs, "the windows add up to the app");
+        (secs, row.iter().map(|(n, s)| format!("{n}{s}")).collect::<Vec<_>>().join(" "))
+    }
+
+    /// `A50 B100` as one letter per second.
+    fn letters(text: &str) -> String {
+        text.split(' ').map(|p| p[..1].repeat(p[1..].parse().unwrap())).collect()
+    }
+
+    #[test]
+    fn window_times() {
+        let of = |text: &str| titled(&letters(text), AWAY_AFTER_MS, |_| 0).1;
+        for (input, want) in [
+            ("A50 B100", "A50 B100"),
+            ("A30 x1 A30", "A61"),
+            ("A30 x2 B40", "A32 B40"),
+            ("x2 A60", "A62"),
+            ("A2", "A2"),
+            ("A1 B2", "B3"),
+            ("A59 B2 A39", "A100"),
+            ("A59 B10 A31", "A59 B10 A31"),
+            ("A20 x120", "A20 ?120"),
+            ("A20 x105", "A20 ?105"),
+            ("A20 x12 A20", "A20 ?12 A20"),
+            ("_30 A30", "?30 A30"),
+            ("A3600", "A3600"),
+            ("A59 B1", "A60"),
+        ] {
+            assert_eq!(of(input), want, "{input}");
+        }
+    }
+
+    #[test]
+    fn window_times_while_idle() {
+        let since = |from: i64, to: i64| move |i: i64| if i > from && i < to { (i - from) as u64 * 1000 } else { 0 };
+        // away after a minute: what came up after the last input does not count
+        assert_eq!(titled(&letters("A120 B80"), 60_000, since(100, 999)), (100, "A100".into()));
+        assert_eq!(titled(&letters("A120 B80"), 300_000, since(100, 150)), (200, "A120 B80".into()));
+    }
+
+    /// 59 s, then another title for the last second before the write: it is decided when the session ends, with no
+    /// more app time to write.
+    #[test]
+    fn a_title_can_come_without_a_segment() {
+        let mut e = Engine::new();
+        let see = |e: &mut Engine, i: i64, title: &str| {
+            let mut o = obs("10:00:00", Some("a"));
+            o.now += Duration::seconds(i);
+            o.foreground.as_mut().unwrap().title = Some(title.into());
+            e.tick(&o)
+        };
+        for i in 0..59 {
+            see(&mut e, i, "A");
+        }
+        see(&mut e, 59, "B");
+        assert_eq!(see(&mut e, 60, "B").len(), 1);
+        let first = e.take_titles();
+        assert_eq!((first.len(), first[0].seconds), (1, 59));
+        assert!(e.finish(t("10:01:00")).is_empty());
+        let rest = e.take_titles();
+        assert_eq!((rest.len(), rest[0].seconds, rest[0].title.clone()), (1, 1, Some("A".into())));
+    }
+
+    #[test]
+    fn titles_never_change_the_app_time() {
+        let mut seed = 7u64;
+        let mut next = |n: u64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) % n
+        };
+        for round in 0..300 {
+            let (mut with, mut without) = (Engine::new(), Engine::new());
+            let (mut segs, mut windows) = (0, 0);
+            let (mut now, mut idle, mut app, mut title) = (t("10:00:00"), 0u64, 0, 0);
+            for _ in 0..400 {
+                now += Duration::seconds(if next(150) == 0 { 40 } else { 1 });
+                idle = if next(40) == 0 { 0 } else { idle + 1000 };
+                if next(60) == 0 {
+                    app = next(3);
+                }
+                if next(6) == 0 {
+                    title = next(5);
+                }
+                let mut o = obs("10:00:00", (app < 2).then_some(["a", "b"][app as usize % 2]));
+                (o.now, o.idle_ms, o.audio_playing) = (now, idle, idle > 60_000 && next(3) > 0);
+                (o.locked, o.paused) = (next(90) == 0, next(120) == 0);
+                let plain = without.tick(&o);
+                if let Some(f) = &mut o.foreground {
+                    f.title = Some(if title == 0 { WindowTitle::default() } else { title.to_string().as_str().into() });
+                }
+                let s = with.tick(&o);
+                assert_eq!(s, plain, "round {round}");
+                segs += s.iter().map(|s| s.seconds).sum::<i64>();
+                windows += with.take_titles().iter().map(|s| s.seconds).sum::<i64>();
+                assert!(windows <= segs);
+            }
+            segs += with.finish(now).iter().map(|s| s.seconds).sum::<i64>();
+            windows += with.take_titles().iter().map(|s| s.seconds).sum::<i64>();
+            assert_eq!(windows, segs, "round {round}");
+        }
+    }
+
+    #[test]
+    fn titles_can_be_switched_while_an_app_is_in_front() {
+        let mut e = Engine::new();
+        let mut segs = run(&mut e, "10:00:00", 150, |o, i| {
+            app_a(o);
+            if !(20..100).contains(&i) {
+                o.foreground.as_mut().unwrap().title = Some("A".into());
+            }
+        });
+        segs.extend(e.finish(t("10:02:30")));
+        assert_eq!(total(&segs, "a"), 150);
+        let spans = e.take_titles();
+        assert!(spans.iter().all(|s| s.start >= t("10:01:40")), "what was not written when it was switched off is dropped");
+        assert_eq!(spans.iter().map(|s| s.seconds).sum::<i64>(), 50);
     }
 
     /// Slot 0 holds a controller with these buttons pressed, the other slots are empty.

@@ -19,7 +19,7 @@ use crate::config::Config;
 use crate::db::Db;
 use crate::filter::Filter;
 use crate::reminders::{Fired, Notice};
-use crate::session::{Engine, Observation, Observed, Segment, State};
+use crate::session::{Engine, Observation, Observed, Segment, State, TitleSpan};
 #[cfg(windows)]
 use crate::session::{PadWatch, SAMPLE_FROM_MS};
 
@@ -340,12 +340,41 @@ pub const FAILS_BEFORE_ERROR: u32 = 3;
 struct OsProbe {
     audio: crate::win::AudioMeter,
     pads: PadWatch,
+    titles: crate::titles::TitleCleaner,
+    /// File descriptions by path.
+    descriptions: std::collections::HashMap<String, String>,
+    /// See [`crate::win::registered_browsers`]; read again for every new process in `known`, it may have just been
+    /// installed.
+    browsers: HashSet<String>,
+    known: HashSet<String>,
 }
 
 #[cfg(windows)]
 impl OsProbe {
     fn new() -> Self {
-        Self { audio: crate::win::AudioMeter::new(), pads: PadWatch::new() }
+        Self {
+            audio: crate::win::AudioMeter::new(),
+            pads: PadWatch::new(),
+            titles: Default::default(),
+            descriptions: Default::default(),
+            browsers: Default::default(),
+            known: Default::default(),
+        }
+    }
+
+    /// The cleaned title of the window in front, None for a browser.
+    fn title(&mut self, f: &crate::win::ForegroundApp) -> Option<crate::titles::WindowTitle> {
+        let key = crate::filter::process_key(&f.process);
+        if self.known.insert(key.clone()) {
+            self.browsers = crate::win::registered_browsers();
+        }
+        if self.browsers.contains(&key) {
+            return None;
+        }
+        if !self.descriptions.contains_key(&f.exe_path) {
+            self.descriptions.insert(f.exe_path.clone(), crate::win::file_description(&f.exe_path));
+        }
+        Some(self.titles.clean(&f.process, &self.descriptions[&f.exe_path], &crate::win::window_title(f.hwnd)))
     }
 
     fn observe(&mut self, shared: &Shared, t: NaiveDateTime, paused: bool, sleep_watch: bool) -> Observation {
@@ -364,7 +393,8 @@ impl OsProbe {
             let filter = shared.filter.read();
             crate::win::foreground_app(&filter).map(|f| {
                 let trackable = !f.is_system && filter.should_track_app(&f.process, &f.exe_path);
-                Observed { process: f.process, exe_path: f.exe_path, trackable }
+                let title = if trackable && filter.records_title(&f.process) { self.title(&f) } else { None };
+                Observed { process: f.process, exe_path: f.exe_path, trackable, title }
             })
         };
         // Only sample audio / full-screen state when it matters (idle for a while): both are system calls.
@@ -400,6 +430,11 @@ fn run(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
     #[cfg(windows)]
     crate::win::com_init();
     log::info!("tracker started");
+    match shared.db.repair_titles() {
+        Ok(0) => {}
+        Ok(n) => log::info!("{n} window title row(s) without app time removed"),
+        Err(e) => log::error!("repair window titles: {e:#}"),
+    }
     let mut probe = OsProbe::new();
     run_loop(&shared, &stop, Duration::from_secs(1), |sh, t, paused, sleep_watch| probe.observe(sh, t, paused, sleep_watch));
     log::info!("tracker stopped");
@@ -448,7 +483,7 @@ fn run_loop(
             if let Some((from, to)) = engine.last_gap() {
                 log::info!("suspend gap: {from} -> {to} ({} min)", (to - from).num_minutes());
             }
-            write(shared, segs);
+            write(shared, segs, engine.take_titles());
             shared.publish_status(Status { state: engine.state(), process: engine.current_process().map(str::to_owned) });
             shared.update_web_gate(t, engine.asleep_since(), engine.last_gap());
         }));
@@ -467,8 +502,8 @@ fn run_loop(
                 }
                 if fails == FAILS_BEFORE_ERROR {
                     // Save what the old engine holds, then start over.
-                    let segs = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.finish(now()))).unwrap_or_default();
-                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(shared, segs)));
+                    let (segs, titles) = finish(&mut engine);
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(shared, segs, titles)));
                     engine = Engine::new();
                     engine.set_away_ms(shared.config.read().behavior.away_ms());
                     refreshed.clear();
@@ -490,10 +525,15 @@ fn run_loop(
             slept += slice;
         }
     }
-    let segs = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.finish(now()))).unwrap_or_default();
-    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(shared, segs))).is_err() {
+    let (segs, titles) = finish(&mut engine);
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| write(shared, segs, titles))).is_err() {
         log::error!("tracker: final write failed");
     }
+}
+
+/// Everything the engine still holds; nothing when it panics.
+fn finish(engine: &mut Engine) -> (Vec<Segment>, Vec<TitleSpan>) {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (engine.finish(now()), engine.take_titles()))).unwrap_or_default()
 }
 
 /// Create or refresh the app row (description, path, icon).
@@ -548,8 +588,9 @@ pub fn icon_file_name(process: &str, description: &str) -> String {
     format!("{s}.png")
 }
 
-fn write(shared: &Shared, segs: Vec<Segment>) {
-    if segs.is_empty() {
+/// Titles can come without segments, see [`Engine::take_titles`].
+fn write(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) {
+    if segs.is_empty() && titles.is_empty() {
         return;
     }
     let links = shared.config.read().links.clone();
@@ -573,6 +614,10 @@ fn write(shared: &Shared, segs: Vec<Segment>) {
                 }
             }
         }
+    }
+    // After the app's time, which limits them, and before the reminders, which may count them for another category.
+    if let Err(e) = shared.db.record_title_spans(&titles) {
+        log::error!("record window titles: {e:#}");
     }
     shared.check_reminders();
     shared.notify();
@@ -748,7 +793,7 @@ mod tests {
                 if n >= 7 {
                     stop.store(true, Ordering::SeqCst);
                 }
-                let fg = Observed { process: "testapp".into(), exe_path: r"C:\nowhere\testapp.exe".into(), trackable: true };
+                let fg = Observed { process: "testapp".into(), exe_path: r"C:\nowhere\testapp.exe".into(), trackable: true, title: None };
                 Observation { now: t, foreground: Some(fg), idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused, fullscreen: false }
             });
         });
@@ -829,7 +874,7 @@ mod tests {
         // Assertions inside the loop would be swallowed by its catch_unwind: collect, assert afterwards.
         run_loop(&shared, &stop, Duration::from_millis(5), |sh, t, _, sleep_watch| {
             n += 1;
-            let fg = Some(Observed { process: "testapp".into(), exe_path: r"C:\nowhere\testapp.exe".into(), trackable: true });
+            let fg = Some(Observed { process: "testapp".into(), exe_path: r"C:\nowhere\testapp.exe".into(), trackable: true, title: None });
             let mut o = Observation { now: t, foreground: fg, idle_ms: 0, locked: false, audio_playing: false, sleep_watch, paused: false, fullscreen: false };
             match n {
                 1 => {}

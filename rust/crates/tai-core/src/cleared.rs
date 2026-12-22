@@ -16,6 +16,8 @@ use crate::models::DateRange;
 pub(crate) enum Cleared {
     All,
     Apps(HashSet<i64>),
+    /// The window titles of one app, or all of them (None). The time of the app stays.
+    Titles(Option<i64>),
     Sites(HashSet<i64>),
     Urls(HashSet<i64>),
 }
@@ -24,6 +26,8 @@ pub(crate) enum Cleared {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Writes {
     App(i64),
+    /// Window titles of an app.
+    Titles(i64),
     Page { site: Option<i64>, url: Option<i64> },
 }
 
@@ -39,7 +43,8 @@ impl Mark {
     fn covers(&self, w: Writes) -> bool {
         match (&self.what, w) {
             (Cleared::All, _) => true,
-            (Cleared::Apps(ids), Writes::App(id)) => ids.contains(&id),
+            (Cleared::Apps(ids), Writes::App(id) | Writes::Titles(id)) => ids.contains(&id),
+            (Cleared::Titles(app), Writes::Titles(id)) => app.is_none_or(|a| a == id),
             (Cleared::Sites(ids), Writes::Page { site: Some(id), .. }) => ids.contains(&id),
             (Cleared::Urls(ids), Writes::Page { url: Some(id), .. }) => ids.contains(&id),
             _ => false,
@@ -129,6 +134,13 @@ mod tests {
         assert!(m.keep(app, at("05 10:00:00"), 60).is_empty());
         assert_eq!(m.keep(Writes::App(2), at("05 10:00:00"), 60).len(), 1, "another app");
         assert_eq!(m.keep(Writes::Page { site: Some(1), url: Some(1) }, at("05 10:00:00"), 60).len(), 1, "a website with the same id");
+        // titles go with their app, the app does not go with its titles
+        assert!(m.keep(Writes::Titles(1), at("05 10:00:00"), 60).is_empty());
+        m.add(Cleared::Titles(Some(2)), None, at("20 09:00:00"));
+        assert!(m.keep(Writes::Titles(2), at("06 10:00:00"), 60).is_empty() && m.keep(Writes::App(2), at("06 10:00:00"), 60).len() == 1);
+        assert_eq!(m.keep(Writes::Titles(3), at("06 10:00:00"), 60).len(), 1);
+        m.add(Cleared::Titles(None), None, at("20 09:00:00"));
+        assert!(m.keep(Writes::Titles(3), at("06 10:00:00"), 60).is_empty());
         // a range after now marks nothing
         let mut m = Marks::default();
         m.add(Cleared::All, one(6), at("05 10:00:00"));

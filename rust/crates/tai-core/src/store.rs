@@ -641,6 +641,7 @@ impl Db {
         )?;
         tx.commit()?;
         self.cleared.lock().add(Cleared::Apps([app_id].into()), r, now);
+        self.titles_changed();
         log::info!("clear app {app_id} ({name}), {}: rows deleted: {}", range_text(r), rows_text(&rows));
         Ok(out)
     }
@@ -661,6 +662,7 @@ impl Db {
         drop(c);
         log::info!("clear {}: rows deleted: {}", range_text(r), rows_text(&rows));
         self.web_deleted();
+        self.titles_changed();
         Ok(())
     }
 
@@ -780,6 +782,7 @@ impl Db {
         if !urls.is_empty() {
             self.web_deleted();
         }
+        self.titles_changed();
         Ok(before)
     }
 

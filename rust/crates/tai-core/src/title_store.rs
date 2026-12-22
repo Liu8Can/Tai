@@ -1,0 +1,448 @@
+//! Window titles in the database: `WindowTitleModels` (the texts, per app) and `TitleHourLogModels` (seconds per app,
+//! clock hour and title). 1.x never reads them.
+//!
+//! They only say what an app's time was made of: the titles of an hour never add up to more than the app has there, and
+//! what is missing has no title. `Hour` is the number yyyyMMddHH, `TitleID` 0 = other windows. The tables have no lines
+//! in the ledger (`ledger.rs`), so they are not in its list of time tables; clearing goes through [`clear_title_rows`].
+
+use std::sync::atomic::Ordering;
+
+use anyhow::Result;
+use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
+use rusqlite::{params, Connection, OptionalExtension};
+
+use crate::cleared::{Cleared, Writes};
+use crate::db::{fmt_dt, Db};
+use crate::ledger::{day_slot, Items, SlotItem};
+use crate::models::DateRange;
+use crate::session::TitleSpan;
+use crate::store::HOUR_CAP;
+use crate::timeutil::split_hours;
+
+/// Different titles an app keeps per day. A program that writes something new into its title all the time would fill
+/// the database otherwise; the shortest one makes room and counts as other windows.
+pub const TITLES_PER_DAY: i64 = 200;
+
+/// `TitleHourLogModels.TitleID` of windows without a title of their own.
+pub(crate) const OTHER: i64 = 0;
+
+fn hour_key(t: NaiveDateTime) -> i64 {
+    i64::from(day_slot(t.date()) + t.hour())
+}
+
+/// What the titles of an hour count for when the app has `app_secs` there: the same, or less in proportion when they
+/// add up to more (an hour that was changed by an import or by 1.x).
+pub(crate) fn fit_hour(app_secs: i64, titles: &[i64]) -> Vec<i64> {
+    let sum: i64 = titles.iter().sum();
+    let app = app_secs.max(0);
+    titles.iter().map(|t| if sum <= app { *t } else { t * app / sum }).collect()
+}
+
+/// Delete the texts no hour uses any more. `cond` is a condition on `AppModelID`.
+fn drop_unused(c: &Connection, cond: &str) -> Result<usize> {
+    Ok(c.execute(
+        &format!("DELETE FROM WindowTitleModels WHERE {cond} AND ID NOT IN (SELECT TitleID FROM TitleHourLogModels WHERE {cond})"),
+        [],
+    )?)
+}
+
+/// Delete the titles of `items` in `r`, part of every clear. Returns the deleted hour rows, None when this is not about
+/// apps.
+pub(crate) fn clear_title_rows(tx: &Connection, items: Items, r: DateRange) -> Result<Option<usize>> {
+    let Some(cond) = items.sql(SlotItem::App, "AppModelID") else { return Ok(None) };
+    let hours = r.map(|(a, b)| format!(" AND Hour>={} AND Hour<={}", day_slot(a), day_slot(b) + 99)).unwrap_or_default();
+    // Overwrite what is deleted. Copies in free pages of the past can stay, so no text of the app promises more.
+    tx.execute_batch("PRAGMA secure_delete=ON")?;
+    let out = (|| {
+        let n = tx.execute(&format!("DELETE FROM TitleHourLogModels WHERE {cond}{hours}"), [])?;
+        drop_unused(tx, &cond)?;
+        Ok(Some(n))
+    })();
+    tx.execute_batch("PRAGMA secure_delete=OFF")?;
+    out
+}
+
+/// The id of a text; new ones are added, and make room first when the app has its number of titles for the day.
+fn title_id(tx: &Connection, app: i64, hour: i64, title: &str, per_day: i64) -> Result<i64> {
+    let known: Option<i64> =
+        tx.query_row("SELECT ID FROM WindowTitleModels WHERE AppModelID=?1 AND Title=?2", params![app, title], |r| r.get(0)).optional()?;
+    let day = hour / 100 * 100;
+    let in_day = params![app, day, day + 99];
+    let today = "FROM TitleHourLogModels WHERE AppModelID=?1 AND Hour>=?2 AND Hour<=?3";
+    if let Some(id) = known {
+        let used: bool =
+            tx.query_row(&format!("SELECT EXISTS (SELECT 1 {today} AND TitleID=?4)"), params![app, day, day + 99, id], |r| r.get(0))?;
+        if used {
+            return Ok(id);
+        }
+    }
+    let n: i64 = tx.query_row(&format!("SELECT COUNT(DISTINCT TitleID) {today} AND TitleID<>0"), in_day, |r| r.get(0))?;
+    if n >= per_day {
+        let least: i64 = tx.query_row(
+            &format!("SELECT TitleID {today} AND TitleID<>0 GROUP BY TitleID ORDER BY SUM(Time), MAX(Hour), TitleID LIMIT 1"),
+            in_day,
+            |r| r.get(0),
+        )?;
+        tx.execute(
+            "INSERT INTO TitleHourLogModels (AppModelID, Hour, TitleID, Time)
+               SELECT AppModelID, Hour, 0, Time FROM TitleHourLogModels WHERE AppModelID=?1 AND Hour>=?2 AND Hour<=?3 AND TitleID=?4
+             ON CONFLICT (AppModelID, Hour, TitleID) DO UPDATE SET Time=Time+excluded.Time",
+            params![app, day, day + 99, least],
+        )?;
+        tx.execute(
+            "DELETE FROM TitleHourLogModels WHERE AppModelID=?1 AND Hour>=?2 AND Hour<=?3 AND TitleID=?4",
+            params![app, day, day + 99, least],
+        )?;
+        // the text only when no other day uses it, and never the one that is about to be written
+        tx.execute(
+            "DELETE FROM WindowTitleModels WHERE ID=?1 AND ID IS NOT ?3 AND NOT EXISTS (SELECT 1 FROM TitleHourLogModels WHERE AppModelID=?2 AND TitleID=?1)",
+            params![least, app, known],
+        )?;
+    }
+    if let Some(id) = known {
+        return Ok(id);
+    }
+    tx.execute("INSERT INTO WindowTitleModels (AppModelID, Title) VALUES (?1, ?2)", params![app, title])?;
+    Ok(tx.last_insert_rowid())
+}
+
+impl Db {
+    pub(crate) fn titles_changed(&self) {
+        self.title_gen.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Record how the time of apps splits into windows. Call it after the time itself is recorded: a title never gets
+    /// more than what its app has in that hour.
+    pub fn record_title_spans(&self, spans: &[TitleSpan]) -> Result<()> {
+        self.record_title_spans_at(spans, TITLES_PER_DAY, Local::now().date_naive())
+    }
+
+    fn record_title_spans_at(&self, spans: &[TitleSpan], per_day: i64, today: NaiveDate) -> Result<()> {
+        if spans.is_empty() {
+            return Ok(());
+        }
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        let mut past = false;
+        for s in spans {
+            let app: Option<i64> =
+                tx.query_row("SELECT ID FROM AppModels WHERE Name=?1 ORDER BY ID LIMIT 1", [&s.process], |r| r.get(0)).optional()?;
+            let Some(app) = app else { continue };
+            let parts = self.cleared.lock().keep(Writes::Titles(app), s.start, s.seconds);
+            for (at, secs) in parts.into_iter().flat_map(|(start, seconds)| split_hours(start, seconds)) {
+                let hour = hour_key(at);
+                let have: i64 =
+                    tx.query_row("SELECT COALESCE(SUM(Time),0) FROM HoursLogModels WHERE AppModelID=?1 AND DataTime=?2", params![app, fmt_dt(at)], |r| r.get(0))?;
+                let given: i64 =
+                    tx.query_row("SELECT COALESCE(SUM(Time),0) FROM TitleHourLogModels WHERE AppModelID=?1 AND Hour=?2", params![app, hour], |r| r.get(0))?;
+                let secs = secs.min(have.min(HOUR_CAP) - given);
+                if secs <= 0 {
+                    continue;
+                }
+                let id = match &s.title {
+                    Some(t) => title_id(&tx, app, hour, t.as_str(), per_day)?,
+                    None => OTHER,
+                };
+                tx.execute(
+                    "INSERT INTO TitleHourLogModels (AppModelID, Hour, TitleID, Time) VALUES (?1,?2,?3,?4)
+                     ON CONFLICT (AppModelID, Hour, TitleID) DO UPDATE SET Time=Time+excluded.Time",
+                    params![app, hour, id, secs],
+                )?;
+                past |= at.date() < today;
+            }
+        }
+        tx.commit()?;
+        drop(c);
+        if past {
+            self.titles_changed();
+        }
+        Ok(())
+    }
+
+    /// Delete the window titles of one app, or of all (None). The time of the apps stays. Returns the deleted hour rows.
+    pub fn clear_titles(&self, app_id: Option<i64>) -> Result<usize> {
+        self.clear_titles_at(app_id, Local::now().naive_local())
+    }
+
+    pub(crate) fn clear_titles_at(&self, app_id: Option<i64>, now: NaiveDateTime) -> Result<usize> {
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        let ids: Vec<i64> = app_id.into_iter().collect();
+        let n = clear_title_rows(&tx, if app_id.is_some() { Items::Apps(&ids) } else { Items::All }, None)?.unwrap_or(0);
+        tx.commit()?;
+        // what the tracker has not written yet belongs to the cleared time too
+        self.cleared.lock().add(Cleared::Titles(app_id), None, now);
+        drop(c);
+        log::info!("clear window titles of {}: {n} row(s)", app_id.map_or("all apps".into(), |id| format!("app {id}")));
+        self.titles_changed();
+        Ok(n)
+    }
+
+    /// Delete one window of an app: its title and what belongs to it. The time stays with the app, without a title.
+    /// Returns the deleted hour rows. A window that is still open is recorded again from now on.
+    pub fn delete_window(&self, app_id: i64, name: &str) -> Result<usize> {
+        self.delete_window_at(app_id, name, Local::now().naive_local())
+    }
+
+    fn delete_window_at(&self, app_id: i64, name: &str, now: NaiveDateTime) -> Result<usize> {
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        tx.execute_batch("PRAGMA secure_delete=ON")?;
+        let out = (|| -> Result<usize> {
+            let n = tx.execute(
+                "DELETE FROM TitleHourLogModels WHERE AppModelID=?1 AND TitleID IN (SELECT ID FROM WindowTitleModels WHERE AppModelID=?1 AND Title=?2)",
+                params![app_id, name],
+            )?;
+            tx.execute("DELETE FROM WindowTitleModels WHERE AppModelID=?1 AND Title=?2", params![app_id, name])?;
+            Ok(n)
+        })();
+        tx.execute_batch("PRAGMA secure_delete=OFF")?;
+        let n = out?;
+        tx.commit()?;
+        // The marks know apps, not titles: up to a minute of the app's other windows goes without a title as well.
+        self.cleared.lock().add(Cleared::Titles(Some(app_id)), None, now);
+        drop(c);
+        log::info!("delete one window of app {app_id}: {n} row(s)");
+        self.titles_changed();
+        Ok(n)
+    }
+
+    /// How many different windows are recorded, over all apps.
+    pub fn title_count(&self) -> Result<i64> {
+        Ok(self.conn().query_row("SELECT COUNT(*) FROM WindowTitleModels", [], |r| r.get(0))?)
+    }
+
+    /// Delete the titles of hours that have less app time than titles, and texts nobody uses: clearing in 1.x leaves
+    /// them behind. Returns the deleted hour rows.
+    pub fn repair_titles(&self) -> Result<usize> {
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        let n = tx.execute(
+            "DELETE FROM TitleHourLogModels WHERE (AppModelID, Hour) IN (
+                SELECT t.AppModelID, t.Hour FROM TitleHourLogModels t GROUP BY t.AppModelID, t.Hour
+                HAVING SUM(t.Time) > COALESCE((SELECT MIN(?1, SUM(h.Time)) FROM HoursLogModels h WHERE h.AppModelID=t.AppModelID
+                  AND h.DataTime=printf('%04d-%02d-%02d %02d:00:00', t.Hour/1000000, t.Hour/10000%100, t.Hour/100%100, t.Hour%100)), 0))",
+            [HOUR_CAP],
+        )?;
+        let texts = drop_unused(&tx, "1")?;
+        tx.commit()?;
+        drop(c);
+        if n + texts > 0 {
+            self.titles_changed();
+        }
+        Ok(n)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::db::parse_dt;
+    use crate::filter::Filter;
+
+    fn at(s: &str) -> NaiveDateTime {
+        parse_dt(&format!("2026-01-{s}")).unwrap()
+    }
+
+    fn day(d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 1, d).unwrap()
+    }
+
+    fn span(process: &str, title: &str, start: &str, seconds: i64) -> TitleSpan {
+        TitleSpan { process: process.into(), start: at(start), seconds, title: Some(title).filter(|t| !t.is_empty()).map(Into::into) }
+    }
+
+    /// Apps 1 and 2.
+    fn with_apps() -> Db {
+        let db = Db::open_in_memory().unwrap();
+        for a in ["word", "chat"] {
+            db.ensure_app(a, "", "", "").unwrap();
+        }
+        db
+    }
+
+    /// The app's time and all of it with one title.
+    fn write(db: &Db, process: &str, title: &str, start: &str, seconds: i64) {
+        db.record_app_duration(process, seconds, at(start)).unwrap();
+        db.record_title_spans(&[span(process, title, start, seconds)]).unwrap();
+    }
+
+    /// `word 05 10 a 60`: every row, `?` for other windows.
+    fn rows(db: &Db) -> Vec<String> {
+        let c = db.conn();
+        let mut s = c
+            .prepare(
+                "SELECT a.Name, l.Hour, COALESCE(t.Title,'?'), l.Time FROM TitleHourLogModels l JOIN AppModels a ON a.ID=l.AppModelID
+                 LEFT JOIN WindowTitleModels t ON t.ID=l.TitleID ORDER BY 1, 2, 3",
+            )
+            .unwrap();
+        let row = |r: &rusqlite::Row| -> rusqlite::Result<String> {
+            let hour: i64 = r.get(1)?;
+            Ok(format!("{} {:02} {:02} {} {}", r.get::<_, String>(0)?, hour / 100 % 100, hour % 100, r.get::<_, String>(2)?, r.get::<_, i64>(3)?))
+        };
+        s.query_map([], row).unwrap().map(Result::unwrap).collect()
+    }
+
+    fn texts(db: &Db) -> Vec<String> {
+        let c = db.conn();
+        let mut s = c.prepare("SELECT Title FROM WindowTitleModels ORDER BY 1").unwrap();
+        s.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    }
+
+    #[test]
+    fn an_hour_never_holds_more_than_its_app() {
+        let db = with_apps();
+        db.record_app_duration("word", 600, at("05 10:00:00")).unwrap();
+        let spans = [span("word", "a", "05 10:00:00", 400), span("word", "b", "05 10:10:00", 400), span("word", "c", "05 10:20:00", 5)];
+        db.record_title_spans(&spans).unwrap();
+        assert_eq!(rows(&db), ["word 05 10 a 400", "word 05 10 b 200"]);
+        assert_eq!(texts(&db), ["a", "b"], "no text for nothing");
+        // no app time, no app
+        db.record_title_spans(&[span("chat", "x", "05 10:00:00", 60), span("nobody", "x", "05 10:00:00", 60)]).unwrap();
+        assert_eq!(rows(&db).len(), 2);
+    }
+
+    #[test]
+    fn a_span_over_the_hour_is_split() {
+        let db = with_apps();
+        write(&db, "word", "a", "05 10:59:30", 60);
+        write(&db, "word", "", "05 11:30:00", 10);
+        write(&db, "word", "a", "05 11:40:00", 5);
+        assert_eq!(rows(&db), ["word 05 10 a 30", "word 05 11 ? 10", "word 05 11 a 35"]);
+        assert_eq!(db.title_count().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_day_keeps_the_longest_titles() {
+        let db = with_apps();
+        let put = |title: &str, start: &str, secs: i64| {
+            db.record_app_duration("word", secs, at(start)).unwrap();
+            db.record_title_spans_at(&[span("word", title, start, secs)], 3, day(5)).unwrap();
+        };
+        put("a", "05 10:00:00", 300);
+        put("b", "05 10:10:00", 5);
+        put("c", "05 10:20:00", 40);
+        for m in 0..5 {
+            put("late", &format!("05 11:{m:02}:00"), 60);
+        }
+        assert_eq!(rows(&db), ["word 05 10 ? 5", "word 05 10 a 300", "word 05 10 c 40", "word 05 11 late 300"]);
+        assert_eq!(db.app_day_seconds(1, day(5)).unwrap(), 645);
+        assert_eq!(texts(&db), ["a", "c", "late"]);
+        // another day has room, and a text used there stays when its day before makes room
+        put("c", "06 09:00:00", 10);
+        put("b", "05 12:00:00", 50);
+        assert_eq!(texts(&db), ["a", "b", "c", "late"]);
+        assert_eq!(rows(&db).last().unwrap(), "word 06 09 c 10");
+        // one that is known from another day but new in this one
+        put("a", "06 09:10:00", 10);
+        put("b", "06 09:20:00", 10);
+        put("late", "06 09:30:00", 10);
+        assert_eq!(rows(&db).iter().filter(|r| r.starts_with("word 06")).count(), 4, "{:?}", rows(&db));
+        assert_eq!(texts(&db), ["a", "b", "c", "late"]);
+    }
+
+    #[test]
+    fn clearing_time_takes_its_titles() {
+        let db = with_apps();
+        for d in ["04", "05", "06"] {
+            write(&db, "word", "every day", &format!("{d} 10:00:00"), 60);
+            write(&db, "word", &format!("only {d}"), &format!("{d} 11:00:00"), 60);
+            write(&db, "chat", "x", &format!("{d} 10:00:00"), 60);
+        }
+        let gen = db.title_gen.load(Ordering::Relaxed);
+        db.clear_app_at(1, Some((day(5), day(5))), at("07 09:00:00")).unwrap();
+        assert!(db.title_gen.load(Ordering::Relaxed) > gen);
+        assert_eq!(rows(&db).len(), 7);
+        assert_eq!(texts(&db), ["every day", "only 04", "only 06", "x"]);
+        db.clear_range_at(day(4), day(4), at("07 09:00:00")).unwrap();
+        assert_eq!(rows(&db), ["chat 05 10 x 60", "chat 06 10 x 60", "word 06 10 every day 60", "word 06 11 only 06 60"]);
+        let mut c = Config::default();
+        c.behavior.ignore_process_list = vec!["chat".into()];
+        db.clear_ignored_at(&Filter::new(&c.behavior), at("07 09:00:00")).unwrap();
+        assert_eq!(texts(&db), ["every day", "only 06"]);
+        // a website clear leaves them alone
+        db.record_web_duration("https://a.com/x", "", 60, at("06 08:00:00")).unwrap();
+        db.clear_site_at(&[1], None, at("07 09:00:00")).unwrap();
+        assert_eq!(rows(&db).len(), 2);
+        // what comes late for cleared time stays away
+        write(&db, "chat", "x", "05 10:00:00", 60);
+        assert_eq!(rows(&db).len(), 2);
+    }
+
+    #[test]
+    fn clearing_titles_keeps_the_time() {
+        let db = with_apps();
+        write(&db, "word", "a", "05 10:00:00", 60);
+        write(&db, "chat", "x", "05 10:00:00", 60);
+        let totals = |db: &Db| {
+            let d = day(5);
+            format!("{} {:?} {:?}", db.total_seconds(d, d).unwrap(), db.hourly(d, None).unwrap(), db.category_totals(d, d).unwrap())
+        };
+        let before = totals(&db);
+        assert_eq!(db.clear_titles_at(Some(2), at("05 10:05:00")).unwrap(), 1);
+        assert_eq!((rows(&db), texts(&db)), (vec!["word 05 10 a 60".to_string()], vec!["a".to_string()]));
+        assert_eq!(db.clear_titles_at(None, at("05 10:05:00")).unwrap(), 1);
+        assert_eq!((rows(&db).len(), db.title_count().unwrap()), (0, 0));
+        assert_eq!(totals(&db), before);
+        // the minute that was not written yet: the app counts, its titles only after the clear
+        write(&db, "word", "a", "05 10:04:30", 60);
+        assert_eq!(rows(&db), ["word 05 10 a 30"]);
+        assert_eq!(db.app_day_seconds(1, day(5)).unwrap(), 120);
+    }
+
+    #[test]
+    fn one_window_can_be_deleted() {
+        let db = with_apps();
+        write(&db, "word", "a", "05 10:00:00", 60);
+        write(&db, "word", "a", "05 11:00:00", 60);
+        write(&db, "word", "b", "05 11:10:00", 60);
+        write(&db, "chat", "a", "05 10:00:00", 60);
+        assert_eq!(db.delete_window_at(1, "a", at("05 12:00:00")).unwrap(), 2);
+        assert_eq!(db.delete_window_at(1, "nothing", at("05 12:00:00")).unwrap(), 0);
+        assert_eq!(rows(&db), ["chat 05 10 a 60", "word 05 11 b 60"]);
+        assert_eq!(texts(&db), ["a", "b"]);
+        assert_eq!(db.app_day_seconds(1, day(5)).unwrap(), 180);
+    }
+
+    /// 1.x cleared time and left the titles.
+    #[test]
+    fn titles_without_time_are_removed() {
+        let db = with_apps();
+        db.conn()
+            .execute_batch(
+                "INSERT INTO HoursLogModels (DataTime, Time, AppModelID) VALUES ('2026-01-05 10:00:00',600,1),('2026-01-05 11:00:00',100,1);
+                 INSERT INTO WindowTitleModels (ID, AppModelID, Title) VALUES (1,1,'a'),(2,1,'b'),(3,1,'c'),(4,2,'x');
+                 INSERT INTO TitleHourLogModels VALUES (1,2026010510,1,400),(1,2026010510,2,200),(1,2026010511,3,150),(2,2026010510,4,5);",
+            )
+            .unwrap();
+        assert_eq!(db.repair_titles().unwrap(), 2);
+        assert_eq!(rows(&db), ["word 05 10 a 400", "word 05 10 b 200"]);
+        assert_eq!(texts(&db), ["a", "b"]);
+        assert_eq!(db.repair_titles().unwrap(), 0);
+    }
+
+    #[test]
+    fn titles_fit_into_their_hour() {
+        assert_eq!(fit_hour(1000, &[900, 600]), [600, 400]);
+        assert_eq!(fit_hour(100, &[50, 50, 50]), [33, 33, 33]);
+        assert_eq!(fit_hour(0, &[50]), [0]);
+        assert_eq!(fit_hour(2400, &[900, 1200]), [900, 1200]);
+        assert!(fit_hour(10, &[]).is_empty());
+    }
+
+    /// The day an app has its number of titles is asked for with every new one: the key must answer it.
+    #[test]
+    fn title_questions_use_the_key() {
+        let db = with_apps();
+        let c = db.conn();
+        for sql in [
+            "SELECT COUNT(DISTINCT TitleID) FROM TitleHourLogModels WHERE AppModelID=1 AND Hour>=2026010500 AND Hour<=2026010599",
+            "SELECT ID FROM WindowTitleModels WHERE AppModelID=1 AND Title='a'",
+        ] {
+            let mut s = c.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+            let plan: Vec<String> = s.query_map([], |r| r.get(3)).unwrap().map(Result::unwrap).collect();
+            assert!(plan.iter().any(|p| p.contains("SEARCH")) && !plan.iter().any(|p| p.starts_with("SCAN")), "{plan:?}");
+        }
+    }
+}

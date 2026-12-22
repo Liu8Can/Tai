@@ -1289,8 +1289,13 @@ mod tests {
         cur.general.hide_ignored_in_stats = false;
         cur.behavior.away_minutes = 15;
         cur.behavior.overlay_process_list = vec!["MyOverlay".into()];
+        cur.behavior.is_window_title_enabled = false;
+        cur.behavior.title_ignore_process_list = vec!["notes".into()];
+        cur.behavior.is_title_notice_shown = true;
         cur.reminders = vec![crate::config::Reminder::default()];
         let c = merged_config(&src, &cur).unwrap();
+        let b = &c.behavior;
+        assert!(!b.is_window_title_enabled && b.is_title_notice_shown && b.title_ignore_process_list == ["notes"], "2.0's window title settings are kept");
         assert_eq!(c.reminders, cur.reminders, "2.0's reminders are kept");
         assert!(!c.general.is_startatboot, "2.0's autostart choice is kept");
         assert_eq!(c.general.log_level, "debug", "2.0's log level is kept");

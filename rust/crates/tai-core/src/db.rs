@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvar
 /// `CategoryRuleModels`: rules that put a new app (`Kind` 'app') or website ('site') into a category.
 /// `SiteAppCategoryModels`: websites whose time counts for an app category.
 /// `ImportSourceModels`, `ImportSlotModels`: where recorded time comes from, see `ledger.rs`.
+/// `WindowTitleModels`, `TitleHourLogModels`: window titles and their share of an app's hour, see `title_store.rs`.
 ///
 /// The names end in `s` like all others: 1.x derives table names from its class names that way.
 const RUST_SCHEMA: &str = r#"
@@ -66,10 +67,20 @@ CREATE TABLE IF NOT EXISTS "CategoryRuleModels" ([ID] INTEGER PRIMARY KEY,[Kind]
 CREATE TABLE IF NOT EXISTS "SiteAppCategoryModels" ([SiteID] INTEGER PRIMARY KEY,[CategoryID] int NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS "ImportSourceModels" ([ID] INTEGER PRIMARY KEY,[Key] nvarchar NOT NULL,[SinceDay] INTEGER NULL,[Host] nvarchar NOT NULL DEFAULT '',[SharedUntil] INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS "ImportSlotModels" ([Kind] INTEGER NOT NULL,[ItemID] INTEGER NOT NULL,[Slot] INTEGER NOT NULL,[SourceID] INTEGER NOT NULL,[Seen] INTEGER NOT NULL DEFAULT 0,[Given] INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (Kind,ItemID,Slot,SourceID)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS "WindowTitleModels" ([ID] INTEGER PRIMARY KEY,[AppModelID] INTEGER NOT NULL,[Title] nvarchar NOT NULL,UNIQUE (AppModelID,Title));
+CREATE TABLE IF NOT EXISTS "TitleHourLogModels" ([AppModelID] INTEGER NOT NULL,[Hour] INTEGER NOT NULL,[TitleID] INTEGER NOT NULL,[Time] INTEGER NOT NULL,PRIMARY KEY (AppModelID,Hour,TitleID)) WITHOUT ROWID;
 "#;
 
 /// The tables of [`RUST_SCHEMA`].
-pub const RUST_TABLES: &[&str] = &["LinkLogModels", "CategoryRuleModels", "SiteAppCategoryModels", "ImportSourceModels", "ImportSlotModels"];
+pub const RUST_TABLES: &[&str] = &[
+    "LinkLogModels",
+    "CategoryRuleModels",
+    "SiteAppCategoryModels",
+    "ImportSourceModels",
+    "ImportSlotModels",
+    "WindowTitleModels",
+    "TitleHourLogModels",
+];
 
 /// Rules and websites of categories that are gone (deleted by 1.x, which does not know these tables). Rules of a kind
 /// this version does not know are left alone.
@@ -122,6 +133,8 @@ pub struct Db {
     pub(crate) share_web: Mutex<Option<crate::site_share::ShareMemo>>,
     /// Bumped by every write to the browse log on this connection (the `site_days` key; app writes leave it alone).
     pub(crate) web_gen: std::sync::atomic::AtomicU64,
+    /// Bumped when window titles of days before today change, by hand or by a late record.
+    pub(crate) title_gen: std::sync::atomic::AtomicU64,
     /// Bumped when the whole content is replaced ([`Db::replace_from`]) and when browse rows are deleted; part of every
     /// path-keyed cache key.
     pub(crate) epoch: std::sync::atomic::AtomicU64,
@@ -213,6 +226,7 @@ impl Db {
             site_days: Mutex::new(None),
             share_web: Mutex::new(None),
             web_gen: Default::default(),
+            title_gen: Default::default(),
             epoch: Default::default(),
             stats_rule: Default::default(),
             stats_gen: Default::default(),
@@ -407,6 +421,7 @@ impl Db {
         *self.share_web.lock() = None;
         *self.stats_memo.lock() = None;
         self.web_changed();
+        self.titles_changed();
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         result
     }

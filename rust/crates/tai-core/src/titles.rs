@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
+use chrono::{Duration, NaiveDateTime};
 use regex::Regex;
 
 use crate::filter::process_key;
@@ -301,6 +302,99 @@ impl TitleCleaner {
         seen.raw = raw.to_string();
         seen.clean = clean(&key, description, raw, seen.counters).unwrap_or_default().as_str().into();
         seen.clean.clone()
+    }
+}
+
+/// A title in front for less than this goes to the one before it: a click through some windows is not use of each.
+pub const TITLE_MIN_SECS: i64 = 3;
+/// More than this of such short titles in a row counts for no window at all.
+pub const TITLE_RUN_SECS: i64 = 10;
+
+/// `[from, to)` with one title; an empty title = other windows.
+pub(crate) type Span = (NaiveDateTime, NaiveDateTime, WindowTitle);
+
+/// The titles of the app in front during one session. The spans it gives out cover the session without a gap, so they
+/// add up to the time of the app.
+#[derive(Debug, Clone)]
+pub(crate) struct TitleTrack {
+    /// Everything before is given out.
+    from: NaiveDateTime,
+    /// When each title came up; the first one not after `from`.
+    marks: Vec<(NaiveDateTime, WindowTitle)>,
+    /// The title given out last.
+    last: Option<WindowTitle>,
+}
+
+impl TitleTrack {
+    pub fn new(at: NaiveDateTime, title: WindowTitle) -> Self {
+        Self { from: at, marks: vec![(at, title)], last: None }
+    }
+
+    pub fn see(&mut self, at: NaiveDateTime, title: &WindowTitle) {
+        if self.marks.last().is_none_or(|m| m.1 != *title) {
+            self.marks.push((at, title.clone()));
+        }
+    }
+
+    /// The spans up to `end` that are decided. Titles seen up to `now` help to decide; a short title at the end waits
+    /// for what comes after it. `closing`: nothing comes after `end`.
+    pub fn cut(&mut self, end: NaiveDateTime, now: NaiveDateTime, closing: bool) -> Vec<Span> {
+        let now = if closing { end } else { now };
+        let mut runs: Vec<Span> = Vec::new();
+        for (i, (at, title)) in self.marks.iter().enumerate() {
+            let to = self.marks.get(i + 1).map_or(now, |m| m.0.min(now));
+            push_span(&mut runs, (self.from.max(*at), to, title.clone()));
+        }
+        let mut out: Vec<Span> = Vec::new();
+        let mut last = self.last.clone();
+        let mut wait: Vec<Span> = Vec::new();
+        for r in runs {
+            if (r.1 - r.0).num_seconds() >= TITLE_MIN_SECS || last.as_ref() == Some(&r.2) {
+                settle(&mut out, &mut wait, last.as_ref().or(Some(&r.2)));
+                last = Some(r.2.clone());
+                push_span(&mut out, r);
+            } else {
+                wait.push(r);
+            }
+        }
+        if closing {
+            settle(&mut out, &mut wait, last.as_ref());
+        } else if let [first, .., newest] = wait.as_slice() {
+            if (newest.0 - first.0).num_seconds() > TITLE_RUN_SECS {
+                push_span(&mut out, (first.0, newest.0, WindowTitle::default()));
+            }
+        }
+        out.retain(|s| s.0 < end);
+        let Some(s) = out.last_mut() else { return out };
+        s.1 = s.1.min(end);
+        (self.from, self.last) = (s.1, Some(s.2.clone()));
+        let current = self.marks.iter().rposition(|m| m.0 <= self.from).unwrap_or(0);
+        self.marks.drain(..current);
+        out
+    }
+}
+
+/// Decide the short titles in `wait`: they go to the window `to`, without one to the longest of them, and to no window
+/// when they are many.
+fn settle(out: &mut Vec<Span>, wait: &mut Vec<Span>, to: Option<&WindowTitle>) {
+    let (Some(a), Some(b)) = (wait.first().map(|s| s.0), wait.last().map(|s| s.1)) else { return };
+    let title = if b - a > Duration::seconds(TITLE_RUN_SECS) {
+        WindowTitle::default()
+    } else {
+        to.or(wait.iter().max_by_key(|s| s.1 - s.0).map(|s| &s.2)).cloned().unwrap_or_default()
+    };
+    push_span(out, (a, b, title));
+    wait.clear();
+}
+
+/// Add a span that follows the last one; one with the same title becomes part of it.
+fn push_span(v: &mut Vec<Span>, s: Span) {
+    if s.0 >= s.1 {
+        return;
+    }
+    match v.last_mut() {
+        Some(l) if l.2 == s.2 => l.1 = s.1,
+        _ => v.push(s),
     }
 }
 
