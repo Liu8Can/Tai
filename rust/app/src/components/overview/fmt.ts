@@ -1,4 +1,6 @@
 // Copy + formatting helpers for the shadcn bento overview (design/11-shadcn-bento.md).
+import { t as tx } from "../../i18n";
+import { dateRange, dateText, wd } from "../../i18n/fmt";
 import { dur, parseYmd, today, weekStart, ymd } from "../../lib/time";
 import { sd, type CRange } from "./data";
 
@@ -13,14 +15,10 @@ export function greeting(h = new Date().getHours()): string {
   return h < 6 ? "夜深了" : h < 11 ? "早上好" : h < 13 ? "中午好" : h < 18 ? "下午好" : "晚上好";
 }
 
-const WD = ["日", "一", "二", "三", "四", "五", "六"];
-export const weekdayOf = (date: string) => `周${WD[parseYmd(date).getDay()]}`;
-export const WEEK_SHORT = ["一", "二", "三", "四", "五", "六", "日"];
-
-export function md(date: string): string {
-  const d = parseYmd(date);
-  return `${d.getMonth() + 1}月${d.getDate()}日`;
-}
+/** 周一 */
+export const weekdayOf = (date: string) => wd(parseYmd(date).getDay(), "short");
+/** 12月3日 */
+export const md = (date: string): string => dateText("date.md", date);
 
 /** Which name a day has; "day" = its date. */
 export const dayId = (date: string, t = ymd(today())) => (date === t ? "today" : date === sd(t, -1) ? "yesterday" : date === sd(t, -2) ? "dayBefore" : "day");
@@ -32,22 +30,12 @@ export function weekId(r: CRange): "thisWeek" | "lastWeek" | "week" {
 
 export function dayTitle(date: string, t = ymd(today())): string {
   const id = dayId(date, t);
-  if (id === "today") return "今天";
-  if (id === "yesterday") return "昨天";
-  if (id === "dayBefore") return "前天";
-  const d = parseYmd(date);
-  const y = d.getFullYear() === parseYmd(t).getFullYear() ? "" : `${d.getFullYear()}年`;
-  return `${y}${d.getMonth() + 1}月${d.getDate()}日`;
+  return id === "day" ? dateText(date.slice(0, 4) === t.slice(0, 4) ? "date.md" : "date.ymd", date) : tx(`date.${id}`);
 }
 
 export function weekTitle(r: CRange): string {
   const id = weekId(r);
-  if (id === "thisWeek") return "本周";
-  if (id === "lastWeek") return "上周";
-  const s = parseYmd(r.start);
-  const e = parseYmd(r.end);
-  const y = s.getFullYear() === parseYmd(r.today).getFullYear() ? "" : `${s.getFullYear()}年`;
-  return `${y}${s.getMonth() + 1}月${s.getDate()}日–${e.getMonth() === s.getMonth() ? "" : `${e.getMonth() + 1}月`}${e.getDate()}日`;
+  return id === "week" ? dateRange(r.start, r.end, "title", +r.today.slice(0, 4)) : tx(`period.name.${id}`);
 }
 
 /** noun = "今天"/"本周"/"12月3日"/"这 25 天"; prev = what Δ compares with ("昨天同时"/"上周同期"/"前一天"/"前 25 天");
@@ -161,11 +149,4 @@ export function siteLabel(s: { alias?: string | null; title?: string | null; dom
 }
 
 /** Range title for the top bar: "11月20日 – 12月14日" (years when not this year). */
-export function rangeTitle(r: CRange): string {
-  const y = parseYmd(r.today).getFullYear();
-  const s = parseYmd(r.start);
-  const e = parseYmd(r.end);
-  const full = s.getFullYear() !== y || e.getFullYear() !== y;
-  const f = (d: Date) => `${full ? `${d.getFullYear()}年` : ""}${d.getMonth() + 1}月${d.getDate()}日`;
-  return `${f(s)} – ${f(e)}`;
-}
+export const rangeTitle = (r: CRange): string => dateRange(r.start, r.end, "long", +r.today.slice(0, 4));

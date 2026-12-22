@@ -9,6 +9,7 @@
 // old column-sum strip is gone — it read as a clipped extra row and only repeated the footer's "最常在 x 点".
 // A past day without records collapses into one dashed "无记录" bar; future days are outlined.
 import { computed, ref, watchEffect } from "vue";
+import { dateText } from "../../i18n/fmt";
 import { useSize } from "./useSize";
 import { hideTip, hourRange, quantileLevels, showTip, tip, tipAppRow, tipRow, tipSub, tipTitle } from "../../lib/charts";
 import { durShort } from "./fmt";
@@ -73,11 +74,9 @@ const style = computed(() => ({
   columnGap: `${metrics.value.lgap}px`,
 }));
 
-const WD = ["日", "一", "二", "三", "四", "五", "六"];
 const label = (day: string, r: number) => {
   if (props.labels) return props.labels[r] ?? "";
-  const d = new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
-  return compact.value ? `${d.getDate()}${WD[d.getDay()]}` : `${d.getMonth() + 1}/${d.getDate()} ${WD[d.getDay()]}`;
+  return dateText(compact.value ? "date.rowDayTiny" : "date.rowDay", day);
 };
 const totText = (v: number | null) => {
   if (v == null || !(v > 0)) return "—";

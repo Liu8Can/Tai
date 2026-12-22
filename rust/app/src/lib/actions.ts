@@ -1,5 +1,7 @@
 // Context-menu actions shared by lists and detail pages.
 import type { Router } from "vue-router";
+import { t, tn } from "../i18n";
+import { dateText } from "../i18n/fmt";
 import { api, type App, type WebSite } from "./api";
 import { state, toast, fail, saveConfig } from "./store";
 import { confirm, copyText, openMenu, prompt, type MenuEntry } from "./ui";
@@ -26,54 +28,54 @@ export const siteName = (s: Pick<WebSite, "alias" | "title" | "domain">) =>
   s.alias?.trim() || (junkSiteTitle(s.title, s.domain) ? s.domain : s.title.trim());
 
 export async function editAppAlias(a: App): Promise<boolean> {
-  const v = await prompt("设置别名", a.alias, { placeholder: displayName(a), maxLength: 15, message: "留空则恢复默认名称" });
+  const v = await prompt(t("dlg.alias.title"), a.alias, { placeholder: displayName(a), maxLength: 15, message: t("dlg.alias.hint") });
   if (v === null) return false;
   await api.setAppAlias(a.id, v).catch(fail);
-  toast("已更新别名");
+  toast(t("toast.aliasSaved"));
   return true;
 }
 
 export async function editSiteAlias(s: WebSite): Promise<boolean> {
-  const v = await prompt("设置别名", s.alias, { placeholder: siteName({ ...s, alias: "" }), maxLength: 15, message: "留空则恢复默认名称" });
+  const v = await prompt(t("dlg.alias.title"), s.alias, { placeholder: siteName({ ...s, alias: "" }), maxLength: 15, message: t("dlg.alias.hint") });
   if (v === null) return false;
   await api.setSiteAlias(s.id, v).catch(fail);
-  toast("已更新别名");
+  toast(t("toast.aliasSaved"));
   return true;
 }
 
 export async function toggleIgnoreApp(a: App, on: boolean) {
   await api.setListEntry("ignoreProcess", a.name, on).catch(fail);
   state.config = await api.config();
-  toast(on ? `已忽略 ${a.name}` : `已取消忽略 ${a.name}`);
+  toast(t(on ? "toast.ignored" : "toast.unignored", { name: a.name }));
 }
 
 export async function toggleWhiteApp(a: App, on: boolean) {
   await api.setListEntry("whiteList", a.name, on).catch(fail);
   state.config = await api.config();
-  toast(on ? "已加入白名单" : "已移出白名单");
+  toast(t(on ? "toast.whiteAdded" : "toast.whiteRemoved"));
 }
 
 export async function toggleIgnoreSite(s: WebSite, on: boolean) {
   await api.setListEntry("ignoreUrl", s.domain, on).catch(fail);
   state.config = await api.config();
-  toast(on ? `已忽略 ${s.domain}` : `已取消忽略 ${s.domain}`);
+  toast(t(on ? "toast.ignored" : "toast.unignored", { name: s.domain }));
 }
 
 export async function clearAppData(a: App, month?: string): Promise<boolean> {
-  const [y, m] = month?.split("-") ?? [];
-  const scope = month ? `${y}年${m}月的` : "全部";
-  const ok = await confirm("清空统计", `确定清空「${displayName(a)}」${scope}统计数据吗？此操作无法撤销。`, { ok: "清空", danger: true });
+  const name = displayName(a);
+  const message = month ? t("dlg.clear.appMonth", { name, month: dateText("date.ym", month) }) : t("dlg.clear.app", { name });
+  const ok = await confirm(t("dlg.clear.title"), message, { ok: t("common.clear"), danger: true });
   if (!ok) return false;
   await api.clearApp(a.id, month).catch(fail);
-  toast("已清空");
+  toast(t("common.cleared"));
   return true;
 }
 
 export async function clearSiteData(s: WebSite): Promise<boolean> {
-  const ok = await confirm("清空统计", `确定清空「${siteName(s)}」的全部统计数据吗？此操作无法撤销。`, { ok: "清空", danger: true });
+  const ok = await confirm(t("dlg.clear.title"), t("dlg.clear.site", { name: siteName(s) }), { ok: t("common.clear"), danger: true });
   if (!ok) return false;
   await api.clearSite(s.id).catch(fail);
-  toast("已清空");
+  toast(t("common.cleared"));
   return true;
 }
 
@@ -83,13 +85,13 @@ function linkEntries(a: App): MenuEntry[] {
   return [
     "-",
     ...links.map((l) => ({
-      label: `关联到「${l.Name}」`,
+      label: t("menu.linkTo", { name: l.Name }),
       icon: "link",
       checked: l.ProcessList.includes(a.name),
       run: async () => {
         await api.addToLink(l.Name, a.name).catch(fail);
         state.config = await api.config();
-        toast("已更新关联");
+        toast(t("toast.linkSaved"));
       },
     })),
   ];
@@ -99,40 +101,40 @@ export async function appMenu(ev: MouseEvent, a: App, router: Router, after?: ()
   const ig = await api.appIgnoreState(a.name, a.file);
   const cfg = state.config;
   openMenu(ev, [
-    { label: "查看详情", icon: "chart", run: () => router.push(`/app/${a.id}`) },
-    { label: "启动应用", icon: "play", disabled: !a.file, run: () => api.openPath(a.file).catch(fail) },
+    { label: t("menu.view"), icon: "chart", run: () => router.push(`/app/${a.id}`) },
+    { label: t("menu.launch"), icon: "play", disabled: !a.file, run: () => api.openPath(a.file).catch(fail) },
     "-",
-    { label: "设置别名", icon: "edit", run: async () => (await editAppAlias(a)) && after?.() },
+    { label: t("menu.alias"), icon: "edit", run: async () => (await editAppAlias(a)) && after?.() },
     reminderItem(appTarget(a)),
-    { label: "复制应用名称", icon: "copy", run: () => copyText(a.name).then(() => toast("已复制")) },
-    { label: "复制应用路径", icon: "copy", disabled: !a.file, run: () => copyText(a.file).then(() => toast("已复制")) },
-    { label: "打开应用所在目录", icon: "folder", disabled: !a.file, run: () => api.revealInFolder(a.file).catch(fail) },
+    { label: t("menu.copyAppName"), icon: "copy", run: () => copyText(a.name).then(() => toast(t("common.copied"))) },
+    { label: t("menu.copyAppPath"), icon: "copy", disabled: !a.file, run: () => copyText(a.file).then(() => toast(t("common.copied"))) },
+    { label: t("menu.appFolder"), icon: "folder", disabled: !a.file, run: () => api.revealInFolder(a.file).catch(fail) },
     ...linkEntries(a),
     "-",
     ig.ignored && ig.byRegex
-      ? { label: "已被正则规则忽略", icon: "eyeoff", disabled: true, run: () => {} }
-      : { label: ig.ignored ? "取消忽略" : "忽略此应用", icon: ig.ignored ? "eye" : "eyeoff", run: () => toggleIgnoreApp(a, !ig.ignored) },
+      ? { label: t("menu.byRule"), icon: "eyeoff", disabled: true, run: () => {} }
+      : { label: t(ig.ignored ? "menu.unignore" : "menu.ignoreApp"), icon: ig.ignored ? "eye" : "eyeoff", run: () => toggleIgnoreApp(a, !ig.ignored) },
     ...(cfg?.Behavior.IsWhiteList
-      ? [{ label: ig.whiteListed ? "移出白名单" : "加入白名单", icon: "shield", run: () => toggleWhiteApp(a, !ig.whiteListed) }]
+      ? [{ label: t(ig.whiteListed ? "menu.whiteRemove" : "menu.whiteAdd"), icon: "shield", run: () => toggleWhiteApp(a, !ig.whiteListed) }]
       : []),
-    { label: "清空统计", icon: "trash", danger: true, run: async () => (await clearAppData(a)) && after?.() },
+    { label: t("menu.clear"), icon: "trash", danger: true, run: async () => (await clearAppData(a)) && after?.() },
   ]);
 }
 
 export async function siteMenu(ev: MouseEvent, s: WebSite, router: Router, after?: () => void) {
   const ig = await api.urlIgnoreState(s.domain);
   openMenu(ev, [
-    { label: "查看详情", icon: "chart", run: () => router.push(`/site/${s.id}`) },
-    { label: "打开网站", icon: "external", run: () => api.openUrl(s.domain).catch(fail) },
+    { label: t("menu.view"), icon: "chart", run: () => router.push(`/site/${s.id}`) },
+    { label: t("menu.openSite"), icon: "external", run: () => api.openUrl(s.domain).catch(fail) },
     "-",
-    { label: "设置别名", icon: "edit", run: async () => (await editSiteAlias(s)) && after?.() },
+    { label: t("menu.alias"), icon: "edit", run: async () => (await editSiteAlias(s)) && after?.() },
     reminderItem(siteTarget(s)),
-    { label: "复制域名", icon: "copy", run: () => copyText(s.domain).then(() => toast("已复制")) },
+    { label: t("menu.copyDomain"), icon: "copy", run: () => copyText(s.domain).then(() => toast(t("common.copied"))) },
     "-",
     ig.byRegex
-      ? { label: "已被正则规则忽略", icon: "eyeoff", disabled: true, run: () => {} }
-      : { label: ig.ignored ? "取消忽略" : "忽略此网站", icon: ig.ignored ? "eye" : "eyeoff", run: () => toggleIgnoreSite(s, !ig.ignored) },
-    { label: "清空统计", icon: "trash", danger: true, run: async () => (await clearSiteData(s)) && after?.() },
+      ? { label: t("menu.byRule"), icon: "eyeoff", disabled: true, run: () => {} }
+      : { label: t(ig.ignored ? "menu.unignore" : "menu.ignoreSite"), icon: ig.ignored ? "eye" : "eyeoff", run: () => toggleIgnoreSite(s, !ig.ignored) },
+    { label: t("menu.clear"), icon: "trash", danger: true, run: async () => (await clearSiteData(s)) && after?.() },
   ]);
 }
 
@@ -157,7 +159,7 @@ function categoryMenuAt(x: number, y: number, cats: { id: number; name: string }
   openMenu({ clientX: x, clientY: y } as MouseEvent, [
     ...cats.map((c) => ({ label: c.name, checked: c.id === current, run: () => pick(c.id) })),
     "-",
-    { label: "新建分类…", icon: "plus", run: () => pick(NEW_CATEGORY) },
+    { label: t("menu.newCategory"), icon: "plus", run: () => pick(NEW_CATEGORY) },
   ]);
 }
 
@@ -168,17 +170,17 @@ export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
   const ig = await api.appIgnoreState(a.name, a.file).catch(() => ({ ignored: false, byRegex: false, whiteListed: false }));
   const white = !!state.config?.Behavior.IsWhiteList;
   openMenu(ev, [
-    { label: "打开详情", icon: "chart", shortcut: "Enter", run: c.open },
-    { label: "改分类", icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, c.categories, c.current, (id) => void c.setCategory(id)) },
-    { label: "设置别名…", icon: "edit", run: async () => (await editAppAlias(a)) && c.after?.() },
+    { label: t("menu.list.open"), icon: "chart", shortcut: "Enter", run: c.open },
+    { label: t("menu.list.category"), icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, c.categories, c.current, (id) => void c.setCategory(id)) },
+    { label: t("menu.list.alias"), icon: "edit", run: async () => (await editAppAlias(a)) && c.after?.() },
     reminderItem(appTarget(a)),
-    { label: "打开所在文件夹", icon: "folder", disabled: !a.file, run: () => api.revealInFolder(a.file).catch(fail) },
-    { label: "复制进程名", icon: "copy", run: () => copyText(a.name).then(() => toast("已复制")) },
+    { label: t("menu.list.folder"), icon: "folder", disabled: !a.file, run: () => api.revealInFolder(a.file).catch(fail) },
+    { label: t("menu.list.copyProcess"), icon: "copy", run: () => copyText(a.name).then(() => toast(t("common.copied"))) },
     "-",
     ig.ignored && ig.byRegex
-      ? { label: "已被正则规则忽略", icon: "eyeoff", disabled: true, run: () => {} }
+      ? { label: t("menu.byRule"), icon: "eyeoff", disabled: true, run: () => {} }
       : {
-          label: ig.ignored ? "取消忽略" : "忽略这个应用",
+          label: t(ig.ignored ? "menu.unignore" : "menu.list.ignoreApp"),
           icon: ig.ignored ? "eye" : "eyeoff",
           run: async () => {
             await toggleIgnoreApp(a, !ig.ignored);
@@ -188,7 +190,7 @@ export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
     ...(white
       ? [
           {
-            label: ig.whiteListed ? "移出白名单" : "加入白名单",
+            label: t(ig.whiteListed ? "menu.whiteRemove" : "menu.whiteAdd"),
             icon: "shield",
             run: async () => {
               await toggleWhiteApp(a, !ig.whiteListed);
@@ -197,7 +199,7 @@ export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
           },
         ]
       : []),
-    { label: "清空统计", icon: "trash", danger: true, run: async () => (await clearAppData(a)) && c.after?.() },
+    { label: t("menu.clear"), icon: "trash", danger: true, run: async () => (await clearAppData(a)) && c.after?.() },
   ]);
 }
 
@@ -206,17 +208,17 @@ export async function siteListMenu(ev: MouseEvent, s: WebSite, c: ListMenuCtx) {
   const { clientX: x, clientY: y } = ev;
   const ig = await api.urlIgnoreState(s.domain).catch(() => ({ ignored: false, byRegex: false, whiteListed: false }));
   openMenu(ev, [
-    { label: "打开详情", icon: "chart", shortcut: "Enter", run: c.open },
-    { label: "改分类", icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, c.categories, c.current, (id) => void c.setCategory(id)) },
-    { label: "设置别名…", icon: "edit", run: async () => (await editSiteAlias(s)) && c.after?.() },
+    { label: t("menu.list.open"), icon: "chart", shortcut: "Enter", run: c.open },
+    { label: t("menu.list.category"), icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, c.categories, c.current, (id) => void c.setCategory(id)) },
+    { label: t("menu.list.alias"), icon: "edit", run: async () => (await editSiteAlias(s)) && c.after?.() },
     reminderItem(siteTarget(s)),
-    { label: "在浏览器里打开", icon: "external", run: () => api.openUrl(s.domain).catch(fail) },
-    { label: "复制域名", icon: "copy", run: () => copyText(s.domain).then(() => toast("已复制")) },
+    { label: t("menu.list.browser"), icon: "external", run: () => api.openUrl(s.domain).catch(fail) },
+    { label: t("menu.copyDomain"), icon: "copy", run: () => copyText(s.domain).then(() => toast(t("common.copied"))) },
     "-",
     ig.byRegex
-      ? { label: "已被正则规则忽略", icon: "eyeoff", disabled: true, run: () => {} }
+      ? { label: t("menu.byRule"), icon: "eyeoff", disabled: true, run: () => {} }
       : {
-          label: ig.ignored ? "取消忽略" : "忽略这个网站",
+          label: t(ig.ignored ? "menu.unignore" : "menu.list.ignoreSite"),
           icon: ig.ignored ? "eye" : "eyeoff",
           run: async () => {
             await toggleIgnoreSite(s, !ig.ignored);
@@ -236,17 +238,18 @@ export function selectionMenu(
 ) {
   const { clientX: x, clientY: y } = ev;
   openMenu(ev, [
-    { label: `改分类（${n} 个）`, icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, categories, null, setCategory) },
-    { label: `忽略这 ${n} 个`, icon: "eyeoff", run: ignore },
+    { label: t("menu.list.categoryMany", { n }), icon: "tag", shortcut: "›", run: () => categoryMenuAt(x, y, categories, null, setCategory) },
+    { label: tn("menu.list.ignoreMany", n), icon: "eyeoff", run: ignore },
   ]);
 }
 
 /** Batch 忽略 with a confirm dialog listing the names. `keys` = process names (apps) / domains (sites). True when done. */
 export async function ignoreMany(kind: "app" | "site", names: string[], keys: string[]): Promise<boolean> {
-  const word = kind === "app" ? "应用" : "网站";
-  const shown = names.slice(0, 12).join("、") + (names.length > 12 ? ` 等 ${names.length} 个` : "");
-  const ok = await confirm(`忽略这 ${names.length} 个${word}？`, `${shown}\n\n忽略后不再记录它们，列表里也不再显示（⋯ 里打开「显示已忽略的」可以再看到）。`, {
-    ok: "忽略",
+  const n = names.length;
+  const first = names.slice(0, 12).join(t("common.listSep"));
+  const shown = n > 12 ? t("dlg.ignoreMany.more", { names: first, n }) : first;
+  const ok = await confirm(tn(`dlg.ignoreMany.${kind}`, n), `${shown}\n\n${t("dlg.ignoreMany.note")}`, {
+    ok: t("common.ignore"),
     danger: true,
   });
   if (!ok) return false;
@@ -254,7 +257,7 @@ export async function ignoreMany(kind: "app" | "site", names: string[], keys: st
   try {
     for (const k of [...new Set(keys.filter(Boolean))]) await api.setListEntry(list, k, true);
     state.config = await api.config();
-    toast(`已忽略 ${names.length} 个${word}`);
+    toast(tn(`toast.ignoredMany.${kind}`, n));
     return true;
   } catch (e) {
     fail(e);

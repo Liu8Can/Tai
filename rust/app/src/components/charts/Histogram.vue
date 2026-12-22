@@ -5,7 +5,7 @@ import { computed } from "vue";
 import Chart from "../Chart.vue";
 import type { DurationBucket } from "../../lib/insights";
 import {
-  appleBar, appleValueAxis, bucketLabelZh, compactNum, durAxis, durShort, pct, resolveColor, tokens, type CalloutFn,
+  appleBar, appleValueAxis, bucketText, compactNum, durAxis, durShort, pct, resolveColor, tokens, type CalloutFn,
 } from "../../lib/charts";
 import { dur } from "../../lib/time";
 
@@ -40,7 +40,7 @@ const option = computed(() => {
   const fmt = isCount ? compactNum : durShort;
   return {
     grid: { left: 2, right: 4, top: 16, bottom: 2 },
-    xAxis: { type: "category", data: bs.map(bucketLabelZh), axisLabel: { interval: bs.length > 8 ? "auto" : 0 } },
+    xAxis: { type: "category", data: bs.map(bucketText), axisLabel: { interval: bs.length > 8 ? "auto" : 0 } },
     yAxis: appleValueAxis(isCount ? { type: "value", minInterval: 1, splitNumber: 3, axisLabel: { formatter: compactNum } } : durAxis(max)),
     series: [
       {
@@ -67,8 +67,8 @@ const callout = computed<CalloutFn>(() => {
     const b = bs[i];
     if (!b) return null;
     return props.metric === "count"
-      ? { value: `${compactNum(b.count)} 次`, color: col.value, label: `${bucketLabelZh(b)} · 占 ${pct(b.count, totalCount)}%` }
-      : { value: dur(b.seconds, true), color: col.value, label: `${bucketLabelZh(b)} · 占 ${pct(b.seconds, totalSec)}%` };
+      ? { value: `${compactNum(b.count)} 次`, color: col.value, label: `${bucketText(b)} · 占 ${pct(b.count, totalCount)}%` }
+      : { value: dur(b.seconds, true), color: col.value, label: `${bucketText(b)} · 占 ${pct(b.seconds, totalSec)}%` };
   };
 });
 

@@ -9,6 +9,7 @@
 // Colours are read through tokens() (themeTick) → the chart re-themes live on every palette roll.
 import { computed } from "vue";
 import type { EChartsCoreOption } from "echarts/core";
+import { dateText, num } from "../../i18n/fmt";
 import Chart from "../Chart.vue";
 import RadialBarChart from "../charts/RadialBarChart.vue";
 import { Skeleton } from "../ui";
@@ -47,7 +48,7 @@ const coverage = computed(() => (span.value ? Math.min(100, Math.round((props.re
 const radial = computed(() => [{ key: "rec", label: "有记录", value: props.recorded, color: "var(--chart-2)" }]);
 
 const label = (m: string) => `${m.slice(2, 4)}/${m.slice(5, 7)}`;
-const title = (m: string) => `${m.slice(0, 4)}年${Number(m.slice(5, 7))}月`;
+const title = (m: string) => dateText("date.ym", m);
 
 const option = computed<EChartsCoreOption>(() => {
   const t = tokens();
@@ -128,19 +129,19 @@ const option = computed<EChartsCoreOption>(() => {
       <div class="k">
         <span class="kl"><i class="sq" style="background: var(--chart-2)" />记录天数</span>
         <Skeleton v-if="loading" :width="44" :height="18" />
-        <span v-else class="kv tnum">{{ recorded.toLocaleString() }}<small>天</small></span>
+        <span v-else class="kv tnum">{{ num(recorded) }}<small>天</small></span>
         <span class="ks tnum">{{ first ? `自 ${first}` : "—" }}</span>
       </div>
       <div class="k">
         <span class="kl"><i class="sq" style="background: var(--primary)" />应用</span>
         <Skeleton v-if="loading" :width="52" :height="18" />
-        <span v-else class="kv tnum">{{ Math.round(totals.app / 3600).toLocaleString() }}<small>小时</small></span>
+        <span v-else class="kv tnum">{{ num(Math.round(totals.app / 3600)) }}<small>小时</small></span>
         <span class="ks tnum">累计应用时长</span>
       </div>
       <div class="k">
         <span class="kl"><i class="sq" style="background: var(--web)" />网站</span>
         <Skeleton v-if="loading" :width="52" :height="18" />
-        <span v-else class="kv tnum">{{ Math.round(totals.web / 3600).toLocaleString() }}<small>小时</small></span>
+        <span v-else class="kv tnum">{{ num(Math.round(totals.web / 3600)) }}<small>小时</small></span>
         <span class="ks tnum">累计网页时长</span>
       </div>
       <div class="k">

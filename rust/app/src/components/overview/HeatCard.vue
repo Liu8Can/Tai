@@ -21,6 +21,8 @@
 // (back chip); an icon opens the app / site page for the block's days; right-click = app / site menu.
 // No plates, no thick left edges, no opacity-as-time (§9.3.1, §9.3.3).
 import { computed, onBeforeUnmount, ref, watch, watchEffect } from "vue";
+import { t as tx } from "../../i18n";
+import { dateRange, dateText } from "../../i18n/fmt";
 import { api, type App, type HourTops, type HourTopsBucket, type TopCell, type WebSite } from "../../lib/api";
 import { displayName } from "../../lib/actions";
 import { state } from "../../lib/store";
@@ -93,8 +95,8 @@ function viewFor(k: RKey): View {
     const ws = weekStart(ref);
     return { s: ymd(ws), e: ymd(addDays(ws, 6)), bucket: "day", label: "这周" };
   }
-  if (k === "month") return { s: ymd(new Date(ref.getFullYear(), ref.getMonth(), 1)), e: ymd(new Date(ref.getFullYear(), ref.getMonth() + 1, 0)), bucket: "week", label: `${ref.getMonth() + 1} 月` };
-  if (k === "year") return { s: `${ref.getFullYear()}-01-01`, e: `${ref.getFullYear()}-12-31`, bucket: "month", label: `${ref.getFullYear()} 年` };
+  if (k === "month") return { s: ymd(new Date(ref.getFullYear(), ref.getMonth(), 1)), e: ymd(new Date(ref.getFullYear(), ref.getMonth() + 1, 0)), bucket: "week", label: dateText("date.mSp", ref) };
+  if (k === "year") return { s: `${ref.getFullYear()}-01-01`, e: `${ref.getFullYear()}-12-31`, bucket: "month", label: dateText("date.ySp", ref) };
   const c = customSE.value ?? { s: ymd(addDays(ref, -6)), e: props.r.refDay };
   const n = spanDays({ start: parseYmd(c.s), end: parseYmd(c.e) });
   return { ...c, bucket: n <= 14 ? "day" : n <= 120 ? "week" : n <= 731 ? "month" : "quarter", label: rangeShort({ start: parseYmd(c.s), end: parseYmd(c.e) }) };
@@ -197,19 +199,17 @@ const rows = computed<HeatRow[]>(() => {
 });
 const isDayRows = computed(() => view.value.bucket === "day");
 const crossYear = computed(() => view.value.s.slice(0, 4) !== view.value.e.slice(0, 4));
-const WD = ["日", "一", "二", "三", "四", "五", "六"];
-const mdOf = (x: string) => `${Number(x.slice(5, 7))}/${Number(x.slice(8, 10))}`;
 function rowLabel(x: HeatRow): string {
   const b = view.value.bucket;
-  if (b === "day") return `${mdOf(x.from)} ${WD[parseYmd(x.from).getDay()]}`;
-  if (b === "week") return x.from.slice(5, 7) === x.to.slice(5, 7) ? `${mdOf(x.from)}–${Number(x.to.slice(8, 10))}` : `${mdOf(x.from)}–${mdOf(x.to)}`;
-  if (b === "month") return crossYear.value ? `${x.key.slice(0, 4)}/${Number(x.key.slice(5, 7))}` : `${Number(x.key.slice(5, 7))}月`;
+  if (b === "day") return dateText("date.rowDay", x.from);
+  if (b === "week") return dateRange(x.from, x.to, "tiny");
+  if (b === "month") return dateText(crossYear.value ? "date.ymNum" : "date.m", x.key);
   return `${x.key.slice(0, 4)} Q${Math.floor((Number(x.key.slice(5, 7)) - 1) / 3) + 1}`;
 }
 function rowTitle(x: HeatRow): string {
   const b = view.value.bucket;
-  if (b === "day") return `${mdOf(x.from)} 周${WD[parseYmd(x.from).getDay()]}`;
-  return x.from === x.to ? mdOf(x.from) : `${mdOf(x.from)}–${mdOf(x.to)}`;
+  if (b === "day") return dateText("date.mdNumW", x.from);
+  return x.from === x.to ? dateText("date.mdNum", x.from) : dateRange(x.from, x.to, "days");
 }
 const labelW = computed(() => ({ day: 40, week: 58, month: crossYear.value ? 40 : 28, quarter: 48 })[view.value.bucket]);
 /** a row's capped total (each hour ≤ 1 h per day) */
@@ -274,7 +274,7 @@ const futText = computed(() => {
   if (!f.length) return "";
   const a = f[0].from;
   const b = f[f.length - 1].to;
-  return `${a === b ? mdOf(a) : `${mdOf(a)} – ${mdOf(b)}`} 还没到`;
+  return tx("cat.dash.futDate", { date: a === b ? dateText("date.mdNum", a) : dateRange(a, b, "spaced") });
 });
 const geo = computed(() => {
   const GAP = GAP_V.value;
@@ -487,7 +487,7 @@ watchEffect(() => {
 function drillInto(row: HeatRow) {
   const b = view.value.bucket;
   const next: HourTopsBucket = b === "week" ? "day" : b === "month" ? "week" : "month";
-  const label = b === "week" ? rowTitle(row) : b === "month" ? `${Number(row.key.slice(5, 7))} 月` : rowLabel(row);
+  const label = b === "week" ? rowTitle(row) : b === "month" ? dateText("date.mSp", row.key) : rowLabel(row);
   hideTip();
   hov.value = null;
   drill.value = [...drill.value, { s: row.from, e: row.to, bucket: next, label }];

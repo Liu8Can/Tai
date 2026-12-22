@@ -1,5 +1,6 @@
 // 全部记录 rows of the site identity card (mock vA ident(), site branch). Values are small HTML strings
 // (<b> = strong, <span class="m"> = muted); every name that comes from data is escaped.
+import { num } from "../../i18n/fmt";
 import type { SiteDetail } from "../../lib/api";
 import { displayName } from "../../lib/actions";
 import { dur, md, relHour, splitHour, ymdShort } from "../../lib/detail";
@@ -35,7 +36,7 @@ export function siteFactRows(d: SiteDetail, short = false): FactRow[] {
   rows.push({ k: "一共", v: `<b>${dur(f.total)}</b>` });
   rows.push({ k: "看过", v: `<b>${f.days}</b> 天${m(` / ${f.span} 天里`)}` });
   const subs = d.grouped ? d.members.length - 1 : 0;
-  rows.push({ k: "看过的网页", v: `${d.urlCountAll.toLocaleString("en-US")} 个${subs > 0 ? m(` · 含 ${subs} 个子域名`) : ""}` });
+  rows.push({ k: "看过的网页", v: `${num(d.urlCountAll)} 个${subs > 0 ? m(` · 含 ${subs} 个子域名`) : ""}` });
   rows.push({ k: "看的那天平均", v: dur(f.avg) });
   if (f.peakShare > 0) rows.push({ k: "全部记录里多在", v: `${f.peakHour}–${(f.peakHour + 3) % 24 || 24} 点${m(` · 占 ${Math.round(f.peakShare * 100)}%`)}` });
   if (f.bestDay) rows.push({ k: "最多的一天", v: `${ymdShort(f.bestDay)}${m(" · ")}${dur(f.bestSecs)}` });

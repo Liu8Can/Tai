@@ -31,7 +31,8 @@
 // selFromQuery(route.query, "p", allowed, dflt) / selToQuery(sel, "p", dflt, route.query) for ?p=custom&s=&e=.
 // ====================================================================================================================
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { canShift, dayKey, parseYmd, periodLabel, periodName, rangeOf, selToToday, shiftSel, spanDays, today, ymd, type Period, type Sel } from "../lib/time";
+import { dateText } from "../i18n/fmt";
+import { canShift, dayKey, parseYmd, periodLabel, rangeOf, selToToday, shiftSel, spanDays, today, unitName, ymd, type Period, type Sel } from "../lib/time";
 import { dialog, menu } from "../lib/ui";
 import RangePicker, { type PresetKey } from "./RangePicker.vue";
 import { Button, IconButton, Popover, Segmented } from "./ui";
@@ -62,7 +63,7 @@ const allowed = computed<Period[]>(() => [...fixed.value, "custom"]);
 const todayTip: Record<Period, string> = { day: "回到今天", week: "回到本周", month: "回到本月", year: "回到今年", custom: "移到今天" };
 const options = computed(() => {
   const ps: Period[] = customOn.value ? [...fixed.value, "custom"] : fixed.value;
-  return ps.map((p) => ({ value: p, label: periodName[p], title: p === "custom" ? "选择任意日期范围" : undefined }));
+  return ps.map((p) => ({ value: p, label: unitName(p), title: p === "custom" ? "选择任意日期范围" : undefined }));
 });
 const sel = computed<Sel>(() => ({ period: period.value, anchor: anchor.value, end: period.value === "custom" ? end.value : null }));
 // the top-bar form (sm) has little room: short wording (`12月14日 周一`, `本周 · 12/14–12/20`)
@@ -148,7 +149,7 @@ watch(pickOpen, (o) => {
     calKbd.value = false;
   }
 });
-const viewTitle = computed(() => `${view.value.getFullYear()}年${view.value.getMonth() + 1}月`);
+const viewTitle = computed(() => dateText("date.ym", view.value));
 const canPrevMonth = computed(() => new Date(view.value.getFullYear(), view.value.getMonth(), 0) >= new Date(2020, 0, 1));
 const canNextMonth = computed(() => new Date(view.value.getFullYear(), view.value.getMonth() + 1, 1) <= today());
 const moveMonth = (n: number) => (view.value = new Date(view.value.getFullYear(), view.value.getMonth() + n, 1));

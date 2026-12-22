@@ -9,6 +9,8 @@
 // the page shares `tab` and the ⋯ 显示后台程序 switch between the list and the charts.
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { t as tx } from "../i18n";
+import { dateRange, dateText } from "../i18n/fmt";
 import { rangeOf, rangeShort, sameSelQuery, selFromQuery, selToQuery, today, weekStart, ymd, type Period, type Sel } from "../lib/time";
 import { loadPrefs, readListState, tabKind, type CatalogTab } from "../lib/catalog";
 import { hideTip } from "../lib/charts";
@@ -54,26 +56,22 @@ watch(
 );
 
 /** Top-bar title (mock wording): `明细 · 12月14日 周一` · `明细 · 今天 12月16日` · `明细 · 本周` · `明细 · 11月` · `明细 · 2025年`. */
-const WEEK = ["一", "二", "三", "四", "五", "六", "日"];
 const title = computed(() => {
   const s = sel.value;
   const a = s.anchor;
   const t = today();
-  const md = (d: Date) => `${d.getMonth() + 1}月${d.getDate()}日`;
-  const thisYear = (d: Date) => d.getFullYear() === t.getFullYear();
+  const thisYear = a.getFullYear() === t.getFullYear();
   switch (s.period) {
     case "day":
-      if (ymd(a) === ymd(t)) return `今天 ${md(a)}`;
-      return `${thisYear(a) ? "" : `${a.getFullYear()}年`}${md(a)} 周${WEEK[(a.getDay() + 6) % 7]}`;
+      return dateText(ymd(a) === ymd(t) ? "date.todayMd" : thisYear ? "date.mdw" : "date.ymdw", a);
     case "week": {
       const r = rangeOf("week", a);
-      if (ymd(r.start) === ymd(weekStart(t))) return "本周";
-      return `${r.start.getMonth() + 1}/${r.start.getDate()}–${r.end.getMonth() + 1}/${r.end.getDate()} 那周`;
+      return ymd(r.start) === ymd(weekStart(t)) ? tx("period.name.thisWeek") : tx("period.weekRange", { range: dateRange(r.start, r.end, "days") });
     }
     case "month":
-      return thisYear(a) ? `${a.getMonth() + 1}月` : `${a.getFullYear()}年${a.getMonth() + 1}月`;
+      return dateText(thisYear ? "date.m" : "date.ym", a);
     case "year":
-      return `${a.getFullYear()}年`;
+      return dateText("date.y", a);
     case "custom":
       return rangeShort(rangeOf("custom", a, s.end));
   }

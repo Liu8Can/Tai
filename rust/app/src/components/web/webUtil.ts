@@ -1,4 +1,5 @@
 // Small pure helpers local to the Web page (duplicated per page dir by design — no new shared lib files).
+import { dateText } from "../../i18n/fmt";
 import { siteName } from "../../lib/actions";
 export const pad2 = (n: number) => String(n).padStart(2, "0");
 /**
@@ -21,10 +22,7 @@ export const hourSpan = (h: number) => `${pad2(h)}:00 – ${pad2(h + 1)}:00`;
 export const hourOf = (t: string) => Number(t.slice(11, 13)) || 0;
 
 /** "M月D日 周X" from "yyyy-MM-dd…". */
-export function dayTitle(t: string): string {
-  const d = new Date(Number(t.slice(0, 4)), Number(t.slice(5, 7)) - 1, Number(t.slice(8, 10)));
-  return `${d.getMonth() + 1}月${d.getDate()}日 周${"日一二三四五六"[d.getDay()]}`;
-}
+export const dayTitle = (day: string): string => dateText("date.mdw", day);
 
 /** Display path of a URL (host + path, no scheme/query); the raw string when unparsable. */
 export function pathOf(url: string, fallback = ""): string {

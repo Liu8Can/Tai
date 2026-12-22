@@ -5,7 +5,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api, type Reminder, type ReminderInfo } from "../../lib/api";
 import { fail, state } from "../../lib/store";
-import { KIND_LABEL, openReminder } from "../../lib/reminders";
+import { kindLabel, openReminder } from "../../lib/reminders";
 import { dur } from "../../lib/time";
 import { confirm } from "../../lib/ui";
 import { Button, IconButton, Switch } from "../ui";
@@ -35,7 +35,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", load));
 
 const nameOf = (r: Reminder) => infos.value.get(r.Id)?.name || r.Name;
 function about(r: Reminder): string {
-  const kind = KIND_LABEL[r.Kind];
+  const kind = kindLabel(r.Kind);
   const i = infos.value.get(r.Id);
   if (!i) return kind;
   if (i.missing) return `找不到这个${kind}了，不会再提醒`;

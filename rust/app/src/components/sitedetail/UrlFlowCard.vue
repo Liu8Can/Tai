@@ -6,7 +6,7 @@
 import { computed } from "vue";
 import type { UrlBins } from "../../lib/api";
 import { hideTip, showTip, tip, tipRow, tipTitle } from "../../lib/charts";
-import { dur, URL_BINS } from "../../lib/detail";
+import { dur, urlBins } from "../../lib/detail";
 import { state } from "../../lib/store";
 import { parseYmd } from "../../lib/time";
 import DCard from "./DCard.vue";
@@ -19,6 +19,7 @@ const refw = computed(() => {
   const n = Math.round((parseYmd(props.u.refTo).getTime() - parseYmd(props.u.refFrom).getTime()) / 86400000) + 1;
   return n === 90 ? "前 90 天" : "以前";
 });
+const binNames = computed(urlBins);
 const cp = computed(() => props.u.bins.map((b) => b.count));
 const tp = computed(() => props.u.bins.map((b) => b.secs));
 const cr = computed(() => props.u.bins.map((b) => b.refCount));
@@ -87,14 +88,14 @@ function geo(pw: number, ph: number) {
   const mt = Math.max(...tp.value);
   if (mt > 0 && (mt === tp.value[2] || mt === tp.value[3])) {
     const i = tp.value[3] >= mt ? 3 : 2;
-    let lines = [`${URL_BINS[i]}的 ${cp.value[i]} 个网址`, `占了 ${Math.round((100 * mt) / nt)}% 的时间`];
+    let lines = [`${binNames.value[i]}的 ${cp.value[i]} 个网址`, `占了 ${Math.round((100 * mt) / nt)}% 的时间`];
     if (RB < 46) lines = RB >= 26 ? lines.slice(0, 1) : [];
     let xm = ((XT[i][0] + XT[i][1]) / 2 + (XB[i][0] + XB[i][1]) / 2) / 2;
     xm = Math.min(Math.max(xm, LBL + 70), LBL + plotW - 70);
     if (lines.length) note = { x: xm, y: (y1 + RH + y2) / 2, lines };
   }
   const step = plotW / n;
-  const legend = URL_BINS.map((nm, i) => ({ x: LBL + step * i, nm, fill: fillOf(i) }));
+  const legend = binNames.value.map((nm, i) => ({ x: LBL + step * i, nm, fill: fillOf(i) }));
   return { LBL, RH, y1, y2, thinY, ribbons, top, bot, thin, note, legend, ph };
 }
 
@@ -122,7 +123,7 @@ function hover(e: MouseEvent, i: number) {
   showTip(
     e,
     tip(
-      tipTitle(URL_BINS[i]),
+      tipTitle(binNames.value[i]),
       tipRow(fillOf(i), "网址", `${b.count} 个 · ${Math.round((100 * b.count) / nc)}%`, { strong: true }),
       tipRow(null, "时间", `${dur(b.secs)} · ${Math.round((100 * b.secs) / nt)}%`),
       tipRow(null, refw.value, `${b.refCount} 个 · ${Math.round((100 * b.refCount) / nr)}%`, { muted: true }),

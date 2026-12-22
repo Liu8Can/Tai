@@ -7,6 +7,7 @@
 //   3. dashboard-01 table card: the current state of every section (each row jumps to its section).
 // Read-only; edits happen in the groups. Data colours are CSS vars (--primary / --web) → re-themed live.
 import { computed } from "vue";
+import { weekdays } from "../../i18n/fmt";
 import type { AppInfo, Config } from "../../lib/api";
 import { state } from "../../lib/store";
 import { addDays, change, today, ymd } from "../../lib/time";
@@ -48,7 +49,6 @@ const kpis = computed(() => {
 });
 
 // ------------------------------------------------------------------ weekday bars (last 12 full weeks)
-const WD = ["一", "二", "三", "四", "五", "六", "日"];
 const weekday = computed(() => {
   const t = today();
   const rows = sliceDays(usage.days.value, ymd(addDays(t, -84)), ymd(addDays(t, -1)));
@@ -63,7 +63,6 @@ const weekday = computed(() => {
   }
   return { app: app.map((v, i) => (n[i] ? v / n[i] : 0)), web: web.map((v, i) => (n[i] ? v / n[i] : 0)) };
 });
-const WEEK_TITLES = WD.map((d) => `周${d}`);
 const radar = computed<RadarSeries[]>(() => [
   { key: "app", name: "应用", values: weekday.value.app, color: "var(--chart-1)" },
   ...(weekday.value.web.some((v) => v > 0) ? [{ key: "web", name: "网站", values: weekday.value.web, color: "var(--chart-2)" }] : []),
@@ -74,7 +73,7 @@ const busiest = computed(() => {
   if (!(m > 0)) return null;
   const i = w.indexOf(m);
   const avg = w.reduce((s, v) => s + v, 0) / 7;
-  return { day: WD[i], v: m, pct: avg > 0 ? Math.round(((m - avg) / avg) * 100) : 0 };
+  return { day: weekdays("short")[i], v: m, pct: avg > 0 ? Math.round(((m - avg) / avg) * 100) : 0 };
 });
 
 // ------------------------------------------------------------------ state table
@@ -154,9 +153,9 @@ const rows = computed<Row[]>(() => [
       <div class="wk-plot">
         <RadarChart
           v-if="!loading"
-          :axes="WD"
+          :axes="weekdays('narrow')"
           :series="radar"
-          :titles="WEEK_TITLES"
+          :titles="weekdays('short')"
           :height="168"
           empty-text="还没有记录"
         />
@@ -164,7 +163,7 @@ const rows = computed<Row[]>(() => [
       <footer class="c-f">
         <CardTrend
           v-if="busiest"
-          :text="`周${busiest.day}最忙，日均 ${durShort(busiest.v)}`"
+          :text="`${busiest.day}最忙，日均 ${durShort(busiest.v)}`"
           :dir="busiest.pct > 0 ? 'up' : 'flat'"
           :sub="busiest.pct > 0 ? `比一周平均高 ${busiest.pct}%` : '一周各天差不多'"
         />

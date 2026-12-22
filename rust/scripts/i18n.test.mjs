@@ -59,6 +59,89 @@ test('languages', async () => {
   await setLang('zh-CN');
 });
 
+const D = (s) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+/** Each case in Chinese, then in English. */
+async function both(cases) {
+  for (const [i, code] of ['zh-CN', 'en'].entries()) {
+    await i18n.setLang(code);
+    for (const [f, ...want] of cases) assert.equal(f(), want[i], `${code}: ${f}`);
+  }
+  await i18n.setLang('zh-CN');
+}
+
+test('dates', async () => {
+  const time = await ui.load('lib/time.ts');
+  const f = await ui.load('i18n/fmt.ts');
+  const label = (p, a, e, short) => () => time.periodLabel(p, D(a), e && D(e), short);
+  await both([
+    [label('day', '2026-12-14', null, true), '12月14日 周一', 'Mon, Dec 14'],
+    [label('day', '2026-12-14'), '2026年12月14日 周一', 'Mon, Dec 14, 2026'],
+    [label('day', '2026-12-15'), '昨天', 'Yesterday'],
+    [label('week', '2026-12-16', null, true), '本周 · 12/14–12/20', 'This week · Dec 14–20'],
+    [label('week', '2026-12-01'), '11月30日 - 12月6日', 'Nov 30 – Dec 6'],
+    [label('month', '2026-11-03'), '2026年11月', 'November 2026'],
+    [label('custom', '2026-12-01', '2026-12-14'), '12/01 – 12/14', 'Dec 1–14'],
+    [label('custom', '2026-12-03', '2026-12-03'), '12/03', 'Dec 3'],
+    [label('custom', '2025-06-01', '2026-05-31'), '2025/06/01 – 2026/05/31', 'Jun 1, 2025 – May 31, 2026'],
+    [label('custom', '2025-06-01', '2025-06-20'), '2025/06/01 – 2025/06/20', 'Jun 1–20, 2025'],
+    [label('custom', '2025-06-01', '2025-08-20'), '2025/06/01 – 2025/08/20', 'Jun 1 – Aug 20, 2025'],
+    [() => f.weekdays('narrow').join(''), '一二三四五六日', 'MTWTFSS'],
+    [() => f.wd(0, 'long'), '星期日', 'Sunday'],
+    [() => f.dateText('date.m', '2026-11'), '11月', 'Nov'],
+  ]);
+});
+
+test('periods', async () => {
+  const p = await ui.load('lib/period.ts');
+  const sel = (period, a, e) => ({ period, anchor: D(a), end: e ? D(e) : null });
+  const name = (style, s) => () => p.periodName(p.periodRef(s, style));
+  const inside = (style, s) => () => p.periodIn(p.periodRef(s, style));
+  const week = sel('week', '2026-12-08');
+  const month = sel('month', '2026-11-03');
+  const nine = sel('custom', '2026-12-01', '2026-12-09');
+  await both([
+    [name('word', week), '12/7 那周', 'Week of Dec 7'],
+    [inside('word', week), '12/7 那周', 'in the week of Dec 7'],
+    [name('short', month), '11 月', 'Nov'],
+    [inside('short', month), '11 月', 'in November'],
+    [name('cat', nine), '这 9 天', 'These 9 days'],
+    [inside('cat', nine), '这 9 天', 'in these 9 days'],
+    [inside('cat', sel('day', '2026-12-16')), '今天', 'today'],
+    [() => p.vsPrev(nine), '比前 9 天', 'vs. the 9 days before'],
+    [() => p.vsPrev(sel('month', '2026-01-20')), '比 12 月', 'vs. December'],
+    [() => p.vsPrev(sel('year', '2025-05-01')), '比 2024 年', 'vs. 2024'],
+  ]);
+});
+
+test('clock times', async () => {
+  const { aroundWord, clockWord, spanWord } = await ui.load('i18n/fmt.ts');
+  await both([
+    [() => clockWord(0), '凌晨 0 点', 'midnight'],
+    [() => clockWord(9), '早上 9 点', '9 AM'],
+    [() => clockWord(12), '中午 12 点', 'noon'],
+    [() => clockWord(24), '半夜 12 点', 'midnight'],
+    [() => clockWord(26), '凌晨 2 点', '2 AM'],
+    [() => aroundWord(26), '2 点前后', 'around 2 AM'],
+    [() => spanWord(14, 16), '下午 2–4 点', '2–4 PM'],
+    [() => spanWord(22, 24), '晚上 10–12 点', '10 PM–midnight'],
+    [() => spanWord(0, 3), '凌晨 0–3 点', 'midnight–3 AM'],
+    [() => spanWord(9, 13), '早上 9 点到下午 1 点', '9 AM to 1 PM'],
+  ]);
+});
+
+test('numbers and names', async () => {
+  const { compactNum, compareNames, num } = await ui.load('i18n/fmt.ts');
+  const list = ['微信', 'Chrome', '百度', '3D Viewer', '哔哩哔哩', 'Code'];
+  await both([
+    [() => compactNum(5), '5', '5'],
+    [() => compactNum(1234), '1.2k', '1.2K'],
+    [() => compactNum(12345), '1.2万', '12.3K'],
+    [() => compactNum(1234567), '123.5万', '1.2M'],
+    [() => num(1234567), '1,234,567', '1,234,567'],
+    [() => [...list].sort(compareNames).join(), '3D Viewer,百度,哔哩哔哩,微信,Chrome,Code', '3D Viewer,Chrome,Code,百度,哔哩哔哩,微信'],
+  ]);
+});
+
 test('errors', async () => {
   const { errText } = await ui.load('lib/err.ts');
   assert.equal(errText('{"args":{},"code":"nameTaken"}'), '分类名称已存在');

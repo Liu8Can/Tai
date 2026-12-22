@@ -15,6 +15,7 @@
 // plain shares (一半多 / 四分之三). Never green / red (more or less screen time is neither good nor bad), never ranks,
 // never 中位 / 均值 / 同期 / 阈值 / ±Δ. Never 专注/focus, goals or productivity. Cumulative numbers come from summed logs
 // (AppModels.TotalTime is stale). Tai stores app time per clock hour, so every time of day is hour precision.
+import { aroundWord, clockWord, dateText, partIn, spanWord, wd as wdName } from "../../i18n/fmt";
 import type { App, AppUsage } from "../../lib/api";
 import type { AppTrend } from "../../lib/insights";
 import { displayName } from "../../lib/actions";
@@ -113,43 +114,23 @@ const nm = (a: App) => displayName(a).replace(/\*/g, "").replace(/\[\[|\]\]/g, "
 const B = (s: string) => `**${s}**`;
 /** an app / site name (weight 500) */
 const N = (s: string) => `[[${s}]]`;
-const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
-const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const wdOf = (d: string) => WD[parseYmd(d).getDay()];
+const md = (d: string) => dateText("date.mdNum", d);
+const wdOf = (d: string) => wdName(parseYmd(d).getDay(), "short");
 /** strip the markers for tooltips */
 const plain = (s: string) => s.replace(/\*\*|\[\[|\]\]/g, "");
 
 // ------------------------------------------------------------------ word helpers (§9.5.2)
-/** clock hour → words; accepts the 5..29 scale (26 → 凌晨 2 点). */
-export function clockWord(h: number): string {
-  const x = Math.round(h);
-  if (x > 24) return `凌晨 ${x - 24} 点`;
-  if (x === 24) return "半夜 12 点";
-  if (x < 5) return `凌晨 ${x} 点`;
-  if (x < 10) return `早上 ${x} 点`;
-  if (x < 12) return `上午 ${x} 点`;
-  if (x === 12) return "中午 12 点";
-  if (x < 18) return `下午 ${x - 12} 点`;
-  return `晚上 ${x - 12} 点`;
-}
-const partOf = (h: number) => (h < 5 ? "凌晨" : h < 10 ? "早上" : h < 12 ? "上午" : h < 13 ? "中午" : h < 18 ? "下午" : "晚上");
-const h12 = (h: number) => (h > 12 ? h - 12 : h);
 /** a usual hour that may be a half (7.5 → around 8) */
 const usualAt = (u: number) => ({ around: u % 1 !== 0, h: Math.ceil(u) });
 /** "8 点前后" / "早上 8 点" */
 function usualWord(u: number): string {
   const { around, h } = usualAt(u);
-  return around ? `${h > 24 ? h - 24 : h} 点前后` : clockWord(h);
+  return around ? aroundWord(h) : clockWord(h);
 }
 /** "平时早上 8 点", but a space before a number: "平时 8 点前后" */
 const usualTag = (u: number) => `平时${usualAt(u).around ? " " : ""}${usualWord(u)}`;
-/** span [a, b) of clock hours: "下午 2–4 点" when both ends share a part of the day, else "上午 9 点到下午 1 点" */
-function spanWord(a: number, b: number): string {
-  if (partOf(a) === partOf(b) && b <= 24 && a !== 12) return `${partOf(a)} ${h12(a)}–${h12(b)} 点`;
-  return `${clockWord(a)}到${clockWord(b)}`;
-}
 /** the part of the day a span mostly sits in (its midpoint) */
-const spanPart = (a: number, b: number) => partOf(Math.floor((a + b - 1) / 2));
+const spanPart = (a: number, b: number) => partIn(Math.floor((a + b - 1) / 2));
 /** a difference in plain words (shared with the category card, ./words): 20 分钟 / 快一小时 / 1.5 小时 */
 export const amt = amtW;
 /** a total, one unit style on every card: 11h 18m / 40m / 3437 小时 */
@@ -163,7 +144,7 @@ export function refName(ref: Ref): string {
     case "before": return "之前";
     case "spans": return "前几段";
     case "prevDays": return `前 ${ref.n} 天`;
-    case "usualWeekday": return `平常的${WD[ref.wd]}`;
+    case "usualWeekday": return `平常的${wdName(ref.wd, "short")}`;
   }
 }
 const isWeeks = (ref: Ref) => ref.id === "weeks" || ref.id === "weeksNow";
@@ -501,7 +482,7 @@ function g1(c: InsightCtx, d: D): Cand[] {
   const tip = [`${d.basisTip}，平均每天 ${tot(m)}`];
   // G7: same weekday over the previous 8 weeks (day view only)
   const wdi = parseYmd(r.anchor).getDay();
-  const wd = WD[wdi];
+  const wd = wdName(wdi, "short");
   const same = [1, 2, 3, 4, 5, 6, 7, 8].map((k) => sd(r.anchor, -7 * k)).filter(d.rec).map(d.dailyOf);
   if (same.length >= 4) {
     const wm = mean(same);

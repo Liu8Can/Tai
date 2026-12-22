@@ -5,7 +5,7 @@
 import { computed } from "vue";
 import type { DetailRuns } from "../../lib/api";
 import { showTip, tip, tipRow, tipSub, tipTitle } from "../../lib/charts";
-import { dur, md, periodShort, RUN_BINS, RUN_IDLE_HOURS, splitHour, verb, windowWord, type DetailKind } from "../../lib/detail";
+import { dur, md, periodShort, RUN_IDLE_HOURS, runBins, splitHour, verb, windowWord, type DetailKind } from "../../lib/detail";
 import type { Sel } from "../../lib/time";
 import DCard from "./DCard.vue";
 import Plot from "./Plot.vue";
@@ -15,6 +15,7 @@ const props = defineProps<{ kind: DetailKind; sel: Sel; color: string; runs: Det
 
 const V = computed(() => verb(props.kind));
 const win = computed(() => windowWord(props.runs.from, props.runs.to, props.firstDay));
+const binNames = computed(runBins);
 const ca = computed(() => props.runs.bins.map((b) => b.count));
 const ta = computed(() => props.runs.bins.map((b) => b.secs));
 const cp = computed(() => props.runs.bins.map((b) => b.periodCount));
@@ -85,7 +86,7 @@ function layout(w: number, h: number): L {
   // note between the rows: the bin holding the most time when it is not the most frequent one
   if (bt.value !== bc.value && nc.value && RB >= 26) {
     const i = bt.value;
-    const lines = [`${RUN_BINS[i]}的段占 ${pct(ca.value[i], nc.value)}%`, `时间却占 ${pct(ta.value[i], nt.value)}%`].slice(0, RB >= 46 ? 2 : 1);
+    const lines = [`${binNames.value[i]}的段占 ${pct(ca.value[i], nc.value)}%`, `时间却占 ${pct(ta.value[i], nt.value)}%`].slice(0, RB >= 46 ? 2 : 1);
     let xm = ((XT[i][0] + XT[i][1]) / 2 + (XB[i][0] + XB[i][1]) / 2) / 2;
     xm = Math.min(Math.max(xm, LBL + 70), LBL + plotW - 70);
     const ymid = (y1 + RH + y2) / 2;
@@ -133,7 +134,7 @@ function layout(w: number, h: number): L {
   // legend
   const ly = h - 4;
   const lstep = plotW / n;
-  RUN_BINS.forEach((nm, i) => {
+  binNames.value.forEach((nm, i) => {
     const x = LBL + lstep * i;
     S.push({ t: "r", x, y: ly - 9, w: 9, h: 9, rx: 2, fill: binFill(i) });
     S.push({ t: "x", x: x + 13, y: ly, s: nm, cls: "ax b" });
@@ -145,7 +146,7 @@ const foot = computed<FootPart[]>(() => {
   const out: FootPart[] = [];
   if (!nc.value) return [`${win.value}没有${V.value}满 ${thr.value} 分钟的小时`];
   if (bt.value !== bc.value && !narrow.value)
-    out.push(`${RUN_BINS[bc.value]}的段最多，${pct(ca.value[bc.value], nc.value)}%，只占 ${pct(ta.value[bc.value], nt.value)}% 的时间`);
+    out.push(`${binNames.value[bc.value]}的段最多，${pct(ca.value[bc.value], nc.value)}%，只占 ${pct(ta.value[bc.value], nt.value)}% 的时间`);
   const pr = props.runs.periodRuns;
   if (pr.length) {
     const lg = pr.reduce((a, b) => (b.hours > a.hours ? b : a));
@@ -175,7 +176,7 @@ function onMove(L: L, x: number, y: number, ev: MouseEvent) {
   showTip(
     ev,
     tip(
-      tipTitle(`连着${V.value} ${RUN_BINS[i]}`),
+      tipTitle(`连着${V.value} ${binNames.value[i]}`),
       tipRow(binFill(i), "段数", `${b.count} 段 · ${pct(b.count, nc.value)}%`, { strong: top }),
       tipRow(null, "时间", `${dur(b.secs)} · ${pct(b.secs, nt.value)}%`, { strong: !top }),
       tipRow(null, periodShort(props.sel), b.periodCount ? `${b.periodCount} 段 · ${dur(b.periodSecs)}` : "没有", { muted: true }),

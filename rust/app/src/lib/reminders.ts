@@ -1,6 +1,7 @@
 // Usage reminders (#416, #276): 设提醒… in the app / site / category menus and 设置 › 提醒 open the one ReminderDialog
 // mounted in App.vue. Rules live in the config (Reminders), one per target; tai-core checks them (reminders.rs).
 import { ref } from "vue";
+import { t as tx } from "../i18n";
 import type { App, Reminder, ReminderKind, WebSite } from "./api";
 import { displayName, siteName } from "./actions";
 import { state } from "./store";
@@ -15,7 +16,8 @@ export interface ReminderTarget {
   color?: string;
 }
 
-export const KIND_LABEL: Record<ReminderKind, string> = { app: "应用", site: "网站", category: "应用分类", siteCategory: "网站分类" };
+/** 应用 / 网站 / 应用分类 / 网站分类. */
+export const kindLabel = (k: ReminderKind): string => tx(`remind.kind.${k}`);
 /** Longest limit: a whole day (REMINDER_MINUTES_MAX in tai-core). */
 export const MINUTES_MAX = 1440;
 
@@ -36,12 +38,12 @@ export const categoryTarget = (kind: "app" | "site", c: { id: number; name: stri
   color: c.color,
 });
 
-export const reminderItem = (t: ReminderTarget): MenuItem => ({ label: "设提醒…", icon: "bell", run: () => openReminder(t) });
+export const reminderItem = (t: ReminderTarget): MenuItem => ({ label: tx("menu.remind"), icon: "bell", run: () => openReminder(t) });
 
 export const ruleFor = (rules: Reminder[], t: ReminderTarget) => rules.find((r) => r.Kind === t.kind && r.TargetId === t.id);
 
 /** For the confirm text before deleting a category: its reminder goes too. */
 export function reminderNote(kind: "app" | "site", id: number): string {
   const k: ReminderKind = kind === "app" ? "category" : "siteCategory";
-  return state.config?.Reminders.some((r) => r.Kind === k && r.TargetId === id) ? "，它的提醒也会删除" : "";
+  return state.config?.Reminders.some((r) => r.Kind === k && r.TargetId === id) ? tx("remind.deletedToo") : "";
 }

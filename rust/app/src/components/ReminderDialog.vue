@@ -5,7 +5,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { api, type App, type Reminder, type WebSite } from "../lib/api";
 import { normText } from "../lib/catalog";
 import { fail, saveConfig, state, toast } from "../lib/store";
-import { KIND_LABEL, MINUTES_MAX, appTarget, categoryTarget, reminderReq, ruleFor, siteTarget, type ReminderTarget } from "../lib/reminders";
+import { kindLabel, MINUTES_MAX, appTarget, categoryTarget, reminderReq, ruleFor, siteTarget, type ReminderTarget } from "../lib/reminders";
 import TargetIcon from "./TargetIcon.vue";
 import { Button, Dialog, Input, SearchInput, Segmented } from "./ui";
 
@@ -50,8 +50,8 @@ const choices = computed<Choice[]>(() => {
   if (tab.value === "app") return apps.value.map((a) => choice(appTarget(a), a.name));
   if (tab.value === "site") return sites.value.map((s) => choice(siteTarget(s), s.domain));
   return [
-    ...state.categories.map((c) => choice(categoryTarget("app", c), KIND_LABEL.category)),
-    ...state.webCategories.map((c) => choice(categoryTarget("site", c), KIND_LABEL.siteCategory)),
+    ...state.categories.map((c) => choice(categoryTarget("app", c), kindLabel("category"))),
+    ...state.webCategories.map((c) => choice(categoryTarget("site", c), kindLabel("siteCategory"))),
   ];
 });
 const found = computed(() => {
@@ -124,7 +124,7 @@ function onClosed() {
         <TargetIcon v-bind="target" :size="22" />
         <div class="tx">
           <span class="nm truncate" :title="target.name">{{ target.name }}</span>
-          <span class="sb">{{ KIND_LABEL[target.kind] }}</span>
+          <span class="sb">{{ kindLabel(target.kind) }}</span>
         </div>
         <Button v-if="!preset" size="sm" variant="ghost" @click="target = null">换一个</Button>
       </div>

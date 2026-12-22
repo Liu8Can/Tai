@@ -15,6 +15,7 @@
 // URL state: ?r=week, ?d=yyyy-MM-dd.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { clockWord } from "../i18n/fmt";
 import { api, type App, type WebSite } from "../lib/api";
 import { state, fail } from "../lib/store";
 import { appMenu, displayName, siteMenu } from "../lib/actions";
@@ -42,7 +43,6 @@ import AppRank, { rankNeed, rankNeedMax, type RankRow } from "../components/over
 import AppLanes, { lanesNeed, type Lane } from "../components/overview/AppLanes.vue";
 import ShrinkStack from "../components/overview/ShrinkStack.vue";
 import { useSize } from "../components/overview/useSize";
-import { clockWord } from "../components/overview/insights";
 import HeatCard from "../components/overview/HeatCard.vue";
 import CardRange from "../components/overview/CardRange.vue";
 import SiteHourPopover from "../components/web/HourPopover.vue";

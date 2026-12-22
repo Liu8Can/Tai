@@ -74,6 +74,7 @@ import {
 import { iconColor } from "../../lib/iconColor";
 import { fail, state, toast } from "../../lib/store";
 import { copyText, menu, openMenu } from "../../lib/ui";
+import { vsPrev } from "../../lib/period";
 import { addDays, dur, parseYmd, selToQuery, spanDays, today, ymd, type Sel } from "../../lib/time";
 import Icon from "../Icon.vue";
 import { Button, Skeleton } from "../ui";
@@ -682,7 +683,8 @@ const headers = computed<Record<LayoutKey, string>>(() => ({
   tr: trendHeader(props.sel),
   chev: "",
 }));
-const moreLabels = computed(() => ({ t: periodHeader(props.sel), cmp: cmpHeader(props.sel), tr: trendHeader(props.sel) }));
+const cmpFull = computed(() => vsPrev(props.sel));
+const moreLabels = computed(() => ({ t: periodHeader(props.sel), cmp: cmpFull.value, tr: trendHeader(props.sel) }));
 function headClick(k: SortKey | undefined) {
   if (k) sortState.value = clickSort(sortState.value, k);
 }
@@ -1180,6 +1182,7 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
               role="columnheader"
               :class="[`a-${c.align}`, c.key, { act: isActiveHead(c.key, c.sort), sortable: !!c.sort }]"
               :aria-sort="isActiveHead(c.key, c.sort) ? (ls.dir === 'asc' ? 'ascending' : 'descending') : undefined"
+              :title="c.key === 'cmp' && headers.cmp !== cmpFull ? cmpFull : undefined"
               @click="headClick(c.sort)"
             >
               <span class="ht">{{ headers[c.key] }}</span>

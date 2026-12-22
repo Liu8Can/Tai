@@ -34,6 +34,7 @@
 // become a chip row above it.
 // ====================================================================================================================
 import { computed, onMounted, ref } from "vue";
+import { dateText } from "../i18n/fmt";
 import { MIN_DATE, addDays, normalize, periodLabel, sameDay, spanDays, today, type Period, type Sel } from "../lib/time";
 import { useWindowWidth } from "./apps/useWindowWidth";
 import { Button, IconButton } from "./ui";
@@ -159,7 +160,7 @@ function moveMonths(n: number) {
     focus.value = d > hi.value ? hi.value : d < lo.value ? lo.value : d;
   }
 }
-const title = (m: Date) => `${m.getFullYear()}年${m.getMonth() + 1}月`;
+const title = (m: Date) => dateText("date.ym", m);
 
 // ---- keyboard focus (roving, shared across both grids)
 const focus = ref<Date>(inEnd ?? inStart ?? hi.value);

@@ -25,6 +25,7 @@ let rules = zhRules;
 
 /** `lang` for Intl and the page: `qps` is a dressed-up English. */
 const locale = (code: string) => (code === "qps" ? "en" : code);
+export const intlLocale = () => locale(lang.value);
 
 async function load(code: string): Promise<Table> {
   if (code === "zh-CN") return ZH;

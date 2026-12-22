@@ -6,7 +6,7 @@ import { api, isTauri, type Category, type Config, type Release, type Status, ty
 import { errText } from "./err";
 import { logError } from "./errlog";
 import { refreshDay } from "./time";
-import { langs, setLang } from "../i18n";
+import { langs, setLang, t as tx } from "../i18n";
 
 export const state = reactive({
   config: null as Config | null,
@@ -68,11 +68,11 @@ export async function loadCategories() {
 
 export function categoryOf(id: number): { name: string; color: string; iconFile: string } {
   const c = state.categories.find((c) => c.id === id);
-  return c ?? { name: "未分类", color: "#a1a1aa", iconFile: "" };
+  return c ?? { name: tx("cat.uncategorized"), color: "#a1a1aa", iconFile: "" };
 }
 export function webCategoryOf(id: number): { name: string; color: string; iconFile: string } {
   const c = state.webCategories.find((c) => c.id === id);
-  return c ?? { name: "未分类", color: "#a1a1aa", iconFile: "" };
+  return c ?? { name: tx("cat.uncategorized"), color: "#a1a1aa", iconFile: "" };
 }
 
 export async function saveConfig(c: Config) {
@@ -95,17 +95,6 @@ export function isCustomAccent(c: string | undefined | null): boolean {
   const v = c.trim().toLowerCase();
   return /^#[0-9a-f]{6}$/.test(v) && !LEGACY_ACCENTS.includes(v);
 }
-
-/** Default data colours (legacy name `RINGS`, no ring UI exists): the light-theme DEFAULTS from style.css before the
- *  random palette applies. The real colours change at runtime — prefer the CSS tokens (`--primary` / `--web` /
- *  `--success`, legacy `--move` / `--stand` / `--exercise`) or lib/charts token getters.
- *  `end` equals `color`: there are no gradients. */
-export const RINGS = {
-  move: { color: "#2563EB", end: "#2563EB", label: "应用" },
-  exercise: { color: "#22C55E", end: "#22C55E", label: "正向" },
-  stand: { color: "#0D9488", end: "#0D9488", label: "网站" },
-} as const;
-export type RingKey = keyof typeof RINGS;
 
 let themeApplied = false;
 let fadeTimer: ReturnType<typeof setTimeout> | undefined;

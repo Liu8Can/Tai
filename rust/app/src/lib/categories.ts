@@ -16,11 +16,14 @@ import {
   type UncHint,
   type WebCategory,
 } from "./api";
+import { t as tx, tn } from "../i18n";
+import { dateRange, dateText } from "../i18n/fmt";
 import { siteName } from "./actions";
 import { catalogRange, durShort, loadCatalog, shortName, type CatalogItem, type CatalogRange } from "./catalog";
 import { appCats, webCats } from "./charts";
+import { nonePrev, periodName, periodRef, prevName, prevRef } from "./period";
 import { state } from "./store";
-import { addDays, isLiveRange, parseYmd, rangeOf, spanDays, today, ymd, type Sel } from "./time";
+import { addDays, isLiveRange, parseYmd, rangeOf, rangeShort, today, ymd, type Sel } from "./time";
 
 export type { CatalogKind };
 export type AnyCategory = Category | WebCategory;
@@ -99,7 +102,7 @@ export function catInfos(kind: CatalogKind | "web"): CatInfo[] {
     color: HEX.test(c.color) ? (metas.get(c.id) ?? `var(--chart-${(i % 8) + 1})`) : `var(--chart-${(i % 8) + 1})`,
     cat: c,
   }));
-  out.push({ id: 0, name: "未分类", iconFile: "", color: "var(--chart-uncategorized)", cat: null });
+  out.push({ id: 0, name: tx("cat.uncategorized"), iconFile: "", color: "var(--chart-uncategorized)", cat: null });
   return out;
 }
 
@@ -113,10 +116,10 @@ export const catOfId = (id: number, known: Set<number>) => (id && known.has(id) 
 /** `AI 类` / `游戏类` / `python 类`: a space only after a Latin name (§6.1). */
 export function catNameWord(name: string): string {
   const last = name.codePointAt(name.length - 1) ?? 0;
-  return last && last < 0x2e80 ? `${name} 类` : `${name}类`;
+  return tx(last && last < 0x2e80 ? "cat.wordSp" : "cat.word", { name });
 }
 /** 应用 / 网站 noun of a kind. */
-export const itemNoun = (k: CatalogKind) => (k === "app" ? "应用" : "网站");
+export const itemNoun = (k: CatalogKind) => tx(k === "app" ? "common.app" : "common.site");
 
 // ------------------------------------------------------------------ period wording (§9)
 
@@ -124,97 +127,43 @@ export interface CatWords {
   period: Sel["period"];
   /** 本期词 PW: 今天 / 这天 / 本周 / 那周 / 本月 / 11 月 / 今年 / 2025 年 / 这 28 天. */
   pw: string;
-  /** PW in descriptions: a past week reads `12/7 那周`, otherwise = pw. */
-  pwLong: string;
   /** 上期词 (legend / facts): 昨天这时 / 前一天 / 上周这时 / 上一周 / 11 月同期 / 10 月 / 去年同期 / 2024 年 / 前 28 天. */
   prev: string;
-  /** 上期没用: 昨天没用 / 前一天没用 / 上周没用 / 上一周没用 / 11 月没用 / 10 月没用 / 去年没用 / 2024 年没用 / 之前没用. */
-  prevNone: string;
-  /** Top-bar tag: `本周 · 12/14–12/20` (narrow: dates only). */
+  /** Top-bar tag: `本周 · 12/14–12/20`. */
   tag: string;
-  tagNarrow: string;
   live: boolean;
 }
-const md = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
-
 /** §9 words for a selection. Ranges + cuts come from `catalogRange(sel)` (lib/catalog). */
 export function catWords(sel: Sel): CatWords {
   const r = rangeOf(sel.period, sel.anchor, sel.end);
-  const live = isLiveRange(r);
-  const pm = new Date(r.start.getFullYear(), r.start.getMonth() - 1, 1).getMonth() + 1;
-  const span = spanDays(r);
-  let pw: string, pwLong: string, prev: string, prevNone: string;
-  switch (sel.period) {
-    case "day":
-      pw = pwLong = live ? "今天" : "这天";
-      prev = live ? "昨天这时" : "前一天";
-      prevNone = live ? "昨天没用" : "前一天没用";
-      break;
-    case "week":
-      pw = live ? "本周" : "那周";
-      pwLong = live ? "本周" : `${md(r.start)} 那周`;
-      prev = live ? "上周这时" : "上一周";
-      prevNone = live ? "上周没用" : "上一周没用";
-      break;
-    case "month":
-      pw = pwLong = live ? "本月" : `${r.start.getMonth() + 1} 月`;
-      prev = live ? `${pm} 月同期` : `${pm} 月`;
-      prevNone = `${pm} 月没用`;
-      break;
-    case "year":
-      pw = pwLong = live ? "今年" : `${r.start.getFullYear()} 年`;
-      prev = live ? "去年同期" : `${r.start.getFullYear() - 1} 年`;
-      prevNone = live ? "去年没用" : `${r.start.getFullYear() - 1} 年没用`;
-      break;
-    case "custom":
-      pw = pwLong = `这 ${span} 天`;
-      prev = `前 ${span} 天`;
-      prevNone = "之前没用";
-      break;
-  }
-  const t = today();
-  const yr = r.start.getFullYear() !== t.getFullYear() || r.end.getFullYear() !== t.getFullYear();
-  const f = (d: Date) => (yr ? `${d.getFullYear()}/` : "") + md(d);
-  const dates = span === 1 ? f(r.start) : `${f(r.start)}–${f(r.end)}`;
-  return { period: sel.period, pw, pwLong, prev, prevNone, tag: `${pw} · ${dates}`, tagNarrow: dates, live };
+  const pw = periodName(periodRef(sel, "cat"));
+  return { period: sel.period, pw, prev: prevName(prevRef(sel, "cat")), tag: `${pw} · ${rangeShort(r)}`, live: isLiveRange(r) };
 }
-/** §9 names: 本期词 / 上期词 / 上期没用. */
-export const catWord = (sel: Sel) => catWords(sel).pw;
-export const catPrevWord = (sel: Sel) => catWords(sel).prev;
-export const catPrevNone = (sel: Sel) => catWords(sel).prevNone;
 
 /** 比较词 of a ledger row (§2). `kind`: up = `--up` orange, down = muted, same = `--subtle`, none = nothing. */
 export interface CmpWord { text: string; kind: "up" | "down" | "same" | "none"; ratio: string }
 export function cmpWord(cur: number, prev: number, sel: Sel): CmpWord {
+  const less = (s: number): CmpWord => ({ text: tx("cmp.cell.less", { dur: durShort(s) }), kind: "down", ratio: "" });
   if (cur <= 0 && prev <= 0) return { text: "", kind: "none", ratio: "" };
-  if (prev <= 0) return { text: catPrevNone(sel), kind: "up", ratio: "" };
-  if (cur <= 0) return { text: `少 ${durShort(prev)}`, kind: "down", ratio: "" };
+  if (prev <= 0) return { text: nonePrev(sel, "cat"), kind: "up", ratio: "" };
+  if (cur <= 0) return less(prev);
   const d = cur - prev;
-  if (Math.abs(d) < 15 * 60 && Math.abs(d) < 0.1 * prev) return { text: "差不多", kind: "same", ratio: "" };
-  const ratio = cur >= 2 * prev && prev >= 600 ? `(${(cur / prev).toFixed(1)} 倍)` : "";
-  return d > 0 ? { text: `多 ${durShort(d)}`, kind: "up", ratio } : { text: `少 ${durShort(-d)}`, kind: "down", ratio: "" };
+  if (Math.abs(d) < 15 * 60 && Math.abs(d) < 0.1 * prev) return { text: tx("cmp.cell.same"), kind: "same", ratio: "" };
+  if (d <= 0) return less(-d);
+  return { text: tx("cmp.cell.more", { dur: durShort(d) }), kind: "up", ratio: cur >= 2 * prev && prev >= 600 ? tx("cmp.cell.ratio", { n: (cur / prev).toFixed(1) }) : "" };
 }
 
+/** `12/6` this year, `2025/11` before. */
+const dayOrMonth = (day: string, now: Date) => dateText(+day.slice(0, 4) === now.getFullYear() ? "date.mdNum" : "date.ymNum", day);
 /** `上次 12/6` / `上次 2025/11` / `没用过` (§2 unused grid). `day` "" = never. */
-export function lastText(day: string, now: Date = today()): string {
-  if (!day) return "没用过";
-  const d = parseYmd(day);
-  return d.getFullYear() === now.getFullYear() ? `上次 ${md(d)}` : `上次 ${d.getFullYear()}/${d.getMonth() + 1}`;
-}
+export const lastText = (day: string, now: Date = today()): string => (day ? tx("cat.last", { date: dayOrMonth(day, now) }) : tx("cat.never"));
 /** `11/22 起` / `2025/12 起` (§3.2). */
-export function sinceText(day: string, now: Date = today()): string {
-  if (!day) return "";
-  const d = parseYmd(day);
-  return d.getFullYear() === now.getFullYear() ? `${md(d)} 起` : `${d.getFullYear()}/${d.getMonth() + 1} 起`;
-}
+export const sinceText = (day: string, now: Date = today()): string => (day ? tx("cat.since", { date: dayOrMonth(day, now) }) : "");
 /** 最近用 (§8.3): 今天 / 昨天 / M/D / YYYY/M. */
 export function recentText(day: string, now: Date = today()): string {
   if (!day) return "—";
-  const d = parseYmd(day);
-  const n = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - d.getTime()) / 86400000);
-  if (n <= 0) return "今天";
-  if (n === 1) return "昨天";
-  return d.getFullYear() === now.getFullYear() ? md(d) : `${d.getFullYear()}/${d.getMonth() + 1}`;
+  const n = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - parseYmd(day).getTime()) / 86400000);
+  return n <= 0 ? tx("date.today") : n === 1 ? tx("date.yesterday") : dayOrMonth(day, now);
 }
 /** Hours for chart labels: `8.4h` (< 10 h one decimal), `679h`, `45m`, `0`. Same as the mocks' `hf`. */
 export function hoursText(sec: number): string {
@@ -462,11 +411,14 @@ export function hintWord(
   narrow = false,
   via?: string,
 ): string {
-  if (r.ids.length > 1) return `${r.ids.length} 个版本`;
+  if (r.ids.length > 1) return tn("cat.hint.versions", r.ids.length);
   const h = r.hint;
-  if (h.like) return narrow ? `像 ${catName(h.like.catId)}` : `像 ${catName(h.like.catId)} 里的 ${shortName(nameOf(h.like.exampleId))}`;
-  if (via) return `在 ${via} 目录下`;
-  if (h.same) return `${kind === "app" ? "同目录" : "同域名"}多在 ${catName(h.same.catId)}`;
+  if (h.like) {
+    const cat = catName(h.like.catId);
+    return narrow ? tx("cat.hint.likeCat", { cat }) : tx("cat.hint.like", { cat, name: shortName(nameOf(h.like.exampleId)) });
+  }
+  if (via) return tx("cat.hint.dir", { dir: via });
+  if (h.same) return tx(`cat.hint.same.${kind}`, { cat: catName(h.same.catId) });
   return "";
 }
 
@@ -557,12 +509,12 @@ export function trendFoot(months: ShareMonth[], keys: number[], catName: (id: nu
   const dn = [...ch].sort((x, y) => x.b - x.a - (y.b - y.a))[0];
   if (up && up.b - up.a >= 0.04) {
     const r = up.b / Math.max(1e-6, up.a);
-    parts.push(`${catName(up.k)}占比` + (r >= 1.8 && r < 2.5 ? "翻倍" : r >= 2.5 ? `涨到 ${Math.round(r)} 倍` : `从 ${Math.round(up.a * 100)}% 涨到 ${Math.round(up.b * 100)}%`));
+    parts.push(tx(r >= 2.5 ? "cat.trend.times" : r >= 1.8 ? "cat.trend.double" : "cat.trend.up", { name: catName(up.k), n: Math.round(r), a: Math.round(up.a * 100), b: Math.round(up.b * 100) }));
   }
   if (dn && dn.a - dn.b >= 0.04)
-    parts.push(catName(dn.k) + (dn.b < 0.25 * dn.a ? "几乎没了" : `从 ${Math.round(dn.a * 100)}% 降到 ${Math.round(dn.b * 100)}%`));
+    parts.push(tx(dn.b < 0.25 * dn.a ? "cat.trend.gone" : "cat.trend.down", { name: catName(dn.k), a: Math.round(dn.a * 100), b: Math.round(dn.b * 100) }));
   const cov = (m: ShareMonth | undefined) => (m && m.total ? Math.round((1 - (m.by.get(0) ?? 0) / m.total) * 100) : 0);
-  return { lead: parts.length ? "近半年" + parts.join("，") : "各类占比一直差不多", covered: [cov(months[0]), cov(months[n - 1])] };
+  return { lead: parts.length ? tx("cat.trend.halfYear", { text: parts.join(tx("common.clauseSep")) }) : tx("cat.trend.same"), covered: [cov(months[0]), cov(months[n - 1])] };
 }
 
 // ------------------------------------------------------------------ 分类大事记 (§6)
@@ -615,15 +567,15 @@ export function detectEvents(kind: CatalogKind, tl: CategoryTimeline, catName: (
       out.push({
         kind: "cat_first", date: c.first, month: m, cat: c.id, item: null, series: c.months, weight: c.total, unc: false,
         topKey: nameKey(itemOf.get(c.topFirst)?.name ?? nameOf(c.topFirst)), ago: 0,
-        head: `开始有 ${cw}`,
-        ctx: `第一个是 ${short(c.topFirst)} · 当月 ${hoursText(c.months[monthIdx(tl.month0, m)] ?? 0)} · 到现在 ${hoursText(c.total)}`,
+        head: tx("cat.event.catFirst", { name: cw }),
+        ctx: tx("cat.event.catFirstNote", { name: short(c.topFirst), month: hoursText(c.months[monthIdx(tl.month0, m)] ?? 0), total: hoursText(c.total) }),
       });
     }
     const ago = daysDiff(c.last, tl.last);
     if (ago >= 30) {
       out.push({
         kind: "cat_last", date: c.last, month: c.last.slice(0, 7), cat: c.id, item: null, series: c.months, weight: c.total, unc: false,
-        topKey: "", ago, head: `${cw}最后一次`, ctx: `之后 ${ago} 天没再用 · 那天是 ${short(c.topLast)}`,
+        topKey: "", ago, head: tx("cat.event.catLast", { name: cw }), ctx: tx("cat.event.catLastNote", { n: ago, name: short(c.topLast) }),
       });
     }
   }
@@ -636,18 +588,20 @@ export function detectEvents(kind: CatalogKind, tl: CategoryTimeline, catName: (
       const fi = it.months.findIndex((v) => v >= 3600);
       const fm = fi >= 0 ? monthAt(tl.month0, fi) : it.first.slice(0, 7);
       const fv = it.months[monthIdx(tl.month0, fm)] ?? 0;
-      const where = it.allUnc ? "" : `归在 ${catName(cat)} · `;
+      const notes = [tx("cat.event.thatMonth", { dur: hoursText(fv) }), tx("cat.event.total", { dur: hoursText(it.total) })];
+      if (peakM !== fm) notes.splice(1, 0, tx("cat.event.most", { month: dateText("date.mSp", peakM), dur: hoursText(it.months[peakI]) }));
+      if (!it.allUnc) notes.unshift(tx("cat.event.in", { cat: catName(cat) }));
       out.push({
         kind: "item_new", date: `${fm}-01`, month: fm, cat, item: it, series: it.months, weight: it.total, unc: it.allUnc, topKey: nameKey(it.name), ago: 0,
-        head: `${nm} 来了` + (it.allUnc ? "，没归类" : ""),
-        ctx: `${where}当月 ${hoursText(fv)}` + (peakM !== fm ? ` · 最多 ${+peakM.slice(5)} 月 ${hoursText(it.months[peakI])}` : "") + ` · 一共 ${hoursText(it.total)}`,
+        head: tx(it.allUnc ? "cat.event.itemNewUnc" : "cat.event.itemNew", { name: nm }),
+        ctx: notes.join(" · "),
       });
     }
     if (it.total >= th.peak && daysDiff(it.last, tl.last) >= 30) {
       out.push({
         kind: "item_peak", date: `${peakM}-01`, month: peakM, cat, item: it, series: it.months, weight: it.total, unc: it.allUnc, topKey: nameKey(it.name), ago: 0,
-        head: `${nm} 用得最多的一个月`,
-        ctx: `${hoursText(it.months[peakI])} · ${cat ? catNameWord(catName(cat)) : "未分类"} · ${+it.last.slice(0, 4)}/${+it.last.slice(5, 7)} 之后就没用了`,
+        head: tx("cat.event.itemPeak", { name: nm }),
+        ctx: [hoursText(it.months[peakI]), cat ? catNameWord(catName(cat)) : tx("cat.uncategorized"), tx("cat.event.endedAfter", { date: dateText("date.ymNum", it.last) })].join(" · "),
       });
     }
   }
@@ -757,13 +711,12 @@ export function ledDays(days: HeatDay[]): { cat: number; days: number; secs: num
 export function dashedText(state: "pre" | "fut" | "gap", days: HeatDay[], y: CategoryYear, short = false): string {
   const own = days.filter((d) => d.state === state);
   if (!own.length) return "";
-  if (short) return state === "pre" ? "还没开始记录" : state === "fut" ? "还没到" : "没有网站记录";
-  const f = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
-  if (state === "pre") return `${f(y.first)} 才开始记录`;
-  if (state === "gap") return `${f(y.last)} 之后没有网站记录`;
+  if (short) return tx(`cat.dash.${state}`);
+  if (state === "pre") return tx("cat.dash.preDate", { date: dateText("date.mdNum", y.first) });
+  if (state === "gap") return tx("cat.dash.gapDate", { date: dateText("date.mdNum", y.last) });
   const a = own[0].day;
   const b = own[own.length - 1].day;
-  return a === b ? `${f(a)} 还没到` : `${f(a)} – ${f(b)} 还没到`;
+  return tx("cat.dash.futDate", { date: a === b ? dateText("date.mdNum", a) : dateRange(a, b, "spaced", y.year) });
 }
 
 // ------------------------------------------------------------------ members page (§8)

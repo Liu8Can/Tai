@@ -1,6 +1,7 @@
 // The Chinese texts the UI's modules build, compared with the ones from before the texts moved to language files.
 //   node rust/scripts/i18n-golden.mjs compare   every text must be the same (CI)
 //   node rust/scripts/i18n-golden.mjs write     take the present texts as right: only for a wanted change of wording
+//   node rust/scripts/i18n-golden.mjs print en  show the same texts in another language, to read them through
 // Cases have fixed names. When a function changes its parameters, its line here changes and the texts do not.
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -13,8 +14,6 @@ const FILE = join(dirname(fileURLToPath(import.meta.url)), 'i18n-golden.json');
 const M = 60;
 const H = 3600;
 const D = (s) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
-/** A text, a list of texts, or a function that gives one (texts that follow the language are functions). */
-const get = (x) => (typeof x === 'function' ? x() : x);
 
 const out = {};
 function put(name, value) {
@@ -53,13 +52,17 @@ const pairName = ([x, u]) => `${Math.round(x / 6) / 10}m-of-${Math.round(u / 6) 
 
 async function time(ui) {
   const m = await ui.load('lib/time.ts');
+  const { dateRange, dateText } = await ui.load('i18n/fmt.ts');
+  const { periodName, prevIn } = await ui.load('lib/period.ts');
   for (const [k, s] of sels) {
     const r = m.rangeOf(s.period, s.anchor, s.end);
     put(`time.periodLabel/${k}`, m.periodLabel(s.period, s.anchor, s.end));
     put(`time.periodLabel/${k}/short`, m.periodLabel(s.period, s.anchor, s.end, true));
-    put(`time.range/${k}`, [m.rangeShort(r), m.rangeText(r), m.rangeNoun(r), m.prevNoun(r)]);
+    const one = r.start.getTime() === r.end.getTime();
+    const n = m.spanDays(r);
+    put(`time.range/${k}`, [m.rangeShort(r), one ? dateText(r.start.getFullYear() === 2026 ? 'date.md' : 'date.ymd', r.start) : dateRange(r.start, r.end, 'long'), periodName({ id: 'days', a: '', b: '', n }), prevIn({ id: 'days', d: '', n })]);
   }
-  put('time.periodName', get(m.periodName));
+  put('time.periodName', Object.fromEntries(['day', 'week', 'month', 'year', 'custom'].map((p) => [p, m.unitName(p)])));
   for (let i = 0; i < 7; i++) put(`time.weekdayName/${i}`, m.weekdayName(D(`2026-12-${14 + i}`)));
   for (const s of LENGTHS) put(`time.dur/${s}`, [m.dur(s), m.dur(s, true)]);
 }
@@ -71,10 +74,11 @@ const row = (id, over = {}) => ({
 
 async function catalog(ui) {
   const m = await ui.load('lib/catalog.ts');
+  const { nonePrev } = await ui.load('lib/period.ts');
   const keys = ['last', 't', 'ever', 'first', 'name', 'cat', 'cmp', 'nd'];
   for (const [k, s] of sels) {
     put(`catalog.words/${k}`, {
-      period: m.periodWord(s), scope: m.scopeLabel(s), sort: keys.map((x) => m.sortLabel(x, s)), header: m.periodHeader(s), cmp: m.cmpHeader(s), none: m.prevNoneWord(s), trend: m.trendHeader(s),
+      period: m.periodWord(s), scope: m.scopeLabel(s), sort: keys.map((x) => m.sortLabel(x, s)), header: m.periodHeader(s), cmp: m.cmpHeader(s), none: nonePrev(s, 'list'), trend: m.trendHeader(s),
     });
   }
   const now = new Date(2026, 11, 16, 14, 30);
@@ -97,13 +101,15 @@ async function catalog(ui) {
 
 async function detail(ui) {
   const m = await ui.load('lib/detail.ts');
-  put('detail.words', { verb: [m.verb('app'), m.verb('site')], item: [m.itemWord('app'), m.itemWord('site')], note: get(m.USUAL_NOTE), runs: get(m.RUN_BINS), urls: get(m.URL_BINS) });
+  const { t } = await ui.load('i18n/index.ts');
+  const { prevName, prevRef } = await ui.load('lib/period.ts');
+  put('detail.words', { verb: [m.verb('app'), m.verb('site')], item: [t('common.app'), t('common.site')], note: m.usualNote(), runs: m.runBins(), urls: m.urlBins() });
   for (const s of LENGTHS) put(`detail.dur/${s}`, [m.dur(s), m.dur(s, true)]);
   for (const d of ['2026-12-13', '2025-06-27']) put(`detail.day/${d}`, [m.md(d), m.ymdShort(d), m.weekday(d)]);
   put('detail.hourWord', [6, 12, 23, 24, 25, 30].map((h) => m.hourWord(h)));
   for (const k of ['2026-12-16 13', '2026-12-15 23', '2026-12-13 08', '2026-12-02 08', '2025-06-27 08']) put(`detail.relHour/${k}`, m.relHour(k));
   for (const [k, s] of sels) {
-    put(`detail.period/${k}`, [m.periodShort(s), m.refWord(s)]);
+    put(`detail.period/${k}`, [m.periodShort(s), prevName(prevRef(s, 'detail'))]);
     const p = (total, ref) => ({ total, prev: ref ?? 0, usual: ref });
     for (const kind of ['app', 'site']) {
       put(`detail.compare/${k}/${kind}`, [p(H, null), p(H, 0), p(0, H), p(0, 0), p(H, H), p(3 * H, H), p(2.7 * H, H), p(1.5 * H, H), p(0.5 * H, H)].map((x) => m.compareText(x, s, kind)).map((c) => ({ ...c, text: c.text.replace(/^([比是和]) (?=\d)/, '$1') })));
@@ -124,14 +130,16 @@ const CATS = [[1, '工作'], [2, 'AI'], [3, '游戏'], [4, 'python']].map(([id, 
 
 async function categories(ui) {
   const m = await ui.load('lib/categories.ts');
+  const { nonePrev, periodName, periodRef } = await ui.load('lib/period.ts');
   const { state } = await ui.load('lib/store.ts');
   state.categories = CATS;
   state.webCategories = CATS.slice(0, 2);
   const catName = (id) => CATS.find((c) => c.id === id)?.name ?? '?';
   put('categories.names', { app: m.catInfos('app').map((c) => c.name), site: m.catInfos('site').map((c) => c.name), word: CATS.map((c) => m.catNameWord(c.name)), noun: [m.itemNoun('app'), m.itemNoun('site')] });
   for (const [k, s] of sels) {
-    const { period: _, ...words } = m.catWords(s);
-    put(`categories.words/${k}`, words);
+    const { pw, prev, tag, live } = m.catWords(s);
+    const pwLong = periodName(periodRef(s, s.period === 'week' ? 'word' : 'cat'));
+    put(`categories.words/${k}`, { pw, pwLong, prev, prevNone: nonePrev(s, 'cat'), tag, tagNarrow: tag.split(' · ')[1], live });
     put(`categories.cmp/${k}`, [[0, 0], [H, 0], [0, H], [H, H + 300], [3 * H, H], [90 * M, H], [H, 2 * H]].map(([a, b]) => m.cmpWord(a, b, s)));
   }
   for (const d of ['', '2026-12-16', '2026-12-15', '2026-12-06', '2025-11-02']) put(`categories.day/${d || 'never'}`, [m.lastText(d), m.sinceText(d), m.recentText(d)]);
@@ -184,11 +192,12 @@ const textOf = (html) => String(html).replace(/<[^>]*>/g, '|').replace(/\|+/g, '
 
 async function charts(ui, back) {
   const m = await ui.load('lib/charts.ts');
-  put('charts.words', { days: get(m.WEEKDAYS), short: get(m.WEEK_SHORT), cats: m.appCats().map((c) => c.name), web: m.webCats().map((c) => c.name), avg: m.avgMarkLine(5).label.formatter });
+  const { weekdays } = await ui.load('i18n/fmt.ts');
+  put('charts.words', { days: weekdays('short'), short: weekdays('narrow'), cats: m.appCats().map((c) => c.name), web: m.webCats().map((c) => c.name), avg: m.avgMarkLine(5).label.formatter });
   for (const d of ['2026-03-14', '2025-03-14']) put(`charts.dateTitle/${d}`, m.dateTitle(d));
   put('charts.numbers', { compact: [5, 1234, 12345, 1234567].map((n) => m.compactNum(n)), delta: [null, 0, 12.5, -3, 1234].map((n) => m.fmtDelta(n)), hours: [0, 9.5, 24].map((h) => m.hhmm(h)), axis: [50, 1000, 90000].map((s) => m.durTicks(s).ticks.map(m.durTicks(s).fmt)) });
   put('charts.durShort', LENGTHS.map((s) => m.durShort(s)));
-  put('charts.buckets', [[0, 10], [10, 30], [30, 60], [60, 180], [600, 1800], [1800, null]].map(([minSec, maxSec]) => m.bucketLabelZh({ minSec, maxSec })));
+  put('charts.buckets', [[0, 10], [10, 30], [30, 60], [60, 180], [600, 1800], [1800, null]].map(([minSec, maxSec]) => m.bucketText({ minSec, maxSec })));
   for (const [kind, t] of [['hour', '2026-12-14 09:00:00'], ['day', '2026-12-14 00:00:00'], ['month', '2026-11-01 00:00:00']]) put(`charts.label/${kind}`, [m.bucketLabel(t, kind), m.bucketLabel(t, kind, 'week'), m.tooltipTitle(t, kind)]);
   const items = [9, 8, 7, 6, 5].map((value, i) => ({ id: i + 1, name: `n${i}`, value: value * H, color: '#112233' }));
   put('charts.other', { top: m.topNWithOther(items, 2).map((x) => x.name), donut: m.collapseOther(items, 3).map((x) => x.name), rows: textOf(m.tipCatRows(items, undefined, 2)), groups: m.hierFromApps(back.apps.map((app, i) => ({ app, seconds: 9999 - i })), CATS, 3).map((g) => [g.name, g.children.map((c) => c.name)]) });
@@ -202,7 +211,7 @@ async function actions(ui, back) {
   const { state, toasts, categoryOf, webCategoryOf } = await ui.load('lib/store.ts');
   const rem = await ui.load('lib/reminders.ts');
   put('store.names', [categoryOf(99).name, webCategoryOf(99).name]);
-  put('reminders.words', { kinds: get(rem.KIND_LABEL), item: rem.reminderItem(rem.appTarget(back.apps[0])).label });
+  put('reminders.words', { kinds: Object.fromEntries(['app', 'site', 'category', 'siteCategory'].map((k) => [k, rem.kindLabel(k)])), item: rem.reminderItem(rem.appTarget(back.apps[0])).label });
 
   const config = (white) => ({ Links: [{ Name: '一组', ProcessList: ['Code'] }], Reminders: [{ Kind: 'category', TargetId: 1 }], General: {}, Behavior: { IsWhiteList: white } });
   let ignore = { ignored: false, byRegex: false, whiteListed: false };
@@ -269,11 +278,12 @@ async function overview(ui) {
   const w = await ui.load('components/overview/words.ts');
   const f = await ui.load('components/overview/fmt.ts');
   const d = await ui.load('components/overview/data.ts');
+  const { weekdays } = await ui.load('i18n/fmt.ts');
   for (const s of LENGTHS) put(`words.time/${s}`, [w.tot(s), w.amt(s)]);
   put('words.frac', [3, 25, 30, 33, 42, 50, 54, 62, 67, 75, 90].map((p) => w.frac(p)));
   for (const p of PAIRS) put(`words.vs/${pairName(p)}`, [w.vsShort(...p), w.vsLong(...p, '平时')]);
   put('fmt.greeting', [3, 8, 12, 15, 21].map((h) => f.greeting(h)));
-  put('fmt.weekShort', get(f.WEEK_SHORT));
+  put('fmt.weekShort', weekdays('narrow'));
   for (const x of ['2026-12-16', '2026-12-15', '2026-12-14', '2026-12-01', '2025-12-01']) put(`fmt.day/${x}`, [f.dayTitle(x), f.md(x), f.weekdayOf(x)]);
   for (const [k, s] of sels) {
     if (s.period === 'month' || s.period === 'year') continue;
@@ -298,8 +308,9 @@ async function insights(ui, back) {
   const L = await ui.load('components/overview/load.ts');
   const { rangeFor, sd } = await ui.load('components/overview/data.ts');
   const { MIN_HOUR_SEC } = await ui.load('components/overview/fmt.ts');
+  const { clockWord } = await ui.load('i18n/fmt.ts');
 
-  put('insights.clockWord', Array.from({ length: 30 }, (_, h) => m.clockWord(h)));
+  put('insights.clockWord', Array.from({ length: 30 }, (_, h) => clockWord(h)));
   put('insights.ago', [3, 13, 20, 28, 59, 60, 89, 90, 179, 180].map((n) => m.ago(n)));
   put('insights.frac', [0.03, 0.25, 0.54, 0.75, 0.9].map((n) => m.frac(n)));
   for (const p of PAIRS) put(`insights.vs/${pairName(p)}`, ['usual', 'weeks', 'weeksNow', 'before'].map((id) => m.vs(...p, { id })));
@@ -361,6 +372,7 @@ async function insights(ui, back) {
 async function collect() {
   const back = backend();
   const ui = await openUi({ invoke: back.invoke });
+  if (mode === 'print') await ui.setLang(process.argv[3] ?? 'en');
   try {
     for (const f of [time, catalog, detail, categories, charts, actions, overview, insights]) await f(ui, back);
   } finally {
@@ -369,8 +381,8 @@ async function collect() {
 }
 
 const mode = process.argv[2];
-if (mode !== 'write' && mode !== 'compare') {
-  console.error('usage: node i18n-golden.mjs write|compare');
+if (!['write', 'compare', 'print'].includes(mode)) {
+  console.error('usage: node i18n-golden.mjs write|compare|print <language>');
   process.exit(2);
 }
 // A template that throws is only a warning in the UI (its row is left out); here it is a failure.
@@ -386,7 +398,9 @@ if (warned) {
   process.exit(1);
 }
 const names = Object.keys(out);
-if (mode === 'write') {
+if (mode === 'print') {
+  for (const k of names) console.log(`${k}  ${JSON.stringify(out[k])}`);
+} else if (mode === 'write') {
   writeFileSync(FILE, `{\n${names.map((k) => `${JSON.stringify(k)}: ${JSON.stringify(out[k])}`).join(',\n')}\n}\n`);
   console.log(`${names.length} cases written`);
 } else {

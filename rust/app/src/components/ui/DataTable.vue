@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { compareNames } from "../../i18n/fmt";
 import Icon from "../Icon.vue";
 import EmptyState from "./EmptyState.vue";
 import Skeleton from "./Skeleton.vue";
@@ -87,7 +88,7 @@ function cmp(col: Column<T>) {
     if (x == null && y == null) return 0;
     if (x == null) return -1;
     if (y == null) return 1;
-    return String(x).localeCompare(String(y), "zh-CN");
+    return compareNames(String(x), String(y));
   };
 }
 const shown = computed(() => {
