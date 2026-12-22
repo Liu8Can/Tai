@@ -18,7 +18,8 @@ import {
 } from "echarts/components";
 import { LabelLayout } from "echarts/features";
 import { CanvasRenderer } from "echarts/renderers";
-import { applySelection, categoryPixel, chartTheme, themeTick, type CalloutFn, type ChartEvent } from "../lib/charts";
+import { lang, t } from "../i18n";
+import { applySelection, categoryPixel, chartLocale, chartTheme, themeTick, type CalloutFn, type ChartEvent } from "../lib/charts";
 import Icon from "./Icon.vue";
 import ChartCallout from "./charts/ChartCallout.vue";
 
@@ -44,7 +45,7 @@ const props = withDefaults(
     /** Extra px added to grid.top so the bubble floats above the bars (default 0 = bubble overlays the plot top). */
     calloutSpace?: number;
   }>(),
-  { height: 200, autoresize: true, empty: false, emptyText: "这段时间没有记录", axisClick: false, selected: null, calloutSpace: 0 },
+  { height: 200, autoresize: true, empty: false, axisClick: false, selected: null, calloutSpace: 0 },
 );
 
 const emit = defineEmits<{
@@ -124,7 +125,7 @@ const toEvt = (p: any): ChartEvent => ({
 function tryInit() {
   const e = el.value;
   if (chart || !e || props.empty || e.clientWidth <= 0 || e.clientHeight <= 0) return;
-  chart = echarts.init(e, chartTheme(), { renderer: "canvas", locale: "ZH" });
+  chart = echarts.init(e, chartTheme(), { renderer: "canvas", locale: chartLocale() });
   const c = chart;
   c.on("click", (p) => emit("click", toEvt(p)));
   c.on("contextmenu", (p: any) => {
@@ -212,6 +213,18 @@ watch(
   },
   { flush: "post" },
 );
+// ECharts takes its language only when it is created
+watch(
+  lang,
+  () => {
+    if (!chart) return;
+    chart.dispose();
+    chart = undefined;
+    lastSig = "";
+    tryInit();
+  },
+  { flush: "post" },
+);
 watch(
   () => props.option,
   () => apply(),
@@ -247,7 +260,7 @@ watch(
     />
     <div v-if="empty" class="chart-empty">
       <Icon v-if="(typeof height === 'number' ? height : 200) >= 72" name="chart" :size="16" class="ce-ic" />
-      <span>{{ emptyText }}</span>
+      <span>{{ emptyText ?? t('common.noRecords') }}</span>
     </div>
   </div>
 </template>

@@ -2,6 +2,7 @@
 // Visit-duration histogram (09 §3 shadcn bar chart): single-colour 4px-rounded bars (`color`, default primary), left
 // dashed-grid axis, the mode bucket labelled in muted text, shadcn tooltip card on hover/selection, others dimmed.
 import { computed } from "vue";
+import { t as tx, tn } from "../../i18n";
 import Chart from "../Chart.vue";
 import type { DurationBucket } from "../../lib/insights";
 import {
@@ -19,7 +20,7 @@ const props = withDefaults(
     /** Bar colour (default var(--primary); var(--web) for web data). */
     color?: string;
   }>(),
-  { metric: "count", height: 170, emptyText: "没有访问记录", selected: null },
+  { metric: "count", height: 170, selected: null },
 );
 const emit = defineEmits<{ pick: [index: number] }>();
 
@@ -66,14 +67,15 @@ const callout = computed<CalloutFn>(() => {
   return (i) => {
     const b = bs[i];
     if (!b) return null;
+    const label = (p: number) => tx("chart.binShare", { bin: bucketText(b), p });
     return props.metric === "count"
-      ? { value: `${compactNum(b.count)} 次`, color: col.value, label: `${bucketText(b)} · 占 ${pct(b.count, totalCount)}%` }
-      : { value: dur(b.seconds, true), color: col.value, label: `${bucketText(b)} · 占 ${pct(b.seconds, totalSec)}%` };
+      ? { value: tn("common.nTimes", b.count, { n: compactNum(b.count) }), color: col.value, label: label(pct(b.count, totalCount)) }
+      : { value: dur(b.seconds, true), color: col.value, label: label(pct(b.seconds, totalSec)) };
   };
 });
 
 </script>
 
 <template>
-  <Chart :option="option" :height="height" :empty="empty" :empty-text="emptyText" :callout="callout" :selected="selected" axis-click @axisclick="(i: number) => emit('pick', i)" />
+  <Chart :option="option" :height="height" :empty="empty" :empty-text="emptyText ?? tx('chart.noVisits')" :callout="callout" :selected="selected" axis-click @axisclick="(i: number) => emit('pick', i)" />
 </template>

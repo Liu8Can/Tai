@@ -10,7 +10,7 @@
 // All ECharts charts render through components/Chart.vue; SVG/HTML charts use showTip()/hideTip() for tooltips.
 import { nextTick, ref, watch } from "vue";
 import type { EChartsCoreOption } from "echarts/core";
-import { t as tx, tn } from "../i18n";
+import { lang, t as tx, tn } from "../i18n";
 import { dateText } from "../i18n/fmt";
 import { state } from "./store";
 import { dur, parseYmd, today, weekdayName, ymd, ym, type Period } from "./time";
@@ -23,6 +23,8 @@ import type { AppCompare, CategoryAppLink, DurationBucket, PunchCell } from "./i
 
 /** Bumped (after the DOM class flip) whenever dark mode / accent / the random palette changes. */
 export const themeTick = ref(0);
+/** The language of the texts ECharts brings along; it has these two built in. */
+export const chartLocale = (): "ZH" | "EN" => (lang.value.startsWith("zh") ? "ZH" : "EN");
 let cache: ChartTokens | null = null;
 let cacheDark: boolean | null = null;
 const rootIsDark = () => document.documentElement.classList.contains("dark");

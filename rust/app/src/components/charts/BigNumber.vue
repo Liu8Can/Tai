@@ -15,7 +15,7 @@
  *   countUp?: boolean                   short ease-out count-up instead of the fade (default false)
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { num } from "../../i18n/fmt";
+import { compactNum, num } from "../../i18n/fmt";
 
 const props = withDefaults(
   defineProps<{
@@ -81,7 +81,10 @@ const parts = computed<Part[]>(() => {
     return [{ n: String(Math.round(p)), u: "%" }];
   }
   const n = Math.round(v);
-  if (n >= 100000) return [{ n: (n / 10000).toFixed(n >= 1000000 ? 0 : 1).replace(/\.0$/, ""), u: "万" }];
+  if (n >= 100000) {
+    const [, digits, u] = /^([\d.]+)(.*)$/.exec(compactNum(n >= 1e6 ? Math.round(n / 1e4) * 1e4 : n))!;
+    return [{ n: digits, u }];
+  }
   return [{ n: num(n) }];
 });
 const label = computed(() => parts.value.map((p) => p.n + (p.u ?? "")).join(" "));

@@ -27,6 +27,9 @@ function fakePage() {
   const el = () => ({ style: { setProperty: noop, removeProperty: noop }, classList: list, dataset: {}, setAttribute: noop, getContext: () => null, appendChild: noop, addEventListener: noop });
   const g = globalThis;
   g.window = g;
+  // lib/charts.ts starts a clock when it loads: it must not keep Node running
+  const every = g.setInterval;
+  g.setInterval = (...a) => every(...a).unref();
   g.matchMedia = () => ({ matches: false, addEventListener: noop });
   g.addEventListener ??= noop;
   g.innerWidth = 1440;

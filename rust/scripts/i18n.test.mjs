@@ -142,6 +142,16 @@ test('numbers and names', async () => {
   ]);
 });
 
+test('language of the chart library', async () => {
+  const { chartLocale } = await ui.load('lib/charts.ts');
+  const got = [];
+  for (const code of ['en', 'qps', 'zh-CN']) {
+    await i18n.setLang(code);
+    got.push(`${code} ${chartLocale()}`);
+  }
+  assert.deepEqual(got, ['en EN', 'qps EN', 'zh-CN ZH']);
+});
+
 test('errors', async () => {
   const { errText } = await ui.load('lib/err.ts');
   assert.equal(errText('{"args":{},"code":"nameTaken"}'), '分类名称已存在');
