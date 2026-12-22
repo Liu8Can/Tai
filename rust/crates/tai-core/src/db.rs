@@ -123,6 +123,8 @@ impl Db {
         )
         .with_context(|| format!("open {}", path.display()))?;
         conn.busy_timeout(Duration::from_secs(10))?;
+        // KiB. The default 2 MB is less than one page refresh reads, so each refresh read the file again (#335).
+        conn.pragma_update(None, "cache_size", -16 * 1024)?;
         let opened = t0.elapsed();
         let report = migrate(&conn).context("migrate")?;
         log::info!(
@@ -134,6 +136,13 @@ impl Db {
             report
         );
         Ok(Self::with_conn(path.to_path_buf(), conn))
+    }
+
+    /// Give the page cache back; it fills again with the next queries. For when nobody looks at the pages.
+    pub fn release_memory(&self) {
+        if let Err(e) = self.conn.lock().execute_batch("PRAGMA shrink_memory") {
+            log::debug!("shrink_memory: {e}");
+        }
     }
 
     fn with_conn(path: PathBuf, conn: Connection) -> Self {

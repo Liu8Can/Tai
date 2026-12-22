@@ -109,15 +109,13 @@ async function toggle() {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* does not move: an endless animation keeps the page drawing (and its processes talking) all day (#335) */
 .sdot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   flex: none;
   background: var(--success);
-}
-.tracking .sdot {
-  animation: rt-breathe 2.4s var(--ease-in-out) infinite alternate;
 }
 .rt.paused .sdot {
   background: transparent;
@@ -160,18 +158,5 @@ async function toggle() {
 .rt.paused .act {
   background: var(--primary);
   color: var(--primary-foreground, #fff);
-}
-@keyframes rt-breathe {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.45;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tracking .sdot {
-    animation: none;
-  }
 }
 </style>

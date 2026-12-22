@@ -14,6 +14,7 @@ mod zoom;
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use parking_lot::Mutex;
@@ -77,9 +78,29 @@ pub struct WindowGeometry {
 }
 
 pub const STATUS_EVENT: &str = "tai://status";
-/// Payload: whether the main window is shown (false = hidden, only running in the tray). The page cannot see it itself:
-/// hiding the window does not change `document.visibilityState`. lib/store.ts stops refreshing while hidden (#335).
+/// Payload: whether the main window can be seen (false = in the tray or minimized). lib/store.ts stops refreshing
+/// while it cannot (#335).
 const VISIBLE_EVENT: &str = "tai://visible";
+
+/// Tell the page whether the window can be seen, and stop drawing it while it cannot: WebView2 does not notice that its
+/// window was hidden or minimized and would keep rendering (#335).
+fn set_page_shown(app: &AppHandle, shown: bool) {
+    static SHOWN: AtomicBool = AtomicBool::new(true);
+    if SHOWN.swap(shown, Ordering::Relaxed) == shown {
+        return;
+    }
+    let Some(w) = app.get_webview_window("main") else { return };
+    let page: &tauri::Webview = w.as_ref();
+    if let Err(e) = if shown { page.show() } else { page.hide() } {
+        log::warn!("page shown {shown}: {e}");
+    }
+    let _ = app.emit(VISIBLE_EVENT, shown);
+    if !shown {
+        // Off the main thread: it waits for a running query.
+        let shared = app.state::<AppState>().shared.clone();
+        std::thread::spawn(move || shared.db.release_memory());
+    }
+}
 
 fn pause_label(paused: bool) -> &'static str {
     if paused { "继续记录" } else { "暂停记录" }
@@ -140,10 +161,12 @@ fn root_dir() -> PathBuf {
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        // Before the window, so it does not open empty; and again after it, in case a resize on the way hid the page.
+        set_page_shown(app, true);
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
-        let _ = app.emit(VISIBLE_EVENT, true);
+        set_page_shown(app, true);
     }
 }
 
@@ -441,8 +464,9 @@ pub fn run() {
                 }
                 // Without a tray icon a start by hand has to show something.
                 if !self_start && (cfg.general.is_startup_show_main_window || !cfg.general.show_tray_icon) {
-                    let _ = w.show();
-                    let _ = w.set_focus();
+                    show_main_window(&handle);
+                } else {
+                    set_page_shown(&handle, false);
                 }
             }
             Ok(())
@@ -457,12 +481,15 @@ pub fn run() {
                     api.prevent_close();
                     track_geometry(window);
                     let _ = window.hide();
-                    let _ = window.app_handle().emit(VISIBLE_EVENT, false);
+                    set_page_shown(window.app_handle(), false);
                     save_geometry(window.app_handle());
                 }
                 WindowEvent::Resized(_) => {
                     track_geometry(window);
                     zoom::fit_min_size(window);
+                    // Minimized or restored.
+                    let shown = window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false);
+                    set_page_shown(window.app_handle(), shown);
                 }
                 _ => {}
             }
