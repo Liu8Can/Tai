@@ -8,17 +8,50 @@
 //! late-night (0–3 点) sessions, a vacation gap, an app that faded out (Visual Studio), an app that
 //! first appears 4 days ago (Cursor), an app used every single day (微信), risers (Figma, Steam) and
 //! browser sessions where the extension records only part of the browser time (Firefox only for the
-//! last 20 days). Web visits range from a few seconds to 40 minutes.
+//! last 20 days). Web visits range from a few seconds to 40 minutes. Window titles exist for the last 45 days.
 
 use std::collections::HashSet;
 
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Weekday};
 use tai_core::models::{Category, WebCategory};
+use tai_core::session::TitleSpan;
 use tai_core::Db;
 
 /// Days to fill, unless given.
 const DAYS: i64 = 120;
 const SEED: u64 = 0x7a1_5eed_2026;
+
+/// Window titles were recorded from this many days ago on.
+const TITLE_DAYS: i64 = 45;
+
+/// The windows of an app, most used first. An empty name = a window without one.
+fn titles(app: &str, en: bool) -> &'static [&'static str] {
+    match (app, en) {
+        ("Code", false) => &["session.rs - Tai", "Overview.vue - Tai", "api.ts - Tai", "README.md - Tai", "main.py - 数据清洗", "index.html - 个人主页", "欢迎使用"],
+        ("Code", true) => &["session.rs - Tai", "Overview.vue - Tai", "api.ts - Tai", "README.md - Tai", "main.py - data-cleanup", "index.html - homepage", "Welcome"],
+        ("devenv", _) => &["Tai - Microsoft Visual Studio", "Converter - Microsoft Visual Studio"],
+        ("Cursor", _) => &["merge.rs - Tai", "App.tsx - notes-app"],
+        ("WindowsTerminal", _) => &["PowerShell", "cargo test", "ssh demo-server", "~/notes"],
+        ("WeChat", false) => &["微信", "产品讨论群", "文件传输助手", "羊了个羊", "跳一跳", "周末爬山", "腾讯文档", "图片查看"],
+        ("Feishu", false) => &["飞书", "第三季度计划 - 飞书云文档", "视频会议", "需求评审"],
+        ("Telegram", _) => &["Telegram", "Rust 中文社区"],
+        ("steam", _) => &["Steam", "Hades II", "Stardew Valley", "Dota 2"],
+        ("PotPlayerMini64", false) => &["流浪地球.mkv", "第 03 集.mp4", "第 04 集.mp4", "旅行录像 2026-08.mp4"],
+        ("vlc", true) => &["Big Buck Bunny.mkv", "Episode 03.mp4", "Episode 04.mp4", "holiday 2026-08.mp4"],
+        ("Figma", false) => &["Tai 界面稿", "图标草稿", "活动海报"],
+        ("Figma", true) => &["Tai screens", "Icon drafts", "Event poster"],
+        ("Photoshop", _) => &["poster.psd", "banner-1080.psd", ""],
+        ("notepad", false) => &["待办.txt", "无标题", "密钥说明.txt"],
+        ("notepad", true) => &["todo.txt", "Untitled", "read me.txt"],
+        ("Obsidian", false) => &["读书笔记", "2026 年终总结", "一个名字特别特别长的笔记，用来看看窗口列表和提示框在放不下的时候会怎么显示，会不会把右边的时长挤掉"],
+        ("Obsidian", true) => &["Reading notes", "Year in review", "A note with a very long name that shows what the window list and the tooltips do when a title does not fit next to its time"],
+        ("Discord", true) => &["#general | Tai", "#help | Tai", "Friends", "Voice: Movie night"],
+        ("slack", true) => &["design-team (Channel)", "Alex (DM)", "Q3 plan"],
+        ("explorer", false) => &["下载", "文档", "Tai", ""],
+        ("explorer", true) => &["Downloads", "Documents", "Tai", ""],
+        _ => &[],
+    }
+}
 
 // ------------------------------------------------------------------ rng
 
@@ -608,6 +641,8 @@ struct Sim<'a> {
     apps: &'a [AppDef],
     sites: &'a [&'static SiteDef],
     rng: Rng,
+    /// Its own numbers: the timeline stays the same with and without titles.
+    title_rng: Rng,
     now: NaiveDateTime,
     stats: Stats,
     /// (site, page, hour) already visited: the store merges same-URL visits within one hour,
@@ -654,6 +689,9 @@ impl Sim<'_> {
                 break;
             }
             self.db.record_app_duration(app.name, len, t)?;
+            if days_ago < TITLE_DAYS {
+                self.windows(app.name, t, len)?;
+            }
             forced.retain(|n| *n != app.name);
             self.stats.app_sessions += 1;
             self.stats.app_seconds += len;
@@ -668,6 +706,24 @@ impl Sim<'_> {
             }
         }
         Ok(true)
+    }
+
+    /// Split a session over the windows of the app.
+    fn windows(&mut self, app: &str, start: NaiveDateTime, len: i64) -> anyhow::Result<()> {
+        let names = titles(app, self.en);
+        if names.is_empty() {
+            return Ok(());
+        }
+        let mut spans = vec![];
+        let mut t = 0;
+        while t < len {
+            let seconds = self.title_rng.range(40, 1500).min(len - t);
+            let name = names[((self.title_rng.f().powf(1.7)) * names.len() as f64) as usize];
+            spans.push(TitleSpan { process: app.into(), start: start + Duration::seconds(t), seconds, title: (!name.is_empty()).then(|| name.into()) });
+            t += seconds;
+        }
+        self.db.record_title_spans(&spans)?;
+        Ok(())
     }
 
     /// Record extension visits inside a browser session; only part of the browser time is covered.
@@ -797,7 +853,7 @@ fn main() -> anyhow::Result<()> {
     // ---- timeline
     let now = Local::now().naive_local().with_nanosecond(0).expect("now");
     let today = now.date();
-    let mut sim = Sim { db: &db, en, apps: &apps, sites: &sites, rng: Rng(SEED), now, stats: Stats::default(), seen: HashSet::new() };
+    let mut sim = Sim { db: &db, en, apps: &apps, sites: &sites, rng: Rng(SEED), title_rng: Rng(SEED + 1), now, stats: Stats::default(), seen: HashSet::new() };
     'days: for days_ago in (0..days).rev() {
         let date = today - Duration::days(days_ago);
         let wd = date.weekday();
@@ -887,6 +943,8 @@ fn main() -> anyhow::Result<()> {
     let cfg_path = root.join("Data").join("AppConfig.json");
     let mut cfg = tai_core::Config::load(&cfg_path)?;
     cfg.general.is_web_enabled = true;
+    // the seed has window titles: the notice about them has been seen
+    cfg.behavior.is_title_notice_shown = true;
     cfg.general.language = if en { "en" } else { "zh-CN" }.into();
     cfg.save(&cfg_path)?;
 
