@@ -7,6 +7,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use serde::Serialize;
 use serde_json::json;
 use tai_core::config::{Config, Reminder, ReminderKind};
+use tai_core::filter::url_entry;
 use tai_core::models::*;
 use tai_core::reminders::ReminderInfo;
 use tai_core::rules::{Draft, RuleKind, RulePreview, SaveError, SavedCategory};
@@ -281,11 +282,16 @@ fn toggle_list(app: &AppHandle, st: &State<AppState>, which: &str, value: String
         "ignoreProcess" => &mut cfg.behavior.ignore_process_list,
         "ignoreUrl" => &mut cfg.behavior.ignore_url_list,
         "whiteList" => &mut cfg.behavior.process_white_list,
+        "urlWhiteList" => &mut cfg.behavior.url_white_list,
         _ => return Err(crate::diagnostics::ipc_fail("(argument)", format!("bad list {which}"))),
     };
-    // Process lists match case-insensitively, so removing "EXCEL" also drops a hand-typed "Excel".
-    let fold = which != "ignoreUrl";
-    list.retain(|v| if fold { v.trim().to_lowercase() != value.to_lowercase() } else { v != &value });
+    // Other ways to write the same entry go too: process lists match case-insensitively, so removing "EXCEL" also drops
+    // a hand-typed "Excel".
+    list.retain(|v| match which {
+        "ignoreUrl" => v != &value,
+        "urlWhiteList" => url_entry(v) != url_entry(&value),
+        _ => v.trim().to_lowercase() != value.to_lowercase(),
+    });
     if on {
         list.push(value);
     }
@@ -460,8 +466,13 @@ pub fn clear_site(st: State<AppState>, site_ids: Vec<i64>, scope: ClearScope) ->
 #[tauri::command]
 pub fn url_ignore_state(st: State<AppState>, domain: String) -> IgnoreState {
     let f = st.shared.filter.read();
-    let exact = st.shared.config.read().behavior.ignore_url_list.iter().any(|u| u == &domain);
-    IgnoreState { ignored: exact || f.is_url_ignored(&domain), by_regex: !exact && f.is_url_regex_ignored(&domain), white_listed: false }
+    let cfg = st.shared.config.read();
+    let exact = cfg.behavior.ignore_url_list.iter().any(|u| u == &domain);
+    IgnoreState {
+        ignored: exact || f.is_url_ignored(&domain),
+        by_regex: !exact && f.is_url_regex_ignored(&domain),
+        white_listed: cfg.behavior.url_white_list.iter().any(|u| url_entry(u) == url_entry(&domain)),
+    }
 }
 
 #[tauri::command]

@@ -474,8 +474,9 @@ const ruleRows = computed(() => {
   if (!b) return [];
   return [
     { key: "ignore-app", label: t("set.ignoreApp"), list: b.IgnoreProcessList },
-    { key: "ignore-url", label: t("set.ignoreUrl"), list: b.IgnoreURLList },
+    { key: "ignore-url", label: t("set.ignoreUrl"), list: b.IgnoreURLList, urls: true },
     { key: "whitelist", label: t("set.white.short"), list: b.ProcessWhiteList, off: !b.IsWhiteList },
+    { key: "url-whitelist", label: t("set.urlWhite.short"), list: b.URLWhiteList, urls: true, off: !b.IsURLWhiteList },
   ];
 });
 function pickRule(key: string) {
@@ -721,6 +722,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               :placeholder="t('set.ignoreUrl.placeholder')"
               file-name="ignore-url.json"
               :empty-text="t('set.ignoreUrl.empty')"
+              urls
               io
             />
           </SettingRow>
@@ -764,6 +766,25 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               :placeholder="t('set.white.placeholder')"
               file-name="whitelist.json"
               :empty-text="t('set.white.empty')"
+              io
+            />
+          </SettingRow>
+          <SettingRow
+            data-rule="url-whitelist"
+            icon="shield"
+            :label="t('set.urlWhite')"
+            :description="t('set.urlWhite.d')"
+            :keywords="`${t('set.urlWhite.kw')} ${cfg.Behavior.URLWhiteList.join(' ')}`"
+            :stack="cfg.Behavior.IsURLWhiteList"
+          >
+            <template #control><Switch v-model="cfg.Behavior.IsURLWhiteList" size="sm" /></template>
+            <StringList
+              v-if="cfg.Behavior.IsURLWhiteList"
+              v-model="cfg.Behavior.URLWhiteList"
+              :placeholder="t('set.urlWhite.placeholder')"
+              file-name="url-whitelist.json"
+              :empty-text="t('set.urlWhite.empty')"
+              urls
               io
             />
           </SettingRow>

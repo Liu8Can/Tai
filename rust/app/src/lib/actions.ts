@@ -63,6 +63,24 @@ export async function toggleIgnoreSite(s: WebSite, on: boolean) {
   toast(t(on ? "toast.ignored" : "toast.unignored", { name: s.domain }));
 }
 
+export async function toggleWhiteSite(s: WebSite, on: boolean) {
+  // an empty list does nothing: from its first entry on, other websites are no longer recorded
+  const first = on && !state.config?.Behavior.URLWhiteList.some((u) => u.trim());
+  await api.setListEntry("urlWhiteList", s.domain, on).catch(fail);
+  state.config = await api.config();
+  toast(t(first ? "toast.urlWhiteFirst" : on ? "toast.whiteAdded" : "toast.whiteRemoved"));
+}
+
+/** 加入白名单 / 移出白名单 of a website, while its allowlist is on. */
+export function whiteSiteEntries(s: WebSite, listed: boolean | undefined, after?: () => void): MenuEntry[] {
+  if (!state.config?.Behavior.IsURLWhiteList) return [];
+  const run = async () => {
+    await toggleWhiteSite(s, !listed);
+    after?.();
+  };
+  return [{ label: t(listed ? "menu.whiteRemove" : "menu.whiteAdd"), icon: "shield", run }];
+}
+
 // ------------------------------------------------------------------ 清空
 
 const scopeOf = (sel?: Sel): ClearScope => {
@@ -187,6 +205,7 @@ export async function siteMenu(ev: MouseEvent, s: WebSite, router: Router, after
     ig.byRegex
       ? { label: t("menu.byRule"), icon: "eyeoff", disabled: true, run: () => {} }
       : { label: t(ig.ignored ? "menu.unignore" : "menu.ignoreSite"), icon: ig.ignored ? "eye" : "eyeoff", run: () => toggleIgnoreSite(s, !ig.ignored) },
+    ...whiteSiteEntries(s, ig.whiteListed),
     ...(sel
       ? clearEntries(sel, (p) => clearSiteData(s, { group: true, sel: p }), after)
       : [{ label: t("menu.clear"), icon: "trash", danger: true, run: async () => (await clearSiteData(s)) && after?.() }]),
@@ -258,7 +277,8 @@ export async function appListMenu(ev: MouseEvent, a: App, c: ListMenuCtx) {
   ]);
 }
 
-/** 网站 row: 打开详情 · 改分类 › · 设置别名… · 设提醒… · 在浏览器里打开 · 复制域名 · ─ · 忽略这个网站 / 取消忽略. */
+/** 网站 row: 打开详情 · 改分类 › · 设置别名… · 设提醒… · 在浏览器里打开 · 复制域名 · ─ · 忽略这个网站 / 取消忽略 ·
+ *  加入白名单 / 移出白名单 (with the website allowlist on). */
 export async function siteListMenu(ev: MouseEvent, s: WebSite, c: ListMenuCtx) {
   const { clientX: x, clientY: y } = ev;
   const ig = await api.urlIgnoreState(s.domain).catch(() => ({ ignored: false, byRegex: false, whiteListed: false }));
@@ -280,6 +300,7 @@ export async function siteListMenu(ev: MouseEvent, s: WebSite, c: ListMenuCtx) {
             c.after?.();
           },
         },
+    ...whiteSiteEntries(s, ig.whiteListed, c.after),
   ]);
 }
 

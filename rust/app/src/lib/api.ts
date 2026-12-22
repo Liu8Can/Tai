@@ -197,6 +197,9 @@ export interface Config {
     IgnoreURLList: string[];
     IsWhiteList: boolean;
     ProcessWhiteList: string[];
+    /** Record only the websites in URLWhiteList. */
+    IsURLWhiteList: boolean;
+    URLWhiteList: string[];
     /** Minutes without input before counting stops (1–30, default 5). New in 2.0. */
     AwayMinutes: number;
     /** Extra overlay processes whose foreground time goes to the window below (built-in ones are always on). New in 2.0. */
@@ -531,7 +534,7 @@ export interface DetailQuery { start: string; end: string; prevStart: string; pr
 /** The language to show and the ones to choose from (code + own name). */
 export interface UiLanguage { code: string; list: { code: string; name: string }[] }
 export type SeriesKind = "hour" | "day" | "month";
-export type ListName = "ignoreProcess" | "ignoreUrl" | "whiteList";
+export type ListName = "ignoreProcess" | "ignoreUrl" | "whiteList" | "urlWhiteList";
 
 export const isTauri = "__TAURI_INTERNALS__" in window;
 

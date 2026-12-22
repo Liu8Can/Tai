@@ -102,9 +102,11 @@ const links = computed(() => {
 });
 const reminders = computed(() => ({ n: props.cfg.Reminders.length, on: props.cfg.Reminders.filter((r) => r.Enabled).length }));
 const b = computed(() => props.cfg.Behavior);
-const rules = computed(
-  () => b.value.IgnoreProcessList.length + b.value.IgnoreURLList.length + (b.value.IsWhiteList ? b.value.ProcessWhiteList.length : 0),
-);
+const white = computed(() => ({
+  on: b.value.IsWhiteList || b.value.IsURLWhiteList,
+  n: (b.value.IsWhiteList ? b.value.ProcessWhiteList.length : 0) + (b.value.IsURLWhiteList ? b.value.URLWhiteList.length : 0),
+}));
+const rules = computed(() => b.value.IgnoreProcessList.length + b.value.IgnoreURLList.length + white.value.n);
 
 interface Row {
   k: string;
@@ -118,7 +120,7 @@ const rows = computed<Row[]>(() => [
   { k: tx("set.gl.service"), v: web.value.t, dot: web.value.c, go: "web" },
   { k: tx("set.gl.away"), v: b.value.IsSleepWatch ? tx("common.nMin", { n: b.value.AwayMinutes }) : tx("common.off"), go: "behavior" },
   { k: tx("set.gl.rules"), v: tn("set.gl.nRules", rules.value), go: "behavior" },
-  { k: tx("set.white.short"), v: b.value.IsWhiteList ? tn("set.gl.nRules", b.value.ProcessWhiteList.length) : tx("common.off"), go: "behavior" },
+  { k: tx("set.white.short"), v: white.value.on ? tn("set.gl.nRules", white.value.n) : tx("common.off"), go: "behavior" },
   { k: tx("set.sec.reminders"), v: reminders.value.n ? tx("set.gl.nOn", reminders.value) : tx("common.none"), go: "reminders" },
   { k: tx("set.sec.links"), v: links.value.n ? tx("set.gl.nLive", links.value) : tx("common.none"), go: "links" },
   { k: tx("set.theme"), v: themeName(props.cfg.General.Theme), go: "appearance" },

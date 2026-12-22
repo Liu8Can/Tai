@@ -241,9 +241,13 @@ pub fn handle_text(shared: &Shared, text: &str) {
         log::debug!("web record {} dropped: duration {}", crate::url::domain(&n.url), n.duration);
         return;
     }
-    if shared.filter.read().is_url_ignored(&n.url) {
-        log::debug!("web record {} dropped: ignored", crate::url::domain(&n.url));
-        return;
+    {
+        let f = shared.filter.read();
+        if !f.should_track_url(&n.url) {
+            let why = if f.is_url_ignored(&n.url) { "ignored" } else { "not on the white list" };
+            log::debug!("web record {} dropped: {why}", crate::url::domain(&n.url));
+            return;
+        }
     }
     let start = DateTime::from_timestamp(n.active_time, 0)
         .map(|t| t.with_timezone(&Local).naive_local())
@@ -367,6 +371,24 @@ mod tests {
         assert_eq!(logs.len(), 3, "{logs:?}");
         assert!(logs[0].contains("mail.example.com") && logs[0].contains("dropped"));
         assert!(logs.iter().all(|l| !l.contains("secret") && !l.contains("Secret")), "{logs:?}");
+    }
+
+    #[test]
+    fn only_websites_on_the_white_list_are_recorded() {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let mut config = Config::default();
+        config.behavior.is_url_white_list = true;
+        config.behavior.url_white_list = vec!["github.com".into()];
+        let shared = Shared::new(db.clone(), std::env::temp_dir(), config);
+        let (day, at) = ts(10, 0);
+        let logs = crate::diag::testlog::capture(|| {
+            handle_text(&shared, &format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":42,"ActiveTime":{at}}}"#));
+            handle_text(&shared, &format!(r#"{{"Url":"https://reddit.com/r/secret","Title":"secret","Icon":"","Duration":30,"ActiveTime":{at}}}"#));
+        });
+        let (total, sites, _) = db.web_totals(day.date(), day.date()).unwrap();
+        assert_eq!((total, sites), (42, 1));
+        assert!(logs.iter().any(|l| l.contains("reddit.com dropped: not on the white list")), "{logs:?}");
+        assert!(logs.iter().all(|l| !l.contains("secret")), "{logs:?}");
     }
 
     /// End-to-end: real socket, real handshake, same message the extension sends.

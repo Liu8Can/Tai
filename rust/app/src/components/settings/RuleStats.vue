@@ -1,18 +1,18 @@
 <script setup lang="ts">
 // 行为 › 规则概况 (12-dense-varied §3: 26px rows, 14px bars; shadcn "Bar Chart – Horizontal", stacked): one row per filter list (忽略应用 / 忽略网址 /
-// 白名单), a flat stacked bar of 普通 / 正则 / 无效 entries scaled to the longest list (4px radius, 1px gaps, no track),
+// 白名单 / 网址白名单), a flat stacked bar of 普通 / 正则 / 无效 entries scaled to the longest list (4px radius, 1px gaps, no track),
 // the count outside on the right, square legend below. Clicking a row emits `pick` (the page scrolls to that list). Colours are CSS vars (rules.ts) → live re-theme on palette rolls.
 import { computed } from "vue";
 import { t } from "../../i18n";
-import { RULE_COLORS, ruleCounts, type RuleKind } from "./rules";
+import { RULE_COLORS, ruleCounts, ruleKind, urlRuleKind, type RuleKind } from "./rules";
 
 const props = defineProps<{
-  rows: { key: string; label: string; list: string[]; off?: boolean }[];
+  rows: { key: string; label: string; list: string[]; urls?: boolean; off?: boolean }[];
 }>();
 const emit = defineEmits<{ pick: [key: string] }>();
 
 const KINDS: RuleKind[] = ["plain", "regex", "bad"];
-const data = computed(() => props.rows.map((r) => ({ ...r, c: ruleCounts(r.list) })));
+const data = computed(() => props.rows.map((r) => ({ ...r, c: ruleCounts(r.list, r.urls ? urlRuleKind : (v) => ruleKind(v)) })));
 const max = computed(() => Math.max(1, ...data.value.map((r) => r.c.total)));
 const sums = computed(() => {
   const s = { plain: 0, regex: 0, bad: 0 };

@@ -214,7 +214,7 @@ async function actions(ui, back) {
   put('store.names', [categoryOf(99).name, webCategoryOf(99).name]);
   put('reminders.words', { kinds: Object.fromEntries(['app', 'site', 'category', 'siteCategory'].map((k) => [k, rem.kindLabel(k)])), item: rem.reminderItem(rem.appTarget(back.apps[0])).label });
 
-  const config = (white) => ({ Links: [{ Name: '一组', ProcessList: ['Code'] }], Reminders: [{ Kind: 'category', TargetId: 1 }], General: {}, Behavior: { IsWhiteList: white } });
+  const config = (white) => ({ Links: [{ Name: '一组', ProcessList: ['Code'] }], Reminders: [{ Kind: 'category', TargetId: 1 }], General: {}, Behavior: { IsWhiteList: white, IsURLWhiteList: white, URLWhiteList: [] } });
   let ignore = { ignored: false, byRegex: false, whiteListed: false };
   let white = false;
   const nothing = () => null;
@@ -277,6 +277,8 @@ async function actions(ui, back) {
   put('actions.link', await press(items.find((i) => i.icon === 'link').label));
   put('actions.editAlias', [await shown(() => m.editAppAlias(app)), await shown(() => m.editSiteAlias(site)), await shown(() => m.editAppAlias(app), false)]);
   put('actions.ignore', [await shown(() => m.toggleIgnoreApp(app, true)), await shown(() => m.toggleIgnoreApp(app, false)), await shown(() => m.toggleIgnoreSite(site, true)), await shown(() => m.toggleIgnoreSite(site, false))]);
+  state.config = config(true);
+  put('actions.whiteSite', [await shown(() => m.toggleWhiteSite(site, true)), await shown(() => m.toggleWhiteSite(site, false))]);
   put('actions.white', [await shown(() => m.toggleWhiteApp(app, true)), await shown(() => m.toggleWhiteApp(app, false))]);
   const week = { period: 'week', anchor: D('2026-12-07'), end: null };
   const year = { period: 'year', anchor: D('2025-06-01'), end: null };

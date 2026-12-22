@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Identity + 全部记录 card (mock vA left column, top). Favicon (bare, 30 px), name + 设别名 pencil, domain (click =
-// copy), actions row: 分类 select · 在浏览器打开 · 忽略 / 取消忽略 · ⋯ (复制域名 / 设置别名 / 清空统计), then the
+// copy), actions row: 分类 select · 在浏览器打开 · 忽略 / 取消忽略 · ⋯ (复制域名 / 设置别名 / 白名单 / 清空统计), then the
 // all-history fact rows. Rows that do not fit the card's height are dropped from the end (no inner scroll); when there
 // is room the rows grow up to 30 px.
 import { computed, ref } from "vue";
@@ -9,7 +9,7 @@ import { useRouter } from "vue-router";
 import { api, type IgnoreState, type WebSite } from "../../lib/api";
 import { fail, state, toast, webCategoryOf } from "../../lib/store";
 import { NEW_CATEGORY, createCategory } from "../../lib/newCategory";
-import { clearEntries, clearSiteData, editSiteAlias, siteMenu, siteName, toggleIgnoreSite } from "../../lib/actions";
+import { clearEntries, clearSiteData, editSiteAlias, siteMenu, siteName, toggleIgnoreSite, whiteSiteEntries } from "../../lib/actions";
 import { reminderItem, siteTarget } from "../../lib/reminders";
 import type { Sel } from "../../lib/time";
 import { copyText, openMenu } from "../../lib/ui";
@@ -80,6 +80,7 @@ function moreMenu(e: MouseEvent) {
     { label: t("menu.copyDomain"), icon: "copy", run: copyDomain },
     { label: t("menu.alias"), icon: "edit", run: editAlias },
     reminderItem(siteTarget(site)),
+    ...whiteSiteEntries(site, props.ig?.whiteListed, () => emit("changed")),
     "-",
     ...clearEntries(props.sel, (s) => clearSiteData(site, { group: true, sel: s }), () => emit("cleared")),
   ]);
@@ -111,6 +112,7 @@ const fits = computed(() => (h.value > 0 ? Math.max(1, Math.floor(h.value / ROW)
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
           </button>
           <Badge v-if="ig?.ignored" variant="warning" size="sm" dot>{{ t(ig.byRegex ? "detail.id.byRule" : "apps.ignored") }}</Badge>
+          <Badge v-if="ig?.whiteListed && state.config?.Behavior.IsURLWhiteList" size="sm">{{ t("set.white.short") }}</Badge>
         </div>
         <button v-if="site" class="sub mono" type="button" :title="t('detail.id.copyDomain', { domain })" @click="copyDomain">{{ domain }}</button>
       </div>

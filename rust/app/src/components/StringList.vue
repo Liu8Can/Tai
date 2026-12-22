@@ -12,7 +12,7 @@ import T from "../i18n/T";
 import { fail, toast } from "../lib/store";
 import { Button, IconButton, Input } from "./ui";
 import Icon from "./Icon.vue";
-import { RULE_COLORS, ruleKind } from "./settings/rules";
+import { RULE_COLORS, ruleKind, urlEntry, urlRuleKind } from "./settings/rules";
 
 const props = withDefaults(
   defineProps<{
@@ -24,6 +24,8 @@ const props = withDefaults(
     fileName?: string;
     /** Flag entries that contain regex metacharacters with a「正则」badge. */
     regex?: boolean;
+    /** A list of websites: a pasted address becomes its domain. */
+    urls?: boolean;
     emptyText?: string;
     maxHeight?: number;
   }>(),
@@ -37,7 +39,7 @@ const filter = ref("");
 const inputRef = ref<InstanceType<typeof Input>>();
 
 function kind(v: string) {
-  return ruleKind(v, props.regex);
+  return props.urls ? urlRuleKind(v) : ruleKind(v, props.regex);
 }
 const items = computed(() => list.value.map((v, i) => ({ v, i, k: kind(v) })));
 const showFilter = computed(() => list.value.length >= 16);
@@ -72,7 +74,7 @@ const comp = computed(() => {
 function add() {
   const parts = draft.value
     .split(/[\r\n]+/)
-    .map((s) => s.trim())
+    .map((s) => (props.urls ? urlEntry(s.trim()) : s.trim()))
     .filter(Boolean);
   if (!parts.length) return;
   const fresh = [...new Set(parts)].filter((p) => !list.value.includes(p));

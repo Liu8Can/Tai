@@ -157,6 +157,11 @@ pub struct Behavior {
     pub ignore_url_list: Vec<String>,
     pub is_white_list: bool,
     pub process_white_list: Vec<String>,
+    /// Record only the websites on `URLWhiteList` (#325). New in the Rust version, like the list.
+    #[serde(rename = "IsURLWhiteList")]
+    pub is_url_white_list: bool,
+    #[serde(rename = "URLWhiteList")]
+    pub url_white_list: Vec<String>,
     /// Minutes without input (and without sound) before the user counts as away (1–30, see [`Behavior::away_ms`]).
     /// New in the Rust version; 1.x ignores the unknown key and always used 5.
     pub away_minutes: u32,
@@ -185,6 +190,8 @@ impl Default for Behavior {
             ignore_url_list: vec![],
             is_white_list: false,
             process_white_list: vec![],
+            is_url_white_list: false,
+            url_white_list: vec![],
             away_minutes: AWAY_MINUTES_DEFAULT,
             overlay_process_list: vec![],
         }
@@ -320,12 +327,14 @@ impl Config {
         let (g, b) = (&self.general, &self.behavior);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), autostart {}, tray icon {}, language {}, zoom {}%, font {}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), autostart {}, tray icon {}, language {}, zoom {}%, font {}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
             on(b.is_white_list),
             b.process_white_list.len(),
+            on(b.is_url_white_list),
+            b.url_white_list.len(),
             b.ignore_process_list.len(),
             b.ignore_url_list.len(),
             b.overlay_process_list.len(),
@@ -358,6 +367,7 @@ impl Config {
         flag("web stats", og.is_web_enabled, ng.is_web_enabled);
         flag("sleep watch", ob.is_sleep_watch, nb.is_sleep_watch);
         flag("whitelist", ob.is_white_list, nb.is_white_list);
+        flag("url whitelist", ob.is_url_white_list, nb.is_url_white_list);
         flag("hide ignored in stats", og.hide_ignored_in_stats, ng.hide_ignored_in_stats);
         flag("show window at startup", og.is_startup_show_main_window, ng.is_startup_show_main_window);
         flag("tray icon", og.show_tray_icon, ng.show_tray_icon);
@@ -371,6 +381,7 @@ impl Config {
         list("ignored apps", &ob.ignore_process_list, &nb.ignore_process_list);
         list("ignored urls", &ob.ignore_url_list, &nb.ignore_url_list);
         list("whitelist entries", &ob.process_white_list, &nb.process_white_list);
+        list("url whitelist entries", &ob.url_white_list, &nb.url_white_list);
         list("overlay apps", &ob.overlay_process_list, &nb.overlay_process_list);
         if ob.away_ms() != nb.away_ms() {
             out.push(format!("away after {} -> {} min", ob.away_ms() / 60_000, nb.away_ms() / 60_000));
@@ -432,6 +443,9 @@ mod tests {
         let out = serde_json::to_string(&c).unwrap();
         assert!(out.contains("\"IgnoreURLList\""));
         assert!(out.contains("\"IsStartatboot\""));
+        // new in 2.0
+        assert!(!c.behavior.is_url_white_list && c.behavior.url_white_list.is_empty());
+        assert!(out.contains(r#""IsURLWhiteList":false,"URLWhiteList":[]"#), "{out}");
     }
 
     /// #392: geometry is stored only when it changed, a minimized / tiny size is ignored, maximized is kept apart
@@ -473,6 +487,8 @@ mod tests {
         new.general.is_web_enabled = true;
         new.behavior.ignore_process_list = vec!["secretgame".into()];
         new.behavior.ignore_url_list = vec!["private.example.com".into()];
+        new.behavior.is_url_white_list = true;
+        new.behavior.url_white_list = vec!["private.example.com".into(), "private.example.org".into()];
         new.links = vec![Link { name: "work".into(), process_list: vec!["code".into(), "term".into()] }];
         new.general.window_width = 1000.0;
         new.reminders = vec![Reminder { id: 1, target_id: 3, name: "SecretSite".into(), ..Default::default() }];
@@ -481,15 +497,17 @@ mod tests {
             d,
             [
                 "web stats off -> on",
+                "url whitelist off -> on",
                 "ignored apps 0 -> 1 entries",
                 "ignored urls 0 -> 1 entries",
+                "url whitelist entries 0 -> 2 entries",
                 "links 0 (0 active) -> 1 (1 active)",
                 "reminders 0 (0 on) -> 1 (1 on)"
             ]
         );
         let s = new.summary();
         assert!(s.contains("web stats on") && s.contains("ignored apps 1") && s.contains("links 1 (1 active)"), "{s}");
-        assert!(s.contains("reminders 1 (1 on)"), "{s}");
+        assert!(s.contains("reminders 1 (1 on)") && s.contains("url whitelist on (2 entries)"), "{s}");
         let all = format!("{d:?} {s}");
         assert!(!all.contains("secretgame") && !all.contains("private.example") && !all.contains("work"), "{all}");
         assert!(!all.contains("SecretSite"), "{all}");
