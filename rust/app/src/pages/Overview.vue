@@ -249,11 +249,14 @@ function appColor(id: number, iconFile: string | null | undefined, categoryId: n
 const colorOfApp = (a: App) => appColor(a.id, a.iconFile, a.categoryId);
 
 // ------------------------------------------------------------------ top bar title
-const topTitle = computed(() =>
-  isRange.value
-    ? `${rangeTitle(r.value)} · ${rlen.value} 天`
-    : isWeek.value ? `${weekTitle(r.value)} · ${md(r.value.start)} – ${md(r.value.end)}` : `${dayTitle(r.value.anchor, r.value.today)} · ${md(r.value.anchor)} ${weekdayOf(r.value.anchor)}`,
-);
+const topTitle = computed(() => {
+  if (isRange.value) return `${rangeTitle(r.value)} · ${rlen.value} 天`;
+  // 今天 / 上周 … need their date behind them; for other days and weeks the name is the date
+  const name = isWeek.value ? weekTitle(r.value) : dayTitle(r.value.anchor, r.value.today);
+  const isDate = /^\d/.test(name);
+  if (isWeek.value) return isDate ? name : `${name} · ${md(r.value.start)} – ${md(r.value.end)}`;
+  return `${isDate ? name : `${name} · ${md(r.value.anchor)}`} ${weekdayOf(r.value.anchor)}`;
+});
 const emptyLive = computed(() => loaded.value && r.value.live && !isWeek.value && total.value < 60);
 const goYesterday = () => (anchor.value = parseYmd(sd(ymd(today()), -1)));
 

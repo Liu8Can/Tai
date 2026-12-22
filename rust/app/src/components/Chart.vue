@@ -75,6 +75,9 @@ function signature(o: any): string {
   );
 }
 const hoverIdx = ref<number | null>(null);
+/** Clicked index: its callout stays closed until the pointer moves to another one, or it would sit behind what the click
+ *  opened (a popover). */
+let clickedIdx: number | null = null;
 const activeIdx = computed(() => (props.callout ? (hoverIdx.value ?? (props.selected != null && props.selected >= 0 ? props.selected : null)) : null));
 const calloutPos = ref<{ x: number; top: number; bottom: number } | null>(null);
 const width = ref(0);
@@ -141,12 +144,15 @@ function tryInit() {
   c.getZr().on("mousemove", (ev) => {
     if (!props.callout) return;
     const i = pick(ev);
+    if (i != null && i === clickedIdx) return;
+    clickedIdx = null;
     if (i !== hoverIdx.value) {
       hoverIdx.value = i;
       emit("axishover", i);
     }
   });
   c.getZr().on("globalout", () => {
+    clickedIdx = null;
     if (props.callout && hoverIdx.value != null) {
       hoverIdx.value = null;
       emit("axishover", null);
@@ -158,9 +164,12 @@ function tryInit() {
       if (!c.containPixel({ gridIndex: 0 }, pt)) return;
       const [x] = c.convertFromPixel({ gridIndex: 0 }, pt) as number[];
       if (!Number.isFinite(x)) return;
-      emit("axisclick", Math.round(x));
-      // what the click opens (a popover) must not have the hover tooltip behind it; after ECharts handled the click itself
-      setTimeout(() => chart?.dispatchAction({ type: "hideTip" }));
+      clickedIdx = Math.round(x);
+      if (hoverIdx.value != null) {
+        hoverIdx.value = null;
+        emit("axishover", null);
+      }
+      emit("axisclick", clickedIdx);
     });
   lastSig = "";
   apply(true);
