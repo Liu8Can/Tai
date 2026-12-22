@@ -1482,6 +1482,10 @@ export function rhythmFromBuckets(buckets: CategoryBucket[], cats: CatMeta[]): R
 // ------------------------------------------------------------------ DOM tooltip for SVG/HTML charts
 
 let tipEl: HTMLDivElement | null = null;
+/** What the pointer was on when the tooltip was shown. */
+let tipOf: Node | null = null;
+/** An element that is removed under the pointer sends no `mouseleave`: its tooltip goes with the next move (#433). */
+const dropTip = () => tipOf && !tipOf.isConnected && hideTip();
 /** Show the shared chart tooltip (shadcn card, same look as the ECharts tooltip) near the pointer. `html` from
  *  tip()/tipRow(). */
 export function showTip(ev: MouseEvent | { clientX: number; clientY: number }, html: string) {
@@ -1494,7 +1498,9 @@ export function showTip(ev: MouseEvent | { clientX: number; clientY: number }, h
       "border:1px solid var(--border);border-radius:6px;padding:5px 8px;font:11px/1.4 var(--font);min-width:112px;" +
       "box-shadow:var(--shadow-pop);max-width:300px;transition:opacity 120ms ease-out;opacity:0;";
     document.body.appendChild(tipEl);
+    window.addEventListener("mousemove", dropTip, { passive: true });
   }
+  tipOf = ("currentTarget" in ev && (ev.currentTarget as Node | null)) || null;
   tipEl.innerHTML = html;
   tipEl.style.opacity = "1";
   const r = tipEl.getBoundingClientRect();
@@ -1505,6 +1511,7 @@ export function showTip(ev: MouseEvent | { clientX: number; clientY: number }, h
   tipEl.style.transform = `translate(${Math.max(6, x)}px, ${Math.max(6, y)}px)`;
 }
 export function hideTip() {
+  tipOf = null;
   if (tipEl) tipEl.style.opacity = "0";
 }
 
