@@ -424,9 +424,9 @@ async function checkUpdate() {
     checking.value = false;
   }
 }
-/** Extension install pages (#294 #388): Chrome / Edge = the store links of the 1.x discussion, Firefox = the repo folder. */
-const EXT_CHROME = "https://github.com/Planshit/Tai/discussions/279";
-const EXT_FIREFOX = "https://github.com/woijfwefw/Tai/tree/master/WebExtensions/Firefox";
+/** Extension install pages (#294 #388): Chrome / Edge = the zip attached to the release, Firefox = the signed community add-on. */
+const EXT_CHROME = "https://github.com/woijfwefw/Tai/releases/latest";
+const EXT_FIREFOX = "https://addons.mozilla.org/firefox/addon/tai-sentry/";
 
 // ------------------------------------------------------------------ 清空已忽略应用的记录 (#383)
 const clearingIgnored = ref(false);

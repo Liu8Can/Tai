@@ -72,13 +72,26 @@
 
 ## 快速开始
 
-### 1. 下载安装包（推荐）
+### 1. 安装
+
+#### 下载安装包（推荐）
 
 1. 打开 Release 页面：https://github.com/woijfwefw/Tai/releases
 2. 在最新版本的 `Assets` 里任选一个下载：
    - `Tai_x.y.z_x64-setup.exe`：安装版，装到当前用户目录，不需要管理员权限；升级时直接覆盖安装，数据会保留
    - `Tai_x.y.z_x64_portable.zip`：免安装版，解压到任意文件夹后运行 `tai-app.exe`，数据保存在 exe 同目录
 3. 启动后系统托盘里会出现 Tai 图标
+
+#### 用 Scoop 安装
+
+```powershell
+scoop bucket add tai https://github.com/woijfwefw/Tai
+scoop install tai/tai
+```
+
+升级前先退出 Tai（托盘图标右键退出），再运行 `scoop update tai`。数据保存在 Scoop 的 `persist\tai` 文件夹里，升级不会丢。
+
+winget 还在准备中，暂时不能用它安装。
 
 > 建议以管理员身份运行 Tai，否则部分以管理员权限运行的软件无法统计。
 >
@@ -88,8 +101,11 @@
 
 1. 在 设置 → 网站统计 中打开「启用网站浏览统计」
 2. 安装浏览器扩展：
-   - Chrome / Edge：[安装说明](https://github.com/Planshit/Tai/discussions/279)，扩展源码在 [WebExtensions/Chrome](WebExtensions/Chrome)
-   - Firefox：见 [WebExtensions/Firefox](WebExtensions/Firefox)
+   - Chrome / Edge：
+     1. 在 [Releases](https://github.com/woijfwefw/Tai/releases/latest) 下载 `Tai_x.y.z_chrome_extension.zip`，解压到一个固定的文件夹（装好后不要删）。2.0.0 没有附带这个文件，可以直接用源码里的 [WebExtensions/Chrome](WebExtensions/Chrome) 文件夹
+     2. 打开 `chrome://extensions`（Edge 是 `edge://extensions`），打开「开发者模式」
+     3. 点「加载已解压的扩展程序」（Edge 叫「加载解压缩的扩展」），选择刚才的文件夹
+   - Firefox：在 Mozilla 扩展商店安装 [Tai Sentry](https://addons.mozilla.org/firefox/addon/tai-sentry/)（社区维护），扩展源码在 [WebExtensions/Firefox](WebExtensions/Firefox)
 3. 扩展通过本机的 `ws://127.0.0.1:8908/TaiWebSentry` 把当前网页的浏览时长发给 Tai，不经过任何外部服务器
 
 ### 3. 从 1.x 迁移
@@ -178,8 +194,9 @@ cargo tauri build
    git push origin vx.y.z
    ```
 
-3. GitHub Actions 会自动打包，并创建一个草稿 Release，附带安装版和免安装版
+3. GitHub Actions 会自动打包，并创建一个草稿 Release，附带安装版、免安装版（各有一个 `.sha256` 校验文件）和浏览器扩展
 4. 到 Release 页面检查说明和文件，没问题就点发布
+5. 发布后更新 Scoop 和 winget 的清单，步骤见 [packaging/README.md](packaging/README.md)
 
 > 只想试打包、不发布：在 GitHub 的 Actions → Release 里点 Run workflow（workflow 文件要先合并到 master 才有这个按钮），打包好的文件在这次运行的 Artifacts 里下载。
 >
@@ -194,6 +211,7 @@ cargo tauri build
 | `rust/app/src` | 界面：Vue 3 + TypeScript |
 | `rust/app/design` | 各页面的设计说明 |
 | `WebExtensions` | Chrome / Edge 与 Firefox 浏览器扩展 |
+| `bucket`、`packaging` | Scoop 和 winget 的安装清单 |
 | `Core`、`UI`、`Updater` | 1.x 的 C# / WPF 版本源码 |
 
 ## 数据与隐私

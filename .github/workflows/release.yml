@@ -91,6 +91,7 @@ jobs:
             - 免安装版：下载 `Tai___VERSION___x64_portable.zip`，解压即用
             - 从 1.x 升级：启动后会自动提示导入旧数据
             - 需要 WebView2 运行时，安装包会自动下载
+            - 浏览器扩展（Chrome / Edge）：下载 `Tai___VERSION___chrome_extension.zip` 并解压，在 `chrome://extensions` 打开「开发者模式」，点「加载已解压的扩展程序」
 
       - name: Build
         if: github.ref_type != 'tag'
@@ -119,17 +120,44 @@ jobs:
           $zip = Join-Path $out "Tai_${v}_x64_portable.zip"
           Compress-Archive -Path $stage -DestinationPath $zip -Force
           Copy-Item $setup.FullName $out
-          "zip=$zip" >> $env:GITHUB_OUTPUT
           "out=$out" >> $env:GITHUB_OUTPUT
 
-      - name: Upload portable zip to release
+      # manifest.json sits at the root of each zip, as "load unpacked" and web-ext expect.
+      - name: Zip browser extensions
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          OUT: ${{ steps.portable.outputs.out }}
+        run: |
+          foreach ($name in 'Chrome', 'Firefox') {
+            $zip = Join-Path $env:OUT "Tai_${env:VERSION}_$($name.ToLower())_extension.zip"
+            Get-ChildItem "WebExtensions/$name" -Force -Exclude README.md, .gitignore |
+              Compress-Archive -DestinationPath $zip -Force
+          }
+
+      # Scoop's autoupdate (bucket/tai.json) reads the portable zip's hash from here.
+      - name: Write sha256 files
+        shell: pwsh
+        env:
+          OUT: ${{ steps.portable.outputs.out }}
+        run: |
+          foreach ($f in Get-ChildItem $env:OUT -File | Where-Object Name -match '(-setup\.exe|_portable\.zip)$') {
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            Set-Content "$($f.FullName).sha256" "$hash  $($f.Name)`n" -NoNewline
+            Write-Host "$hash  $($f.Name)"
+          }
+
+      # The installer itself was already uploaded by tauri-action.
+      - name: Upload the other files to release
         if: github.ref_type == 'tag'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
-          ZIP: ${{ steps.portable.outputs.zip }}
-        run: gh release upload $env:TAG $env:ZIP --clobber --repo $env:GITHUB_REPOSITORY
+          OUT: ${{ steps.portable.outputs.out }}
+        run: |
+          $files = @(Get-ChildItem $env:OUT -File | Where-Object Name -notlike '*-setup.exe').FullName
+          gh release upload $env:TAG $files --clobber --repo $env:GITHUB_REPOSITORY
 
       - name: Upload workflow artifacts
         if: github.ref_type != 'tag'
