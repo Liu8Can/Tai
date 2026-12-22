@@ -242,16 +242,20 @@ pub struct Config {
 }
 
 impl Config {
-    /// Load the config; a missing file gives defaults, a corrupt file is backed up and replaced.
+    /// Load the config; a missing file gives defaults, a corrupt one (bad JSON, not UTF-8) is backed up and replaced.
+    /// An error means the file is there but could not be read or backed up: it is left as it is.
     pub fn load(path: &Path) -> Result<Self> {
-        match std::fs::read_to_string(path) {
-            Ok(text) => {
-                let text = text.trim_start_matches('\u{feff}');
-                match serde_json::from_str::<Config>(text) {
+        match std::fs::read(path) {
+            Ok(bytes) => {
+                let parsed = std::str::from_utf8(&bytes)
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| serde_json::from_str::<Config>(t.trim_start_matches('\u{feff}')).map_err(|e| e.to_string()));
+                match parsed {
                     Ok(c) => Ok(c),
                     Err(e) => {
                         log::error!("config parse failed ({e}); backing up and using defaults");
-                        let _ = std::fs::copy(path, backup_path(path));
+                        let bak = backup_path(path);
+                        std::fs::copy(path, &bak).with_context(|| format!("back up to {}", bak.display()))?;
                         let c = Config::default();
                         c.save(path)?;
                         Ok(c)
@@ -543,5 +547,17 @@ mod tests {
         let c = Config::load(&p).unwrap();
         assert_eq!(c, Config::default());
         assert!(p.with_extension("json.bad").exists());
+
+        // saved as GBK by an old editor: backed up as well, the bytes unchanged
+        let gbk = b"{\"Behavior\":{\"IgnoreProcessList\":[\"\xce\xa2\xd0\xc5\"]}}";
+        std::fs::write(&p, gbk).unwrap();
+        assert_eq!(Config::load(&p).unwrap(), Config::default());
+        assert_eq!(std::fs::read(p.with_extension("json.bad")).unwrap(), gbk);
+        // no backup possible: an error, and the file is not replaced
+        std::fs::remove_file(p.with_extension("json.bad")).unwrap();
+        std::fs::create_dir(p.with_extension("json.bad")).unwrap();
+        std::fs::write(&p, gbk).unwrap();
+        assert!(Config::load(&p).is_err());
+        assert_eq!(std::fs::read(&p).unwrap(), gbk);
     }
 }

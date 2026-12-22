@@ -199,11 +199,11 @@ pub fn diagnostics_text(app: AppHandle, st: State<AppState>) -> String {
     let autostart_os = if crate::is_sandbox() {
         "sandbox (not checked)".to_string()
     } else {
-        match (autostart::read_entry(&app.package_info().name), std::env::current_exe()) {
-            (Ok(None), _) => "no entry".into(),
-            (Ok(Some(e)), _) if e.is_disabled() => "off in Task Manager".into(),
-            (Ok(Some(e)), Ok(exe)) if e.starts(&exe) => "on".into(),
-            (Ok(Some(_)), _) => "on, but for another exe".into(),
+        match (autostart::read_entries(&app.package_info().name), std::env::current_exe()) {
+            (Ok(v), _) if v.is_empty() => "no entry".into(),
+            (Ok(v), _) if v.iter().all(|e| e.is_disabled()) => "off in Task Manager".into(),
+            (Ok(v), Ok(exe)) if v.iter().any(|e| !e.is_disabled() && e.starts(&exe)) => "on".into(),
+            (Ok(_), _) => "on, but for another exe".into(),
             (Err(e), _) => format!("unknown ({e})"),
         }
     };
@@ -251,7 +251,7 @@ pub fn check_autostart(app: &AppHandle, want: bool) {
     }
     // The autostart plugin names the entry after the package.
     let checked = std::env::current_exe()
-        .and_then(|exe| Ok(autostart::plan(want, autostart::read_entry(&app.package_info().name)?.as_ref(), &exe)));
+        .and_then(|exe| Ok(autostart::plan(want, &autostart::read_entries(&app.package_info().name)?, &exe)));
     match checked {
         Ok(Fix::Keep) => log::info!("autostart: setting {want}, system entry consistent"),
         Ok(Fix::Write) => {

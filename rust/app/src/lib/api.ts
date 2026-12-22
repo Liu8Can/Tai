@@ -138,8 +138,9 @@ export interface Reminder {
   Minutes: number;
   Enabled: boolean;
 }
-/** A rule's target now. `seconds` = today; `missing` = the app / site / category no longer exists. */
-export interface ReminderInfo { id: number; name: string; iconFile: string; color: string; seconds: number; fired: boolean; missing: boolean }
+/** A rule's target now. `seconds` = today; `missing` = the app / site / category no longer exists; `ignored` = the app is
+ *  on the ignore list (never fires). */
+export interface ReminderInfo { id: number; name: string; iconFile: string; color: string; seconds: number; fired: boolean; missing: boolean; ignored: boolean }
 /** `blocked`: notifications are switched off in the Windows settings. */
 export interface ReminderState { rules: ReminderInfo[]; blocked: boolean }
 export interface Config {

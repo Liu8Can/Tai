@@ -26,11 +26,12 @@
 //   - ‹ › use shiftSel(): custom moves by its length; a forward step past today snaps to [today−len+1, today].
 //   - 今天 / T: fixed periods jump to today; custom keeps its length and ends today (12/01–12/14 → 12/03–12/16).
 //   - choosing 日/周/月/年 sets anchor = today and end = null.
+//   - a new day begins: a fixed period that held the old today and not the new one moves on to it (今天 stays 今天).
 // Page helpers in lib/time.ts: rangeOf(p, anchor, end), previousRange(p, anchor, end), periodLabel(p, anchor, end),
 // selFromQuery(route.query, "p", allowed, dflt) / selToQuery(sel, "p", dflt, route.query) for ?p=custom&s=&e=.
 // ====================================================================================================================
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { canShift, periodLabel, periodName, rangeOf, selToToday, shiftSel, spanDays, today, ymd, type Period, type Sel } from "../lib/time";
+import { canShift, dayKey, parseYmd, periodLabel, periodName, rangeOf, selToToday, shiftSel, spanDays, today, ymd, type Period, type Sel } from "../lib/time";
 import { dialog, menu } from "../lib/ui";
 import RangePicker, { type PresetKey } from "./RangePicker.vue";
 import { Button, IconButton, Popover, Segmented } from "./ui";
@@ -102,6 +103,17 @@ function onReselect(v: string | number) {
 function goToday() {
   if (!containsToday.value) apply(selToToday(sel.value));
 }
+
+// Sync: the page must have the new period before the refresh that comes with the new day.
+watch(
+  dayKey,
+  (_d, old) => {
+    const { start, end: last } = rangeOf(period.value, anchor.value);
+    const was = parseYmd(old);
+    if (period.value !== "custom" && start <= was && was <= last && today() > last) anchor.value = today();
+  },
+  { flush: "sync" },
+);
 
 // ---- label popover: month calendar (day / week) or RangePicker (custom; month / year when custom is enabled)
 const pickOpen = ref(false);

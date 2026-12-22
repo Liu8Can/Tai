@@ -57,6 +57,19 @@ fn compile(list: &[String], is_regex: fn(&str) -> bool, fold: bool) -> (HashSet<
     (names, regs)
 }
 
+/// Whether a process regex matches the name or the path. Without a path (the process cannot be opened) `<name>.exe`
+/// stands in for it, so entries like `game.exe` still work.
+fn regex_matches_app(regs: &[Regex], process: &str, exe_path: &str) -> bool {
+    let file;
+    let path = if exe_path.is_empty() {
+        file = format!("{process}.exe");
+        file.as_str()
+    } else {
+        exe_path
+    };
+    regs.iter().any(|r| r.is_match(process) || r.is_match(path))
+}
+
 /// Overlay processes known to take the foreground over a game (frame generation, GPU driver overlays): their time
 /// goes to the window below them (discussions #368, #410). Matched like [`Filter::is_overlay_process`].
 pub const BUILTIN_OVERLAY_PROCESS: &[&str] =
@@ -117,7 +130,8 @@ impl Filter {
     }
 
     /// Whether this process (by name and executable path) should be tracked. `exe_path` is empty when the process
-    /// cannot be opened (elevated / anti-cheat protected games, #99): the name rules still apply, path regexes cannot.
+    /// cannot be opened (elevated / anti-cheat protected games, #99): name and file name rules still apply, rules on
+    /// the folder cannot.
     pub fn should_track_app(&self, process: &str, exe_path: &str) -> bool {
         if process.is_empty() || DEFAULT_IGNORE_PROCESS.iter().any(|p| p.eq_ignore_ascii_case(process)) {
             return false;
@@ -127,7 +141,7 @@ impl Filter {
         }
         if self.white_enabled {
             let white = self.white_names.contains(&process.to_lowercase())
-                || self.white_regs.iter().any(|r| r.is_match(process) || (!exe_path.is_empty() && r.is_match(exe_path)));
+                || regex_matches_app(&self.white_regs, process, exe_path);
             if !white {
                 return false;
             }
@@ -138,7 +152,7 @@ impl Filter {
     /// Matched by the user's ignore list (exact name or regex on name/path, case-insensitive).
     pub fn is_app_ignored(&self, process: &str, exe_path: &str) -> bool {
         self.ignore_names.contains(&process.to_lowercase())
-            || self.ignore_regs.iter().any(|r| r.is_match(process) || (!exe_path.is_empty() && r.is_match(exe_path)))
+            || regex_matches_app(&self.ignore_regs, process, exe_path)
     }
 
     fn url_domain_listed(&self, page_url: &str) -> bool {
@@ -253,6 +267,20 @@ mod tests {
         assert!(f.should_track_app("GenshinImpact", ""));
         assert!(!f.should_track_app("steam", ""));
         assert!(!f.should_track_app("", ""));
+    }
+
+    /// Entries written as `name.exe` also match when the path cannot be read, in both lists.
+    #[test]
+    fn exe_entries_match_without_a_path() {
+        let list = vec!["Game.exe".to_string(), r"^D:\\Work\\.*".to_string()];
+        let f = Filter::new(&Behavior { ignore_process_list: list.clone(), ..Default::default() });
+        assert!(!f.should_track_app("game", ""));
+        assert!(!f.should_track_app("game", r"C:\x\Game.exe"));
+        assert!(f.should_track_app("other", ""));
+        let f = Filter::new(&Behavior { is_white_list: true, process_white_list: list, ..Default::default() });
+        assert!(f.should_track_app("game", "") && f.should_track_app("game", r"C:\x\Game.exe"));
+        assert!(!f.should_track_app("other", ""));
+        assert!(f.should_track_app("other", r"D:\Work\other.exe") && !f.should_track_app("other", r"C:\other.exe"));
     }
 
     /// #387: names and regexes match regardless of case (Windows file names are case-insensitive).

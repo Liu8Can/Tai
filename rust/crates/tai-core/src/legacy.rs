@@ -519,6 +519,9 @@ pub fn merged_config(src_dir: &Path, current: &Config) -> Option<Config> {
     c.general.ui_zoom = current.general.ui_zoom;
     c.general.font_family = current.general.font_family.clone();
     c.general.check_update_on_start = current.general.check_update_on_start;
+    c.general.hide_ignored_in_stats = current.general.hide_ignored_in_stats;
+    c.behavior.away_minutes = current.behavior.away_minutes;
+    c.behavior.overlay_process_list = current.behavior.overlay_process_list.clone();
     // 1.x has no log level: keep 2.0's (the running logger uses it, and the diagnostics must agree with the file).
     c.general.log_level = current.general.log_level.clone();
     Some(c)
@@ -834,6 +837,9 @@ mod tests {
         cur.general.ui_zoom = 110;
         cur.general.font_family = "My Font".into();
         cur.general.check_update_on_start = true;
+        cur.general.hide_ignored_in_stats = false;
+        cur.behavior.away_minutes = 15;
+        cur.behavior.overlay_process_list = vec!["MyOverlay".into()];
         cur.reminders = vec![crate::config::Reminder::default()];
         let c = merged_config(&src, &cur).unwrap();
         assert!(c.reminders.is_empty(), "their ids belong to the replaced database");
@@ -842,6 +848,8 @@ mod tests {
         assert!(!c.general.show_tray_icon, "2.0's tray icon choice is kept");
         assert_eq!((c.general.ui_zoom, c.general.font_family.as_str()), (110, "My Font"), "2.0's zoom and font are kept");
         assert!(c.general.check_update_on_start, "2.0's update check choice is kept");
+        assert!(!c.general.hide_ignored_in_stats, "2.0's statistics choice is kept");
+        assert_eq!((c.behavior.away_minutes, c.behavior.overlay_process_list.as_slice()), (15, &["MyOverlay".to_string()][..]), "2.0's away time and overlays are kept");
         assert_eq!(c.general.theme, 1);
         assert_eq!(c.behavior.ignore_process_list, vec!["steam"]);
         assert!(merged_config(tmp.path(), &cur).is_none());

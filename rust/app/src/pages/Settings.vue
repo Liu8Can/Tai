@@ -498,7 +498,7 @@ const dataTrend = computed(() => {
 });
 
 const saveText = computed(() => (saving.value ? "保存中…" : savedFlash.value ? "已保存" : "更改会自动保存"));
-const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正则表达式匹配，如 ^steam.*、C:\\\\Games\\\\.*；双击条目可编辑，可导入/导出 JSON。";
+const REGEX_FOOT = "忽略名单和白名单的条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正则表达式匹配，如 ^steam.*、C:\\\\Games\\\\.*；双击条目可编辑，可导入/导出 JSON。";
 </script>
 
 <template>
@@ -640,7 +640,7 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
           <SettingRow icon="globe" label="启用网站浏览统计" keywords="浏览器 扩展 插件 网页 安装 chrome edge firefox 火狐">
             <template #description>
               需要安装浏览器扩展：<button type="button" class="lnk" @click="openUrl(EXT_CHROME)">Chrome / Edge</button> ·
-              <button type="button" class="lnk" @click="openUrl(EXT_FIREFOX)">Firefox</button>
+              <button type="button" class="lnk" title="商店里的版本：离开后回来，切换一次标签页或窗口才会继续计时" @click="openUrl(EXT_FIREFOX)">Firefox</button>
             </template>
             <template #control><Switch v-model="cfg.General.IsWebEnabled" size="sm" /></template>
           </SettingRow>
@@ -671,7 +671,7 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
           <SettingRow
             icon="coffee"
             label="离开时停止计时"
-            :description="`${cfg.Behavior.AwayMinutes} 分钟没有键鼠和手柄操作、也没有声音播放时视为离开；全屏游戏运行时不算离开。锁屏、睡眠时始终停止计时`"
+            :description="`${cfg.Behavior.AwayMinutes} 分钟没有键鼠和手柄操作、也没有声音播放时视为离开；独占全屏的游戏运行时不算离开。锁屏、睡眠时始终停止计时`"
             keywords="离开 空闲 睡眠 锁屏 手柄 游戏 全屏"
           >
             <template #control><Switch v-model="cfg.Behavior.IsSleepWatch" size="sm" /></template>
@@ -716,14 +716,13 @@ const REGEX_FOOT = "条目包含 ^ $ . * + ? ( ) [ ] { } | \\ 等字符时按正
           <SettingRow
             icon="layers"
             label="覆盖层程序"
-            description="这些程序盖在游戏上时，时间记给下面的窗口。插帧软件、显卡覆盖层已内置"
+            description="这些程序盖在游戏上时，时间记给下面的窗口。填完整的进程名，不支持正则；插帧软件、显卡覆盖层已内置"
             :keywords="`覆盖层 插帧 显卡 叠加 lossless scaling amd nvidia ${cfg.Behavior.OverlayProcessList.join(' ')}`"
             stack
           >
             <StringList
               v-model="cfg.Behavior.OverlayProcessList"
-              placeholder="进程名，如 LosslessScaling"
-              file-name="overlay-process.json"
+              placeholder="进程名，如 RTSS"
               empty-text="只用内置名单"
               :regex="false"
             />

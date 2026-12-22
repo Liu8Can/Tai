@@ -1,6 +1,7 @@
 //! The Windows startup entry (`...\CurrentVersion\Run`) compared with the 开机自启动 setting (#167): a missing entry or
 //! one that starts another exe (moved portable folder, Scoop update) is rewritten; what the user switched in Task
-//! Manager wins over the setting. Reading only: the shell's autostart plugin writes and removes the entry.
+//! Manager wins over the setting. There can be two entries: the autostart plugin writes HKLM when Tai runs elevated and
+//! HKCU otherwise, and leaves the other one alone. Reading only: the plugin writes and removes the entries.
 
 use std::path::Path;
 
@@ -38,33 +39,24 @@ pub enum Fix {
     Write,
     /// The setting is off: remove the entry.
     Remove,
-    /// Switched off in Task Manager: turn the setting off, leave the system alone.
+    /// Every entry is switched off in Task Manager: turn the setting off, leave the system alone.
     SettingOff,
     /// Switched on again in Task Manager after [`Fix::SettingOff`]: turn the setting on.
     SettingOn,
 }
 
-pub fn plan(want: bool, entry: Option<&RunEntry>, exe: &Path) -> Fix {
-    match entry {
-        None if want => Fix::Write,
-        None => Fix::Keep,
-        Some(e) if e.is_disabled() => {
-            if want {
-                Fix::SettingOff
-            } else {
-                Fix::Keep
-            }
-        }
-        Some(e) if want => {
-            if e.starts(exe) {
-                Fix::Keep
-            } else {
-                Fix::Write
-            }
-        }
+/// `entries`: what [`read_entries`] found.
+pub fn plan(want: bool, entries: &[RunEntry], exe: &Path) -> Fix {
+    let enabled: Vec<&RunEntry> = entries.iter().filter(|e| !e.is_disabled()).collect();
+    match (want, enabled.is_empty()) {
+        (true, true) if entries.is_empty() => Fix::Write,
+        (true, true) => Fix::SettingOff,
+        (true, false) if enabled.iter().any(|e| e.starts(exe)) => Fix::Keep,
+        (true, false) => Fix::Write,
+        (false, true) => Fix::Keep,
         // Turning the setting off removes the entry, so an enabled one of our own was switched on outside Tai.
-        Some(e) if !e.machine && e.approval.is_some() && e.starts(exe) => Fix::SettingOn,
-        Some(_) => Fix::Remove,
+        (false, false) if enabled.iter().any(|e| !e.machine && e.approval.is_some() && e.starts(exe)) => Fix::SettingOn,
+        (false, false) => Fix::Remove,
     }
 }
 
@@ -83,25 +75,26 @@ fn command_exe(command: &str) -> Option<&str> {
     }
 }
 
-/// The `Run` value `name`: HKCU first, then HKLM. Ok(None) when neither has it.
+/// The `Run` values `name`: HKCU first, then HKLM; empty when neither has it.
 #[cfg(windows)]
-pub fn read_entry(name: &str) -> std::io::Result<Option<RunEntry>> {
+pub fn read_entries(name: &str) -> std::io::Result<Vec<RunEntry>> {
     use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_BINARY, RRF_RT_REG_SZ};
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const APPROVED: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    let mut out = Vec::new();
     for (root, machine) in [(HKEY_CURRENT_USER, false), (HKEY_LOCAL_MACHINE, true)] {
         if let Some(raw) = reg_value(root, RUN, name, RRF_RT_REG_SZ)? {
             let wide: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
             let command = String::from_utf16_lossy(&wide).trim_end_matches('\0').to_string();
             let approval = reg_value(root, APPROVED, name, RRF_RT_REG_BINARY)?.and_then(|b| b.first().copied());
-            return Ok(Some(RunEntry { command, approval, machine }));
+            out.push(RunEntry { command, approval, machine });
         }
     }
-    Ok(None)
+    Ok(out)
 }
 
 #[cfg(not(windows))]
-pub fn read_entry(_name: &str) -> std::io::Result<Option<RunEntry>> {
+pub fn read_entries(_name: &str) -> std::io::Result<Vec<RunEntry>> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
@@ -155,11 +148,11 @@ mod tests {
     #[test]
     fn setting_on() {
         let exe = Path::new(r"Q:\Tai\tai-app.exe");
-        assert_eq!(plan(true, None, exe), Fix::Write);
-        assert_eq!(plan(true, Some(&entry(r#""q:\TAI\Tai-App.exe" --selfStart"#, None)), exe), Fix::Keep);
-        assert_eq!(plan(true, Some(&entry(r#""q:\tai\tai-app.exe" --selfStart"#, Some(2))), exe), Fix::Keep);
-        assert_eq!(plan(true, Some(&entry(r#""Q:\old\tai-app.exe" --selfStart"#, Some(2))), exe), Fix::Write);
-        assert_eq!(plan(true, Some(&entry("", None)), exe), Fix::Write);
+        assert_eq!(plan(true, &[], exe), Fix::Write);
+        assert_eq!(plan(true, &[entry(r#""q:\TAI\Tai-App.exe" --selfStart"#, None)], exe), Fix::Keep);
+        assert_eq!(plan(true, &[entry(r#""q:\tai\tai-app.exe" --selfStart"#, Some(2))], exe), Fix::Keep);
+        assert_eq!(plan(true, &[entry(r#""Q:\old\tai-app.exe" --selfStart"#, Some(2))], exe), Fix::Write);
+        assert_eq!(plan(true, &[entry("", None)], exe), Fix::Write);
     }
 
     /// Task Manager wins: off there turns the setting off (even for a moved exe), on again turns it back on.
@@ -168,22 +161,38 @@ mod tests {
         let exe = Path::new(r"Q:\Tai\tai-app.exe");
         let ours = r#""Q:\Tai\tai-app.exe" --selfStart"#;
         for off in [3, 7] {
-            assert_eq!(plan(true, Some(&entry(ours, Some(off))), exe), Fix::SettingOff);
-            assert_eq!(plan(true, Some(&entry(r#""Q:\old\tai-app.exe""#, Some(off))), exe), Fix::SettingOff);
-            assert_eq!(plan(false, Some(&entry(ours, Some(off))), exe), Fix::Keep, "left there, so it can be switched on again");
+            assert_eq!(plan(true, &[entry(ours, Some(off))], exe), Fix::SettingOff);
+            assert_eq!(plan(true, &[entry(r#""Q:\old\tai-app.exe""#, Some(off))], exe), Fix::SettingOff);
+            assert_eq!(plan(false, &[entry(ours, Some(off))], exe), Fix::Keep, "left there, so it can be switched on again");
         }
-        assert_eq!(plan(false, Some(&entry(ours, Some(2))), exe), Fix::SettingOn);
-        assert_eq!(plan(false, Some(&entry(ours, Some(6))), exe), Fix::SettingOn);
+        assert_eq!(plan(false, &[entry(ours, Some(2))], exe), Fix::SettingOn);
+        assert_eq!(plan(false, &[entry(ours, Some(6))], exe), Fix::SettingOn);
+    }
+
+    /// Switched off under HKCU, then switched on by an elevated Tai (HKLM): it starts at login, so it is on.
+    #[test]
+    fn two_entries() {
+        let exe = Path::new(r"Q:\Tai\tai-app.exe");
+        let ours = r#""Q:\Tai\tai-app.exe" --selfStart"#;
+        let user = |a| entry(ours, Some(a));
+        let machine = |a| RunEntry { machine: true, ..entry(ours, Some(a)) };
+        assert_eq!(plan(true, &[user(3), machine(2)], exe), Fix::Keep);
+        assert_eq!(plan(true, &[user(2), machine(3)], exe), Fix::Keep);
+        assert_eq!(plan(true, &[user(3), machine(3)], exe), Fix::SettingOff);
+        assert_eq!(plan(true, &[user(3), RunEntry { machine: true, ..entry(r#""Q:\old\tai-app.exe""#, Some(2)) }], exe), Fix::Write);
+        assert_eq!(plan(false, &[user(3), machine(2)], exe), Fix::Remove);
+        assert_eq!(plan(false, &[user(3), machine(3)], exe), Fix::Keep);
+        assert_eq!(plan(false, &[user(2), machine(3)], exe), Fix::SettingOn);
     }
 
     #[test]
     fn setting_off() {
         let exe = Path::new(r"Q:\Tai\tai-app.exe");
-        assert_eq!(plan(false, None, exe), Fix::Keep);
-        assert_eq!(plan(false, Some(&entry(r#""Q:\Tai\tai-app.exe""#, None)), exe), Fix::Remove);
-        assert_eq!(plan(false, Some(&entry(r#""Q:\old\tai-app.exe""#, Some(2))), exe), Fix::Remove);
+        assert_eq!(plan(false, &[], exe), Fix::Keep);
+        assert_eq!(plan(false, &[entry(r#""Q:\Tai\tai-app.exe""#, None)], exe), Fix::Remove);
+        assert_eq!(plan(false, &[entry(r#""Q:\old\tai-app.exe""#, Some(2))], exe), Fix::Remove);
         let machine = RunEntry { machine: true, ..entry(r#""Q:\Tai\tai-app.exe""#, Some(2)) };
-        assert_eq!(plan(false, Some(&machine), exe), Fix::Remove);
+        assert_eq!(plan(false, &[machine], exe), Fix::Remove);
     }
 
     #[cfg(windows)]
@@ -194,6 +203,6 @@ mod tests {
         let build = reg_value(HKEY_LOCAL_MACHINE, nt, "CurrentBuildNumber", RRF_RT_REG_SZ).unwrap().unwrap();
         assert!(build.len() >= 10 && build[0].is_ascii_digit());
         assert!(reg_value(HKEY_LOCAL_MACHINE, nt, "TaiNoSuchValue", RRF_RT_REG_SZ).unwrap().is_none());
-        assert_eq!(read_entry("TaiNoSuchStartupEntry").unwrap(), None);
+        assert_eq!(read_entries("TaiNoSuchStartupEntry").unwrap(), []);
     }
 }

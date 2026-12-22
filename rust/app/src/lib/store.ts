@@ -3,6 +3,7 @@ import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, isTauri, type Category, type Config, type Release, type Status, type WebCategory } from "./api";
+import { refreshDay } from "./time";
 
 export const state = reactive({
   config: null as Config | null,
@@ -153,9 +154,19 @@ async function loadStatus() {
     /* ignore */
   }
 }
+/** Pages re-query; the day first, so that they already ask for the new one after midnight. */
+function refresh() {
+  refreshDay();
+  state.tick++;
+}
 function setPolling(on: boolean) {
   clearInterval(poll);
-  poll = on ? setInterval(loadStatus, 3000) : undefined;
+  poll = on
+    ? setInterval(() => {
+        loadStatus();
+        if (refreshDay()) state.tick++;
+      }, 3000)
+    : undefined;
 }
 /** Hidden: no status polling and no re-queries. Shown again: catch up with one refresh. */
 function setShown(v: boolean) {
@@ -164,7 +175,7 @@ function setShown(v: boolean) {
   setPolling(v);
   if (!v) return;
   loadStatus();
-  state.tick++;
+  refresh();
 }
 
 // ------------------------------------------------------------------ boot
@@ -188,7 +199,7 @@ export async function boot() {
     pending = true;
     setTimeout(() => {
       pending = false;
-      if (shown) state.tick++;
+      if (shown) refresh();
     }, 800);
   });
   // The check after starting comes ~30 s later; what an earlier one found is known at once.

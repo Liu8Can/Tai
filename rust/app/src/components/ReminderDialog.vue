@@ -10,6 +10,7 @@ import TargetIcon from "./TargetIcon.vue";
 import { Button, Dialog, Input, SearchInput, Segmented } from "./ui";
 
 const preset = reminderReq.value?.target ?? null;
+const keepOff = reminderReq.value?.keepOff ?? false;
 const open = ref(true);
 const busy = ref(false);
 const target = ref<ReminderTarget | null>(preset);
@@ -98,12 +99,13 @@ async function save() {
     toast(`请输入 1 到 ${MINUTES_MAX} 之间的整数`, "error");
     return;
   }
+  const off = keepOff && existing.value?.Enabled === false;
   await store((rules) => {
     const old = ruleFor(rules, t);
     // Another limit is a new rule (new id), so it can still fire today after the old one did.
-    const rule: Reminder = { Id: old?.Minutes === m ? old.Id : Date.now(), Kind: t.kind, TargetId: t.id, Name: t.name, Minutes: m, Enabled: true };
+    const rule: Reminder = { Id: old?.Minutes === m ? old.Id : Date.now(), Kind: t.kind, TargetId: t.id, Name: t.name, Minutes: m, Enabled: !off };
     return old ? rules.map((r) => (r === old ? rule : r)) : [...rules, rule];
-  }, `已设好提醒：每天 ${m} 分钟`);
+  }, off ? `已改为每天 ${m} 分钟，这条提醒还关着` : `已设好提醒：每天 ${m} 分钟`);
 }
 async function remove() {
   const t = target.value;

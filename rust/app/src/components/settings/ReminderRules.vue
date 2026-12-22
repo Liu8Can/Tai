@@ -28,7 +28,7 @@ async function load() {
     /* logged by the backend; the rows fall back to the stored name */
   }
 }
-watch(() => [rules.value.map((r) => r.Id).join(), state.tick], load, { immediate: true });
+watch(() => [rules.value.map((r) => r.Id).join(), state.tick, state.config?.Behavior.IgnoreProcessList.join("\n")], load, { immediate: true });
 // back from the Windows settings
 onMounted(() => window.addEventListener("focus", load));
 onBeforeUnmount(() => window.removeEventListener("focus", load));
@@ -39,12 +39,13 @@ function about(r: Reminder): string {
   const i = infos.value.get(r.Id);
   if (!i) return kind;
   if (i.missing) return `找不到这个${kind}了，不会再提醒`;
+  if (i.ignored) return `${kind} · 已忽略，不会提醒`;
   if (!props.webOn && (r.Kind === "site" || r.Kind === "siteCategory")) return `${kind} · 网站统计没有打开，不会提醒`;
   return `${kind} · 今天 ${dur(i.seconds)}${i.fired ? " · 已提醒" : ""}`;
 }
 function edit(r: Reminder) {
   const i = infos.value.get(r.Id);
-  openReminder({ kind: r.Kind, id: r.TargetId, name: nameOf(r), iconFile: i?.iconFile ?? "", color: i?.color });
+  openReminder({ kind: r.Kind, id: r.TargetId, name: nameOf(r), iconFile: i?.iconFile ?? "", color: i?.color }, true);
 }
 async function remove(r: Reminder) {
   if (await confirm("删除提醒", `确定删除「${nameOf(r)}」的提醒吗？`, { ok: "删除", danger: true })) {

@@ -32,6 +32,7 @@ import { catalogRange } from "../lib/catalog";
 import { appMenu, siteMenu } from "../lib/actions";
 import { hideTip } from "../lib/charts";
 import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
+import { reminderNote } from "../lib/reminders";
 import { confirm } from "../lib/ui";
 import { sameSelQuery, selFromQuery, selToQuery, ymd, type Period, type Sel } from "../lib/time";
 import CategoryEditor from "../components/CategoryEditor.vue";
@@ -95,6 +96,8 @@ const busy = ref(false);
 const heatTick = ref(0);
 let seq = 0;
 let lastLoad = 0;
+/** The page was read while its period was still running. */
+let loadedLive = false;
 async function load(withHints = true) {
   const my = ++seq;
   lastLoad = Date.now();
@@ -109,6 +112,7 @@ async function load(withHints = true) {
     const p = await pP;
     if (my !== seq) return;
     page.value = p;
+    loadedLive = p.range.live;
     const [m, h] = await Promise.all([mP, hP]);
     if (my !== seq) return;
     months.value = m;
@@ -139,11 +143,12 @@ watch([kind, sel], () => {
   hints.value = null;
   void load(true);
 });
-// tracker minute: reload only a live period, at most once a minute (like AppDetail); the heat follows it
+// tracker minute: reload only a live period (once more after it has ended), at most once a minute (like AppDetail);
+// the heat follows it
 watch(
   () => state.tick,
   () => {
-    if (!catalogRange(sel.value).live || Date.now() - lastLoad < 60_000) return;
+    if (!(catalogRange(sel.value).live || loadedLive) || Date.now() - lastLoad < 60_000) return;
     heatTick.value++;
     void load(false);
   },
@@ -256,7 +261,7 @@ async function onEditorClose(saved: boolean) {
 async function removeCat(id: number) {
   const row = page.value?.rows.find((r) => r.id === id);
   if (!row) return;
-  const ok = await confirm(`删除「${row.info.name}」？`, `它的 ${row.members} 个${itemNoun(kind.value)}会回到未分类。`, { ok: "删除", danger: true });
+  const ok = await confirm(`删除「${row.info.name}」？`, `它的 ${row.members} 个${itemNoun(kind.value)}会回到未分类${reminderNote(kind.value, id)}。`, { ok: "删除", danger: true });
   if (!ok) return;
   try {
     if (kind.value === "app") await api.deleteCategory(id);

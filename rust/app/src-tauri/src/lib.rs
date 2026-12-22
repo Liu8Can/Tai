@@ -310,7 +310,9 @@ pub fn run() {
     notify::init();
 
     let config_path = root.join("Data").join("AppConfig.json");
-    let config = Config::load(&config_path).unwrap_or_else(|e| {
+    let loaded = Config::load(&config_path);
+    let config_ok = loaded.is_ok();
+    let config = loaded.unwrap_or_else(|e| {
         log::error!("config load: {e:#}");
         Config::default()
     });
@@ -373,8 +375,13 @@ pub fn run() {
             *app.state::<AppState>().tracker.lock() = Some(Tracker::start(shared.clone()));
             apply_web_server(&handle, cfg.general.is_web_enabled && !is_sandbox());
 
-            // Keep the OS autostart entry in sync with the setting (logged either way).
-            diagnostics::check_autostart(&handle, cfg.general.is_startatboot);
+            // Keep the OS autostart entry in sync with the setting (logged either way). Not with stand-in defaults: they
+            // are not the user's choice, and following Task Manager would save them over the unread file.
+            if config_ok {
+                diagnostics::check_autostart(&handle, cfg.general.is_startatboot);
+            } else {
+                log::warn!("autostart: settings were not loaded; not checked");
+            }
             diagnostics::start_tracker_watchdog(handle.clone());
 
             // Tray.

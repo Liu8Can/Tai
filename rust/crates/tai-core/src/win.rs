@@ -33,6 +33,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::filter::Filter;
+use crate::session::PadState;
 
 /// The app owning the foreground window.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,7 +82,8 @@ pub fn foreground_app(filter: &Filter) -> Option<ForegroundApp> {
                 continue;
             }
             let Some(below) = app_of_window(h) else { continue };
-            if below.pid == app.pid || filter.is_overlay_process(&below.process) {
+            // A normal window of the same process counts: the one in front may be the app's own hidden helper window.
+            if filter.is_overlay_process(&below.process) {
                 continue;
             }
             return Some(below);
@@ -411,13 +413,18 @@ pub fn tick_millis() -> u64 {
     unsafe { GetTickCount64() }
 }
 
-/// XInput packet number of a controller slot (0–3), None when no controller is connected there. The number changes
-/// whenever the controller state (buttons, sticks, triggers) changes.
-pub fn gamepad_packet(slot: u32) -> Option<u32> {
+/// XInput state of a controller slot (0–3), None when no controller is connected there.
+pub fn gamepad_state(slot: u32) -> Option<PadState> {
     use windows::Win32::UI::Input::XboxController::{XInputGetState, XINPUT_STATE};
     let mut st = XINPUT_STATE::default();
     // ERROR_SUCCESS = 0; ERROR_DEVICE_NOT_CONNECTED otherwise.
-    (unsafe { XInputGetState(slot, &mut st) } == 0).then_some(st.dwPacketNumber)
+    let ok = unsafe { XInputGetState(slot, &mut st) } == 0;
+    let g = st.Gamepad;
+    ok.then_some(PadState {
+        buttons: g.wButtons.0,
+        triggers: [g.bLeftTrigger, g.bRightTrigger],
+        sticks: [(g.sThumbLX, g.sThumbLY), (g.sThumbRX, g.sThumbRY)],
+    })
 }
 
 /// True while a Direct3D exclusive full-screen app (a game) runs. Only `QUNS_RUNNING_D3D_FULL_SCREEN`: the broader
@@ -749,7 +756,7 @@ mod tests {
         assert_eq!(process_identity(std::process::id()).map(|(n, _)| n), Some(me));
         assert_eq!(process_name_by_pid(u32::MAX - 2), None);
         // the probes never panic
-        let _ = (is_d3d_fullscreen(), gamepad_packet(0), gamepad_packet(9));
+        let _ = (is_d3d_fullscreen(), gamepad_state(0), gamepad_state(9));
     }
 
     /// Discussions #368 / #410: which foreground windows pass their time on, and which windows can take it.

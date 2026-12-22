@@ -3,6 +3,7 @@
 import { ref } from "vue";
 import type { App, Reminder, ReminderKind, WebSite } from "./api";
 import { displayName, siteName } from "./actions";
+import { state } from "./store";
 import type { MenuItem } from "./ui";
 
 export interface ReminderTarget {
@@ -18,10 +19,11 @@ export const KIND_LABEL: Record<ReminderKind, string> = { app: "应用", site: "
 /** Longest limit: a whole day (REMINDER_MINUTES_MAX in tai-core). */
 export const MINUTES_MAX = 1440;
 
-/** The open dialog; `target` null = pick one first. */
-export const reminderReq = ref<{ target: ReminderTarget | null } | null>(null);
-export function openReminder(target: ReminderTarget | null = null) {
-  reminderReq.value = { target };
+/** The open dialog; `target` null = pick one first. `keepOff`: a rule that is switched off stays off when saved (设置 ›
+ *  提醒, where the switch is in sight); from a menu, saving always switches it on. */
+export const reminderReq = ref<{ target: ReminderTarget | null; keepOff: boolean } | null>(null);
+export function openReminder(target: ReminderTarget | null = null, keepOff = false) {
+  reminderReq.value = { target, keepOff };
 }
 
 export const appTarget = (a: App): ReminderTarget => ({ kind: "app", id: a.id, name: displayName(a), iconFile: a.iconFile });
@@ -37,3 +39,9 @@ export const categoryTarget = (kind: "app" | "site", c: { id: number; name: stri
 export const reminderItem = (t: ReminderTarget): MenuItem => ({ label: "设提醒…", icon: "bell", run: () => openReminder(t) });
 
 export const ruleFor = (rules: Reminder[], t: ReminderTarget) => rules.find((r) => r.Kind === t.kind && r.TargetId === t.id);
+
+/** For the confirm text before deleting a category: its reminder goes too. */
+export function reminderNote(kind: "app" | "site", id: number): string {
+  const k: ReminderKind = kind === "app" ? "category" : "siteCategory";
+  return state.config?.Reminders.some((r) => r.Kind === k && r.TargetId === id) ? "，它的提醒也会删除" : "";
+}

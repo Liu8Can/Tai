@@ -129,8 +129,9 @@ watch(
 watch(
   () => state.tick,
   () => {
-    // the whole page is one call (~50–250 ms): live periods refresh at most once a minute, others not at all
-    if (live.value && Date.now() - lastLoad >= 60_000) load(true);
+    // the whole page is one call (~50–250 ms): live periods refresh at most once a minute (once more after they have
+    // ended), others not at all
+    if ((live.value || d.value?.period.live) && Date.now() - lastLoad >= 60_000) load(true);
   },
 );
 watch(

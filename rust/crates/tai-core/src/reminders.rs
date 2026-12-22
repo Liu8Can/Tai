@@ -76,7 +76,7 @@ pub fn due<'a>(
 
 /// Today's seconds per target, the same numbers as on the pages: app days capped at 24 h and without ignored apps when
 /// `HideIgnoredInStats` is on, site hours capped at one hour, a main domain with its sub-domains (as on the site's
-/// detail page). Category totals are read once for all rules.
+/// detail page), a sub-domain alone. Category totals are read once for all rules.
 struct Totals<'a> {
     db: &'a Db,
     day: NaiveDate,
@@ -131,6 +131,8 @@ pub struct ReminderInfo {
     pub fired: bool,
     /// The app / site / category is gone: the rule never fires.
     pub missing: bool,
+    /// The app is on the ignore list, so nothing is recorded for it: the rule never fires.
+    pub ignored: bool,
 }
 
 /// `(name, icon, colour)` of a rule's target, None when it no longer exists.
@@ -214,7 +216,10 @@ impl Shared {
                 let found = target(&self.db, r)?;
                 let missing = found.is_none();
                 let (name, icon_file, color) = found.unwrap_or_else(|| (r.name.clone(), String::new(), String::new()));
-                Ok(ReminderInfo { id: r.id, name, icon_file, color, seconds: totals.of(r)?, fired: fired.contains(r.id, today), missing })
+                let ignored = r.kind == ReminderKind::App
+                    && self.db.app_by_id(r.target_id)?.is_some_and(|a| self.filter.read().is_app_ignored(&a.name, &a.file));
+                let fired = fired.contains(r.id, today);
+                Ok(ReminderInfo { id: r.id, name, icon_file, color, seconds: totals.of(r)?, fired, missing, ignored })
             })
             .collect()
     }
@@ -333,6 +338,12 @@ mod tests {
         // the main domain counts its sub-domains, a sub-domain only itself
         f.shared.db.record_web_duration("https://example.com/", "", 300, at(5, 12)).unwrap();
         assert_eq!((sec(ReminderKind::Site, 2), sec(ReminderKind::Site, 1)), (3900, 3600));
+        // two sub-domains of a main domain that was never opened: each one alone
+        f.shared.db.record_web_duration("https://jira.corp.com/", "", 1200, at(5, 13)).unwrap();
+        f.shared.db.record_web_duration("https://wiki.corp.com/", "", 1100, at(5, 14)).unwrap();
+        assert_eq!((sec(ReminderKind::Site, 3), sec(ReminderKind::Site, 4)), (1200, 1100));
+        f.shared.db.record_web_duration("https://www.corp.com/", "", 60, at(5, 15)).unwrap();
+        assert_eq!((sec(ReminderKind::Site, 5), sec(ReminderKind::Site, 3)), (2360, 1200));
         for kind in [ReminderKind::App, ReminderKind::Site, ReminderKind::Category, ReminderKind::SiteCategory] {
             assert_eq!((sec(kind, 0), sec(kind, 99)), (0, 0), "{kind:?}");
         }
@@ -389,6 +400,12 @@ mod tests {
         let f = fixture(vec![]);
         let v = f.shared.reminder_infos(&[rule(1, ReminderKind::App, 2, 5), rule(2, ReminderKind::SiteCategory, 1, 5), rule(3, ReminderKind::Category, 9, 5)]).unwrap();
         assert_eq!(v.iter().map(|i| (i.id, i.name.as_str(), i.missing)).collect::<Vec<_>>(), [(1, "chat", false), (2, "视频", false), (3, "old name 3", true)]);
-        assert!(v.iter().all(|i| !i.fired && i.seconds == 0), "nothing recorded today");
+        assert!(v.iter().all(|i| !i.fired && i.seconds == 0 && !i.ignored), "nothing recorded today");
+        // an ignored app is not recorded, so its rule cannot fire; a category rule still can
+        let mut c = Config::default();
+        c.behavior.ignore_process_list = vec!["CHAT".into()];
+        f.shared.set_config(c);
+        let v = f.shared.reminder_infos(&[rule(1, ReminderKind::App, 2, 5), rule(2, ReminderKind::App, 1, 5), rule(3, ReminderKind::Category, 1, 5)]).unwrap();
+        assert_eq!(v.iter().map(|i| i.ignored).collect::<Vec<_>>(), [true, false, false]);
     }
 }

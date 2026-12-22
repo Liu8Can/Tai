@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "v
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, emojiIconFile, iconUrl, EMOJI_COUNT, type Category, type WebCategory } from "../lib/api";
 import { fail, loadCategories, state, toast } from "../lib/store";
+import { reminderNote } from "../lib/reminders";
 import { confirm } from "../lib/ui";
 import { normalizeColor, parseRgb, resolveColor } from "../lib/charts";
 import { oklch } from "../lib/palette";
@@ -132,7 +133,7 @@ async function remove() {
   // The imperative confirm dialog is mounted before us and would render underneath; hide ourselves meanwhile.
   suspended = true;
   open.value = false;
-  const ok = await confirm("删除分类", `确定删除「${v?.name ?? form.name}」吗？其中的${noun}将变为未分类。`, { ok: "删除", danger: true });
+  const ok = await confirm("删除分类", `确定删除「${v?.name ?? form.name}」吗？其中的${noun}将变为未分类${reminderNote(props.kind === "app" ? "app" : "site", form.id)}。`, { ok: "删除", danger: true });
   if (!ok) {
     open.value = true;
     await nextTick();

@@ -74,7 +74,7 @@ import {
 import { iconColor } from "../../lib/iconColor";
 import { fail, state, toast } from "../../lib/store";
 import { copyText, menu, openMenu } from "../../lib/ui";
-import { addDays, dur, parseYmd, selToQuery, spanDays, ymd, type Sel } from "../../lib/time";
+import { addDays, dur, parseYmd, selToQuery, spanDays, today, ymd, type Sel } from "../../lib/time";
 import Icon from "../Icon.vue";
 import { Button, Skeleton } from "../ui";
 import BatchBar from "./BatchBar.vue";
@@ -186,6 +186,8 @@ const rangeKey = (k: string, r: CatalogRange) => `${k}|${r.start}|${r.end}|${r.p
 const data = shallowRef<Record<CatalogTab, CatalogItem[] | null>>({ apps: null, sites: null });
 const loading = ref(false);
 const failed = ref(false);
+/** The rows were read while the period was still running. */
+let loadedLive = false;
 let seq = 0;
 
 async function fetchTab(tab: CatalogTab, force: boolean): Promise<CatalogItem[]> {
@@ -209,12 +211,14 @@ async function load(force = false, quiet = false) {
   const other: CatalogTab = tab === "apps" ? "sites" : "apps";
   if (force) cache.clear();
   const key = rangeKey(tab, rng.value);
+  const live = rng.value.live;
   if (!quiet && !cache.has(key)) loading.value = true;
   failed.value = false;
   try {
     const rows = await fetchTab(tab, false);
     if (my !== seq) return;
     data.value = { ...data.value, [tab]: rows };
+    loadedLive = live;
     loading.value = false;
     // the other tab's count (tab label) in the background — the count does not depend on the period, so fetch it only
     // once (every DB query shares one connection: a needless site_catalog per period step queues everything behind it)
@@ -260,11 +264,12 @@ watch(
     load(false);
   },
 );
-// live period: re-query on the tracker's tick
+// live period: re-query on the tracker's tick, and once more after it has ended (the time up to midnight)
 watch(
   () => state.tick,
   () => {
-    if (!rng.value.live) return;
+    const last = !rng.value.live;
+    if (last && !loadedLive) return;
     cache.clear();
     refreshSparks();
     load(false, true);
@@ -272,7 +277,11 @@ watch(
       if (ls.tab === "apps") loadCells(true);
       // pages: re-read the first page only at the top (no jump under the cursor)
       else if (scrollTop.value < 24) loadPages(true);
+      else if (last) loadPages(true, pages.value.length);
     }
+    // no tick comes for the tab / view that is not shown: it loads again when opened
+    if (last && (!feedMode.value || ls.tab === "sites")) cellsFor.value = "";
+    if (last && (!feedMode.value || ls.tab === "apps")) pagesFor.value = "";
   },
 );
 // ignore list changed elsewhere (context menu, settings) → the ignored flags change
@@ -398,7 +407,7 @@ const feedKey = computed(() => `${feedSpan.value.start}|${feedSpan.value.end}`);
 /** Search / 分类 on: page through the history in bigger steps (matches can be sparse). */
 const narrowed = computed(() => !!ls.q.trim() || ls.cat !== null);
 
-// 应用: (hour, app, seconds) cells of the whole span — small (a year ≈ 40k cells, < 100 ms)
+// 应用: (hour, app, seconds) cells of the whole span — small (a year ≈ 40k cells, < 100 ms). Finished spans are cached.
 const cellCache = new Map<string, AppHourCell[]>();
 const cells = shallowRef<AppHourCell[] | null>(null);
 const cellsFor = ref("");
@@ -416,10 +425,11 @@ async function loadCells(force = false) {
     return;
   }
   cellsLoading.value = true;
+  const finished = end < ymd(today());
   try {
     const v = await api.appHourCells(start, end);
     if (my !== cellSeq) return;
-    cellCache.set(key, v);
+    if (finished) cellCache.set(key, v);
     while (cellCache.size > 4) cellCache.delete(cellCache.keys().next().value!);
     cells.value = v;
     cellsFor.value = key;
@@ -653,8 +663,9 @@ function pageSub(p: WebHistoryRow): string {
   return t === sub.toLowerCase() || t === p.domain.toLowerCase() || t === pathOf(p.url, p.domain).toLowerCase() ? "" : sub;
 }
 
-/** 日均 in the tooltip of a feed row (its own time is one hour). */
-const avgTip = (it: CatalogItem) => (avgDays.value && it.period ? `\n${periodWord(props.sel)}日均 ${durShort(it.period / avgDays.value)}` : "");
+/** 日均 in the tooltip of a feed row (its own time is one hour). `who`: whose average, when the row is something else. */
+const avgTip = (it: CatalogItem, who = "") =>
+  avgDays.value && it.period ? `\n${who}${periodWord(props.sel)}日均 ${durShort(it.period / avgDays.value)}` : "";
 
 const headers = computed<Record<LayoutKey, string>>(() => ({
   cb: "",
@@ -1259,7 +1270,7 @@ defineExpose({ reload, focusSearch: () => toolbar.value?.focusSearch() });
                 :title="pageTitle(e.page)"
                 :sub="pageSub(e.page)"
                 :secs="e.secs"
-                :tip="`${pageTitle(e.page)}\n${e.urls.slice(0, 6).join('\n')}${e.urls.length > 6 ? `\n… 共 ${e.urls.length} 个网址` : ''}\n这一小时 ${dur(e.secs)}`"
+                :tip="`${pageTitle(e.page)}\n${e.urls.slice(0, 6).join('\n')}${e.urls.length > 6 ? `\n… 共 ${e.urls.length} 个网址` : ''}\n这一小时 ${dur(e.secs)}${e.item ? avgTip(e.item, '这个网站') : ''}`"
                 :selected="!!e.page.siteId && selected.has(e.page.siteId)"
                 :sel-mode="selected.size > 0"
                 :focused="(focused && kbd && kf === geo.rowOf[win.start + j]) || openedKey === e.key"

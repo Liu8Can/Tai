@@ -21,7 +21,7 @@ use crate::filter::Filter;
 use crate::reminders::{Fired, Notice};
 use crate::session::{Engine, Observation, Observed, Segment, State};
 #[cfg(windows)]
-use crate::session::PadWatch;
+use crate::session::{PadWatch, SAMPLE_FROM_MS};
 
 /// What the tracker is doing right now (for the UI).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -351,11 +351,11 @@ impl OsProbe {
     fn observe(&mut self, shared: &Shared, t: NaiveDateTime, paused: bool, sleep_watch: bool) -> Observation {
         let away_ms = shared.config.read().behavior.away_ms();
         let input_idle = crate::win::idle_millis();
-        // Gamepads are polled only near / past the away time and only when it matters (#99).
+        // Gamepads are polled only without keyboard / mouse input and only when it matters (#99).
         let idle = if paused || !sleep_watch {
             input_idle
         } else {
-            self.pads.idle_ms(crate::win::tick_millis(), input_idle, away_ms, crate::win::gamepad_packet)
+            self.pads.idle_ms(crate::win::tick_millis(), input_idle, crate::win::gamepad_state)
         };
         // While paused nothing is recorded, so skip the window/filter/audio work.
         let fg = if paused {
@@ -367,8 +367,8 @@ impl OsProbe {
                 Observed { process: f.process, exe_path: f.exe_path, trackable }
             })
         };
-        // Only sample audio / full-screen state when it matters (idle past the away time): both are system calls.
-        let idle_long = !paused && sleep_watch && idle >= away_ms;
+        // Only sample audio / full-screen state when it matters (idle for a while): both are system calls.
+        let idle_long = !paused && sleep_watch && idle >= away_ms.min(SAMPLE_FROM_MS);
         Observation {
             now: t,
             foreground: fg,

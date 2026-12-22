@@ -512,6 +512,10 @@ mod tests {
         let top = db.site_usage(d5, d5, None, 0).unwrap();
         assert_eq!(top.iter().map(|s| s.seconds).collect::<Vec<_>>(), [3600 + 600, 3600], "per site-hour cap");
         assert_eq!(db.site_usage_in_hour(dt("2026-01-05 10:00:00")).unwrap()[0].seconds, 3600);
+        // the overview heat card: the same per site-hour cap as the hour popover
+        let tops = db.hour_tops("site", d5, d5, "day").unwrap();
+        let cell = tops.rows[0].hours[10].as_ref().unwrap();
+        assert_eq!((cell.seconds, cell.total), (3600, 7200), "{cell:?}");
     }
 
     /// Sites tied on seconds keep a stable order (by id) so top-N lists, trends and

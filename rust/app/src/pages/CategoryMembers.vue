@@ -29,6 +29,7 @@ import {
 } from "../lib/categories";
 import { appItem, catalogRange, catOf, siteItem, type CatalogItem } from "../lib/catalog";
 import { fail, loadCategories, state, toast } from "../lib/store";
+import { reminderNote } from "../lib/reminders";
 import { isLiveRange, rangeOf, selFromQuery, selToQuery, ymd, type Period, type Sel } from "../lib/time";
 import { createCategory } from "../lib/newCategory";
 import { confirm, openMenu, type MenuEntry } from "../lib/ui";
@@ -100,6 +101,8 @@ const loaded = ref(false);
 const busy = ref(false);
 let seq = 0;
 let lastLoad = 0;
+/** The page was read while its period was still running. */
+let loadedLive = false;
 
 /** Zero catalogue rows for records that never had time (members "没用的也都列着", 成员数 含从没用过的). */
 async function loadAllRecords(): Promise<CatalogItem[]> {
@@ -142,6 +145,7 @@ async function load(silent = false) {
     lifelines.value = lf;
     loaded.value = true;
     lastLoad = Date.now();
+    loadedLive = range.live;
   } catch (e) {
     if (my === seq && !silent) fail(e);
   } finally {
@@ -154,7 +158,8 @@ watch(sel, () => load());
 watch(
   () => state.tick,
   () => {
-    if (live.value && Date.now() - lastLoad >= 60_000) load(true);
+    // a live period, and once more after it has ended
+    if ((live.value || loadedLive) && Date.now() - lastLoad >= 60_000) load(true);
   },
 );
 
@@ -307,7 +312,7 @@ async function removeCategory() {
   const c = cat.value;
   if (!c) return;
   const n = rows.value.reduce((s, r) => s + r.ids.length, 0);
-  const ok = await confirm(`删除「${c.name}」？`, `它的 ${n} 个${noun}会回到未分类`, { ok: "删除", danger: true });
+  const ok = await confirm(`删除「${c.name}」？`, `它的 ${n} 个${noun}会回到未分类${reminderNote(kind, c.id)}`, { ok: "删除", danger: true });
   if (!ok) return;
   try {
     if (kind === "app") await api.deleteCategory(c.id);

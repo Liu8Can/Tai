@@ -123,20 +123,24 @@ export const uid = (p = "tc") => `${p}${++uidN}`;
 
 // ------------------------------------------------------------------ loader
 
-/** Loads when `key()` changes and on the tracker tick while `live()`. Keeps the previous data while reloading. */
+/** Loads when `key()` changes and on the tracker tick while `live()` (once more after that has ended). Keeps the
+ *  previous data while reloading. */
 export function useChartData<T>(key: () => string, load: () => Promise<T>, live: () => boolean) {
   const data = shallowRef<T | null>(null) as Ref<T | null>;
   const loading = ref(false);
   const failed = ref(false);
   let ticket = 0;
   let dead = false;
+  let loadedLive = false;
   async function run() {
     const s = ++ticket;
+    const isLive = live();
     loading.value = true;
     try {
       const v = await load();
       if (s === ticket && !dead) {
         data.value = v;
+        loadedLive = isLive;
         failed.value = false;
       }
     } catch (e) {
@@ -152,7 +156,7 @@ export function useChartData<T>(key: () => string, load: () => Promise<T>, live:
   watch(
     () => state.tick,
     () => {
-      if (live()) void run();
+      if (live() || loadedLive) void run();
     },
   );
   onBeforeUnmount(() => (dead = true));

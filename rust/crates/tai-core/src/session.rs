@@ -21,6 +21,12 @@ pub const AUDIO_AWAY_AFTER: i64 = 2 * 60 * 60;
 pub const FLUSH_EVERY_SECS: i64 = 60;
 /// Idle this long at a flush point: the flushed segment ends at the last input instead of now.
 const FLUSH_IDLE_MS: u64 = 1000;
+/// The tracker measures sound and full screen from this idle time on (or from the away time when that is shorter), so
+/// a long away time does not hold back the minute-by-minute writes of a video or a game.
+pub const SAMPLE_FROM_MS: u64 = 60 * 1000;
+/// Before the away time, idle time is written up to now only after lasting sound: this many ticks with sound more than
+/// ticks without. A notification sound now and then must not turn silent idle minutes into use.
+const SOUND_TICKS: u32 = 30;
 /// A gap between ticks longer than this means the machine was suspended.
 pub const SUSPEND_GAP_SECS: i64 = 15;
 
@@ -75,6 +81,8 @@ struct Current {
     process: String,
     exe_path: String,
     start: NaiveDateTime,
+    /// Idle ticks with sound since `start`, less the silent ones after them (see [`SOUND_TICKS`]).
+    heard: u32,
 }
 
 #[derive(Debug)]
@@ -89,6 +97,8 @@ pub struct Engine {
     audio_since: Option<NaiveDateTime>,
     /// Start of the current Away / Locked / Paused stretch (the moment nothing is counted from), None while counting.
     asleep_since: Option<NaiveDateTime>,
+    /// Idle time was last written up to this moment (sound or full screen); an away stretch never starts before it.
+    idle_counted_to: Option<NaiveDateTime>,
     /// Suspend gap `(last tick, this tick)` detected by the latest [`Engine::tick`].
     gap: Option<(NaiveDateTime, NaiveDateTime)>,
 }
@@ -104,6 +114,7 @@ impl Default for Engine {
             paused: false,
             audio_since: None,
             asleep_since: None,
+            idle_counted_to: None,
             gap: None,
         }
     }
@@ -163,6 +174,7 @@ impl Engine {
         if let Some(last) = self.last_tick {
             if (o.now - last).num_seconds() > SUSPEND_GAP_SECS || o.now < last {
                 self.close(last.min(o.now), &mut out);
+                self.idle_counted_to = None;
                 if o.now > last {
                     self.gap = Some((last, o.now));
                 }
@@ -208,7 +220,7 @@ impl Engine {
                     // Silent idle: drop the idle minutes. Audio for 2 h (C# rule): count up to now.
                     let end = if o.audio_playing { o.now } else { o.now - Duration::milliseconds(o.idle_ms as i64) };
                     self.close(end, &mut out);
-                    self.asleep_since.get_or_insert(end);
+                    self.asleep_since.get_or_insert(self.idle_counted_to.map_or(end, |t| t.max(end)));
                     self.away = true;
                 }
                 return out;
@@ -232,7 +244,7 @@ impl Engine {
             (_, f) => {
                 self.close(o.now, &mut out);
                 if let Some(f) = f {
-                    self.current = Some(Current { process: f.process.clone(), exe_path: f.exe_path.clone(), start: o.now });
+                    self.current = Some(Current { process: f.process.clone(), exe_path: f.exe_path.clone(), start: o.now, heard: 0 });
                 }
             }
         }
@@ -240,16 +252,26 @@ impl Engine {
         // 6. Periodic flush of long sessions. While the user is silently idle, flush only up
         //    to the last input: if they turn out to be away, those seconds must not count (with a
         //    1 min away time even a few idle seconds matter). Nothing is lost: the tail is in the next segment.
+        //    With lasting sound or a full-screen game the idle time is use, so it is written up to now.
         if let Some(c) = &mut self.current {
-            let end = if o.sleep_watch && o.idle_ms >= FLUSH_IDLE_MS && !o.audio_playing && !o.fullscreen {
-                o.now - Duration::milliseconds(o.idle_ms as i64)
+            let idle = o.sleep_watch && o.idle_ms >= FLUSH_IDLE_MS;
+            if !idle {
+                c.heard = 0;
+            } else if o.audio_playing {
+                c.heard += 1;
             } else {
-                o.now
-            };
+                c.heard = c.heard.saturating_sub(1);
+            }
+            let sound = o.audio_playing && (o.idle_ms >= self.away_ms || c.heard >= SOUND_TICKS);
+            let end = if idle && !sound && !o.fullscreen { o.now - Duration::milliseconds(o.idle_ms as i64) } else { o.now };
             let secs = (end - c.start).num_seconds();
             if secs >= FLUSH_EVERY_SECS {
                 out.push(Segment { process: c.process.clone(), exe_path: c.exe_path.clone(), start: c.start, seconds: secs });
                 c.start = end;
+                c.heard = 0;
+                if idle && end == o.now {
+                    self.idle_counted_to = Some(end);
+                }
             }
         }
         out
@@ -272,17 +294,52 @@ impl Engine {
     }
 }
 
-/// Gamepad activity as input (#99). XInput reports a packet number per controller slot that changes whenever the
-/// controller state changes; a change since the last poll counts as input. Pure state: the tracker passes the
-/// clock and a reader for the slots, so the rules are unit-tested.
+/// Buttons, triggers and sticks of one controller as XInput reports them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PadState {
+    pub buttons: u16,
+    /// Left, right.
+    pub triggers: [u8; 2],
+    /// Left, right `(x, y)`.
+    pub sticks: [(i16, i16); 2],
+}
+
+impl PadState {
+    /// `XINPUT_GAMEPAD_TRIGGER_THRESHOLD`.
+    const TRIGGER_THRESHOLD: u8 = 30;
+    /// `XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE` / `XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE`.
+    const DEAD_ZONES: [i64; 2] = [7849, 8689];
+
+    /// The state with everything inside the dead zones set to rest: a controller lying on the desk keeps reporting
+    /// slightly different stick values, which are not input.
+    fn without_noise(mut self) -> Self {
+        for t in &mut self.triggers {
+            if *t <= Self::TRIGGER_THRESHOLD {
+                *t = 0;
+            }
+        }
+        for (s, zone) in self.sticks.iter_mut().zip(Self::DEAD_ZONES) {
+            let (x, y) = (s.0 as i64, s.1 as i64);
+            if x * x + y * y <= zone * zone {
+                *s = (0, 0);
+            }
+        }
+        self
+    }
+}
+
+/// Gamepad activity as input (#99). A controller state that differs from the last poll (leaving out the noise of
+/// resting sticks and triggers) counts as input. Pure state: the tracker passes the clock and a reader for the
+/// slots, so the rules are unit-tested.
 ///
-/// Polling only starts shortly before the away time is reached ([`PadWatch::LEAD_MS`], so the first poll that sets
-/// the baseline is not the same tick that would judge away) and stops as soon as keyboard / mouse input comes back.
-/// An empty slot (`XInputGetState` on it is slow) is retried every [`PadWatch::EMPTY_RETRY_MS`] only.
+/// Polling starts after a few seconds without keyboard / mouse input ([`PadWatch::START_MS`]), well before any away
+/// time, so a pause in the game around the away time is measured from the last gamepad input. It stops as soon as
+/// keyboard / mouse input comes back. An empty slot (`XInputGetState` on it is slow) is retried every
+/// [`PadWatch::EMPTY_RETRY_MS`] only.
 #[derive(Debug, Default)]
 pub struct PadWatch {
-    /// Last packet number per slot; None = not read yet in this idle stretch / no controller.
-    packets: [Option<u32>; PadWatch::SLOTS],
+    /// Last state per slot, without noise; None = not read yet in this idle stretch / no controller.
+    pads: [Option<PadState>; PadWatch::SLOTS],
     /// Monotonic ms before which an empty slot is not read again.
     retry_at: [u64; PadWatch::SLOTS],
     /// Monotonic ms of the last gamepad input seen in this idle stretch.
@@ -291,7 +348,7 @@ pub struct PadWatch {
 
 impl PadWatch {
     pub const SLOTS: usize = 4;
-    pub const LEAD_MS: u64 = 5_000;
+    pub const START_MS: u64 = 5_000;
     pub const EMPTY_RETRY_MS: u64 = 10_000;
 
     pub fn new() -> Self {
@@ -299,27 +356,27 @@ impl PadWatch {
     }
 
     /// Idle time with gamepad input taken into account: `min(input_idle_ms, time since the last gamepad input)`.
-    /// `now_ms` is a monotonic clock; `read(slot)` returns the slot's packet number, None when no controller is
-    /// connected there. `read` is only called while `input_idle_ms >= away_ms - LEAD_MS`.
-    pub fn idle_ms(&mut self, now_ms: u64, input_idle_ms: u64, away_ms: u64, mut read: impl FnMut(u32) -> Option<u32>) -> u64 {
-        if input_idle_ms < away_ms.saturating_sub(Self::LEAD_MS) {
+    /// `now_ms` is a monotonic clock; `read(slot)` returns the slot's state, None when no controller is connected
+    /// there. `read` is only called while `input_idle_ms >= START_MS`.
+    pub fn idle_ms(&mut self, now_ms: u64, input_idle_ms: u64, mut read: impl FnMut(u32) -> Option<PadState>) -> u64 {
+        if input_idle_ms < Self::START_MS {
             // Keyboard / mouse are in use: forget this stretch, start from a fresh baseline next time.
             *self = Self::default();
             return input_idle_ms;
         }
         for slot in 0..Self::SLOTS {
-            if self.packets[slot].is_none() && now_ms < self.retry_at[slot] {
+            if self.pads[slot].is_none() && now_ms < self.retry_at[slot] {
                 continue;
             }
-            match read(slot as u32) {
+            match read(slot as u32).map(PadState::without_noise) {
                 Some(p) => {
-                    if self.packets[slot].is_some_and(|old| old != p) {
+                    if self.pads[slot].is_some_and(|old| old != p) {
                         self.last_input = Some(now_ms);
                     }
-                    self.packets[slot] = Some(p);
+                    self.pads[slot] = Some(p);
                 }
                 None => {
-                    self.packets[slot] = None;
+                    self.pads[slot] = None;
                     self.retry_at[slot] = now_ms + Self::EMPTY_RETRY_MS;
                 }
             }
@@ -674,40 +731,61 @@ mod tests {
         assert_eq!(e.state(), State::Away);
     }
 
-    /// #99: gamepad packets that change count as input; empty slots are throttled; keyboard input resets the watch.
+    /// Slot 0 holds a controller with these buttons pressed, the other slots are empty.
+    fn pad(slot: u32, buttons: u16) -> Option<PadState> {
+        (slot == 0).then_some(PadState { buttons, ..Default::default() })
+    }
+
+    /// #99: controller states that change count as input; empty slots are throttled; keyboard input resets the watch.
     #[test]
     fn gamepad_activity_counts_as_input() {
-        let away = AWAY_AFTER_MS;
         let mut w = PadWatch::new();
         let reads = std::cell::RefCell::new(Vec::<u32>::new());
-        let mut packet = 100u32;
         // keyboard in use: no XInput calls at all
-        assert_eq!(w.idle_ms(1_000, 30_000, away, |s| { reads.borrow_mut().push(s); Some(packet) }), 30_000);
+        assert_eq!(w.idle_ms(1_000, 4_000, |s| { reads.borrow_mut().push(s); pad(s, 0) }), 4_000);
         assert!(reads.borrow().is_empty());
-        // shortly before the away time: polling starts, the first read is only the baseline
-        let pad = |slot: u32, p: u32| (slot == 0).then_some(p);
-        let base = away - PadWatch::LEAD_MS;
-        assert_eq!(w.idle_ms(10_000, base, away, |s| { reads.borrow_mut().push(s); pad(s, packet) }), base);
+        // a few seconds idle: polling starts, the first read is only the baseline
+        let base = PadWatch::START_MS;
+        assert_eq!(w.idle_ms(10_000, base, |s| { reads.borrow_mut().push(s); pad(s, 0) }), base);
         assert_eq!(*reads.borrow(), [0, 1, 2, 3]);
-        // stick moved: input at 11 s
-        packet += 1;
+        // button pressed: input at 11 s
         reads.borrow_mut().clear();
-        assert_eq!(w.idle_ms(11_000, base + 1_000, away, |s| { reads.borrow_mut().push(s); pad(s, packet) }), 0);
+        assert_eq!(w.idle_ms(11_000, base + 1_000, |s| { reads.borrow_mut().push(s); pad(s, 1) }), 0);
         assert_eq!(*reads.borrow(), [0], "empty slots wait 10 s");
         // no change: idle grows from the last pad input
-        assert_eq!(w.idle_ms(14_000, base + 4_000, away, |s| pad(s, packet)), 3_000);
+        assert_eq!(w.idle_ms(14_000, base + 4_000, |s| pad(s, 1)), 3_000);
         // empty slots are read again after 10 s
         reads.borrow_mut().clear();
-        w.idle_ms(20_000, base + 10_000, away, |s| { reads.borrow_mut().push(s); pad(s, packet) });
+        w.idle_ms(20_000, base + 10_000, |s| { reads.borrow_mut().push(s); pad(s, 1) });
         assert_eq!(*reads.borrow(), [0, 1, 2, 3]);
-        // keyboard back: reset; the next stretch starts from a fresh baseline (an old packet change is not input)
-        assert_eq!(w.idle_ms(30_000, 0, away, |s| pad(s, packet)), 0);
-        packet += 5;
-        assert_eq!(w.idle_ms(40_000, base, away, |s| pad(s, packet)), base);
+        // keyboard back: reset; the next stretch starts from a fresh baseline (an old change is not input)
+        assert_eq!(w.idle_ms(30_000, 0, |s| pad(s, 1)), 0);
+        assert_eq!(w.idle_ms(40_000, base, |s| pad(s, 2)), base);
         // controller unplugged: no input, idle is the keyboard idle again
         let mut w = PadWatch::new();
-        assert_eq!(w.idle_ms(0, away, away, |_| None), away);
-        assert_eq!(w.idle_ms(1_000, away + 1_000, away, |_| None), away + 1_000);
+        assert_eq!(w.idle_ms(0, base, |_| None), base);
+        assert_eq!(w.idle_ms(1_000, base + 1_000, |_| None), base + 1_000);
+    }
+
+    /// A controller lying on the desk reports slightly different values all the time: that is not input.
+    #[test]
+    fn resting_gamepad_is_not_input() {
+        let mut w = PadWatch::new();
+        let rest = |i: i64| PadState {
+            triggers: [(i % 3) as u8, 0],
+            sticks: [(900 + (i % 7) as i16 * 40, -1200), (-(i % 5) as i16 * 100, 3000)],
+            ..Default::default()
+        };
+        for i in 5..400i64 {
+            let ms = i as u64 * 1000;
+            assert_eq!(w.idle_ms(ms, ms, |s| (s == 0).then(|| rest(i))), ms);
+        }
+        // the stick pushed out of the dead zone, then a trigger pulled: input
+        let pushed = PadState { sticks: [(20_000, 0), (0, 0)], ..Default::default() };
+        assert_eq!(w.idle_ms(400_000, 400_000, |s| (s == 0).then_some(pushed)), 0);
+        assert_eq!(w.idle_ms(401_000, 401_000, |s| (s == 0).then_some(PadState { triggers: [0, 200], ..pushed })), 0);
+        // corners do not overflow
+        assert_eq!(PadState { sticks: [(i16::MIN, i16::MIN); 2], ..Default::default() }.without_noise().sticks[0], (i16::MIN, i16::MIN));
     }
 
     /// End to end with the engine: a gamer using only the controller is never away.
@@ -719,13 +797,69 @@ mod tests {
         for i in 0..900i64 {
             let mut o = obs("10:00:00", Some("game"));
             o.now += Duration::seconds(i);
-            // packet changes every 20 s
-            let p = (i / 20) as u32;
-            o.idle_ms = w.idle_ms(i as u64 * 1000, i as u64 * 1000, e.away_ms(), |s| (s == 0).then_some(p));
+            // a button changes every 20 s
+            o.idle_ms = w.idle_ms(i as u64 * 1000, i as u64 * 1000, |s| pad(s, (i / 20) as u16));
             segs.extend(e.tick(&o));
         }
         assert_eq!(e.state(), State::Tracking);
         segs.extend(e.finish(t("10:15:00")));
         assert_eq!(total(&segs, "game"), 900);
+    }
+
+    /// Constant controller play with a short pause exactly around the away time: idle counts from the last gamepad
+    /// input, not from the last key press.
+    #[test]
+    fn gamepad_pause_at_the_away_time_is_not_away() {
+        let mut e = Engine::new();
+        let mut w = PadWatch::new();
+        let mut segs = Vec::new();
+        for i in 0..900i64 {
+            let mut o = obs("10:00:00", Some("game"));
+            o.now += Duration::seconds(i);
+            let p = if (292..=304).contains(&i) { 291 } else { i };
+            o.idle_ms = w.idle_ms(i as u64 * 1000, i as u64 * 1000, |s| pad(s, p as u16));
+            segs.extend(e.tick(&o));
+            assert_eq!(e.state(), State::Tracking, "second {i}");
+        }
+        segs.extend(e.finish(t("10:15:00")));
+        assert_eq!(total(&segs, "game"), 900);
+    }
+
+    /// A video under a long away time is written every minute, not only once the away time is reached, and stays
+    /// counted when it ends before that.
+    #[test]
+    fn sound_before_the_away_time_is_written_as_it_plays() {
+        let mut e = Engine::new();
+        e.set_away_ms(30 * 60_000);
+        // no input from 10:00:00 on, sound until 10:20:00
+        let playing = |o: &mut Observation, i: i64| {
+            app_a(o);
+            o.idle_ms = (i * 1000) as u64;
+            o.audio_playing = o.idle_ms >= SAMPLE_FROM_MS && i < 1200;
+        };
+        let mut segs = run(&mut e, "10:00:00", 600, playing);
+        assert!(segs.len() >= 8 && total(&segs, "a") >= 530, "{} segments, {} s", segs.len(), total(&segs, "a"));
+        // silence from 10:20:00: away at 10:30:00, the video stays, the silent minutes do not count
+        segs.extend(run(&mut e, "10:10:00", 1201, |o, i| playing(o, i + 600)));
+        assert_eq!(e.state(), State::Away);
+        let counted = total(&segs, "a");
+        assert!((1140..=1200).contains(&counted), "{counted}");
+        assert_eq!(e.asleep_since(), Some(t("10:00:00") + Duration::seconds(counted)), "browser time is cut at the same moment");
+    }
+
+    /// Notification sounds (3 s every half minute, 60 s in all) while silently idle add nothing.
+    #[test]
+    fn short_sounds_do_not_count_idle_minutes() {
+        let mut e = Engine::new();
+        e.set_away_ms(10 * 60_000);
+        let mut segs = run(&mut e, "10:00:00", 701, |o, i| {
+            app_a(o);
+            o.idle_ms = if i > 100 { ((i - 100) * 1000) as u64 } else { 0 };
+            o.audio_playing = o.idle_ms >= SAMPLE_FROM_MS && i % 30 < 3 && i < 690;
+        });
+        assert_eq!(e.state(), State::Away);
+        assert_eq!(e.asleep_since(), Some(t("10:01:40")));
+        segs.extend(e.finish(t("10:11:41")));
+        assert_eq!(total(&segs, "a"), 100);
     }
 }
