@@ -800,7 +800,8 @@ function aMovers(_c: InsightCtx, d: D): Cand[] {
     const p = { name, dur: tot(xv), vs: vs(xv, bv, d.ref) };
     const usual = { dur: tot(bv) };
     let headline: string;
-    if (roll) headline = t("ins.app.roll", p);
+    if (xv <= 0) headline = t(roll ? "ins.app.zero.roll" : cm.mode === "week" ? "ins.app.zero.period" : "ins.app.zero", { name, period: d.pnounIn });
+    else if (roll) headline = t("ins.app.roll", p);
     else if (cm.mode === "week") headline = t("ins.app.period", { ...p, period: d.pnounIn });
     else if (up) headline = part ? t("ins.app.up.part", { ...p, part }) : t("ins.app.up", p);
     else headline = t(vsStep(xv, bv) === "none" ? "ins.app.none" : "ins.app.down", p);

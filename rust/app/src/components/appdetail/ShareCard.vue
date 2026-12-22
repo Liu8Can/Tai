@@ -66,7 +66,22 @@ function layout(w: number, h: number): L {
   if (med.value != null) {
     const ym = yv(med.value);
     S.push({ t: "l", x1: GL, x2: GL + plotW, y1: ym, y2: ym, cls: "ref" });
-    S.push({ t: "x", x: GL + 4, y: ym - 4, s: t("detail.usualPct", { p: Math.round(med.value) }), cls: "ph halo" });
+    // its name goes where neither the line nor a dot is; without such a place the chip in the header is enough
+    const s = t("detail.usualPct", { p: Math.round(med.value) });
+    const nw = tw(s, 10);
+    const slot = plotW / Math.max(1, n);
+    const free = (x: number, y: number) => {
+      for (let q = x - 6; q <= x + nw + 6; q += 3) {
+        const f = Math.min(n - 1, Math.max(0, (q - GL) / slot - 0.5));
+        const i = Math.min(n - 1, Math.floor(f));
+        const j = Math.min(n - 1, i + 1);
+        const line = yv(sh.value[i] + (sh.value[j] - sh.value[i]) * (f - i));
+        if (line > y - 17 && line < y + 8) return false;
+      }
+      return true;
+    };
+    const at = [ym - 4, ym + 12].flatMap((y) => pts.map((_, i) => ({ x: GL + 4 + slot * i, y }))).find((p) => p.x + nw < GL + plotW && p.y < bot - 2 && free(p.x, p.y));
+    if (at) S.push({ t: "x", ...at, s, cls: "ph halo" });
   }
   if (n) S.push({ t: "p", d: "M" + pts.map((_, i) => `${xi(i).toFixed(1)},${yv(sh.value[i]).toFixed(1)}`).join(" L"), fill: "none", stroke: mix(props.color, 60), sw: 1.6, join: "round" });
   const hmax = Math.max(1, ...pts.map((p) => p.secs));

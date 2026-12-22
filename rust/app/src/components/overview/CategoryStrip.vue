@@ -10,7 +10,7 @@ import type { AppUsage, CategoryTotal } from "../../lib/api";
 import { state } from "../../lib/store";
 import { displayName } from "../../lib/actions";
 import { hexToOklch, oklch } from "../../lib/palette";
-import { esc, hideTip, showTip, tip, tipAppRow, tipDivider, tipRow } from "../../lib/charts";
+import { esc, hideTip, showTip, textPx, tip, tipAppRow, tipDivider, tipRow } from "../../lib/charts";
 import AppIcon from "../AppIcon.vue";
 import { useSize } from "./useSize";
 import { sum } from "./data";
@@ -190,7 +190,9 @@ function segsOf(m: Map<number, number>): Seg[] {
 }
 const mainSegs = computed(() => segsOf(cur.value));
 const usualSegs = computed(() => segsOf(usualCut.value));
-const barW = computed(() => Math.max(0, W.value - (compact.value ? 0 : 30)));
+/** width of the labels in front of the bars: two Chinese characters, more for longer words (Yesterday) */
+const lbW = computed(() => Math.max(24, ...[props.label, t("detail.usual")].map((s) => Math.ceil(textPx(s, "400 11px")))));
+const barW = computed(() => Math.max(0, W.value - (compact.value ? 0 : lbW.value + 6)));
 /** rough text width at 11.5px (CJK ≈ 11.5, other ≈ 6.5) */
 const textW = (s: string) => [...s].reduce((w, c) => w + (c.codePointAt(0)! > 0x2e80 ? 11.5 : 6.5), 0);
 const showLabel = (s: Seg) => s.share * barW.value >= textW(s.name) + 16;
@@ -331,7 +333,7 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
       <template v-else>
         <div class="cs-strip" @mouseleave="leave">
           <div class="cs-line">
-            <span v-if="!compact" class="cs-lb">{{ label }}</span>
+            <span v-if="!compact" class="cs-lb" :style="{ width: lbW + 'px' }">{{ label }}</span>
             <div class="cs-bar" :style="{ height: barH + 'px' }">
               <div
                 v-for="s in mainSegs"
@@ -348,7 +350,7 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
             </div>
           </div>
           <div v-if="!compact" class="cs-line u">
-            <span class="cs-lb">{{ t("detail.usual") }}</span>
+            <span class="cs-lb" :style="{ width: lbW + 'px' }">{{ t("detail.usual") }}</span>
             <div class="cs-bar thin">
               <div v-for="s in usualSegs" :key="s.id" class="cs-seg" :class="{ uc: s.id === 0, dim: dimSeg(s.id) }" :style="segStyle(s, true)" />
             </div>
@@ -441,7 +443,6 @@ const ariaOf = (r: Row) => `${r.name} ${tot(r.x)} ${word(r)}`;
 }
 .cs-lb {
   flex: none;
-  width: 24px;
   font-size: 11px;
   line-height: 14px;
   color: var(--muted-foreground);

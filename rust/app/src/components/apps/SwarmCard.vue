@@ -107,8 +107,8 @@ const foot = computed(() => {
   const tot = Math.max(1, sumSec(d.all));
   const share = Math.round((100 * sumSec(z[2])) / tot);
   const big = z[2].length ? tn(`apps.swarm.big.${props.kind}`, z[2].length, { p: share }) : tx(`apps.swarm.noBig.${props.kind}`);
-  const small = tn(props.kind === "app" && z[0].length ? "apps.swarm.smallWhy" : "apps.swarm.small", z[0].length, { dur: durShort(sumSec(z[0])) });
-  const s = big + tx("common.semiSep") + small;
+  const small = z[0].length ? tn(props.kind === "app" ? "apps.swarm.smallWhy" : "apps.swarm.small", z[0].length, { dur: durShort(sumSec(z[0])) }) : "";
+  const s = [big, small].filter(Boolean).join(tx("common.semiSep"));
   return d.hidden ? `${s} · ${tn("apps.swarm.tiny", d.hidden)}` : s;
 });
 

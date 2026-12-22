@@ -50,7 +50,8 @@ function layout(bw: number, bh: number): Out {
     o.S.push({ t: "x", x: bw / 2, y: bh / 2, s: t("cats.events.none"), a: "middle", cls: "ph" });
     return o;
   }
-  const RH = (bh - AXIS_H) / n;
+  // few events stay together at the top
+  const RH = Math.min(84, (bh - AXIS_H) / n);
   const first = line.first.slice(0, 7);
   const last = line.last.slice(0, 7);
   const nm = Math.max(1, monthIdx(first, last) + 1);
@@ -90,7 +91,8 @@ function layout(bw: number, bh: number): Out {
     const ser = e.series;
     const mx = Math.max(1, ...ser);
     const by = cy + 13;
-    const hh = RH - 14;
+    // from cy + 13 up: more than 40 px would leave the row
+    const hh = Math.min(40, RH - 14);
     MS.forEach((mo, j) => {
       const v = ser[monthIdx(line.month0, mo)] ?? 0;
       if (v <= 0) return;

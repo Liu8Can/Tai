@@ -5,7 +5,7 @@
 // items (topped up with 30-day regulars so low-data days are never blank), a hairline, then 2–3 很久没用 rows (faded,
 // `2025/8 后没再用`). Dashed end line at the period end (`12/14` / `现在`); 月/年 shade the period. X axis from the first
 // recorded month, year ticks + half-year dotted lines.
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import AppIcon from "../AppIcon.vue";
 import ChartShell from "./ChartShell.vue";
@@ -14,7 +14,7 @@ import { t, tn } from "../../i18n";
 import { dateText } from "../../i18n/fmt";
 import { api, type CatalogKind, type Lifeline } from "../../lib/api";
 import { durShort, STALE_DAYS } from "../../lib/catalog";
-import { hideTip, showTip, tip, tipIconTitle, tipRow } from "../../lib/charts";
+import { hideTip, showTip, textPx, tip, tipIconTitle, tipRow } from "../../lib/charts";
 import { itemColor } from "../../lib/iconColor";
 import { addDays, parseYmd, rangeOf, today, ymd, type Sel } from "../../lib/time";
 import { dayDiff, fitText, mdText, metaOf, openItem, periodFacts, textW, uid, usageOf, useChartData, type Item } from "./chartData";
@@ -67,7 +67,13 @@ const { data, loading } = useChartData<Data>(
 );
 
 const narrow = computed(() => ww.value < 1200);
-const desc = computed(() => t(narrow.value ? "apps.life.descShort" : "apps.life.desc", { period: pf.value.within }));
+const shell = ref<{ w: number; h: number } | null>(null);
+/** the short form where the long one would run into the column heads on the right */
+const desc = computed(() => {
+  const full = t("apps.life.desc", { period: pf.value.within });
+  const room = (shell.value?.w || Infinity) - RG;
+  return narrow.value || textPx(full, "400 11px") > room ? t("apps.life.descShort", { period: pf.value.within }) : full;
+});
 
 const thisYear = () => today().getFullYear();
 const ymText = (d: string | Date) => dateText("date.ymNum", d);
@@ -233,7 +239,7 @@ const open = (it: Item) => openItem(router, it.kind, it.id, props.sel);
 </script>
 
 <template>
-  <ChartShell :title="t('apps.life.title')" :desc="desc" :foot="foot" :busy="loading">
+  <ChartShell ref="shell" :title="t('apps.life.title')" :desc="desc" :foot="foot" :busy="loading">
     <template #default="{ w, h }">
       <div v-if="data && !data.act.length && !data.stp.length" class="empty">{{ t(`apps.life.none.${kind}`) }}</div>
       <template v-else-if="data">

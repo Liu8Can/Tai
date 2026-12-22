@@ -850,7 +850,7 @@ function openHour(date: string, hour: number) {
       </BCard>
 
       <!-- B · 分类 -->
-      <BCard class="cb" :title="tx('common.category')">
+      <BCard class="cb" :title="tx('nav.categories')">
         <template #right>
           <span v-if="loaded" class="ins-basis">{{ catNote }}</span>
         </template>

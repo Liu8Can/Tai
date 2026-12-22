@@ -159,17 +159,23 @@ function layout(pw: number, ph: number): Out {
     if ((n - 1 - i) % stepm !== 0) return;
     o.S.push({ t: "x", x: xm(i), y: ph - 4, s: dateText(mm !== 1 ? "date.m" : "date.yShort", m.month), a: "middle", cls: i === n - 1 ? "ax b" : "ax" });
   });
-  // layer names at the thickest month
-  for (const k of order) {
+  // layer names at the thickest month, or at the next one where no other name is; the thickest layers first
+  const named: { x: number; y: number; w: number }[] = [];
+  const thick = (k: number | "rest", i: number) => bands.get(k)!.hi[i] - bands.get(k)!.lo[i];
+  const inner = M.map((_, i) => i).slice(1, Math.max(2, n - 1));
+  const top = new Map(order.map((k) => [k, Math.max(...inner.map((i) => thick(k, i)))]));
+  for (const k of [...order].sort((a, b) => top.get(b)! - top.get(a)!)) {
     const b = bands.get(k)!;
-    let bi = 1;
-    for (let i = 1; i < n - 1; i++) if (b.hi[i] - b.lo[i] > b.hi[bi] - b.lo[bi]) bi = i;
-    const th = (b.hi[bi] - b.lo[bi]) * plotH;
     const name = layerName(k);
     const nw = tw(name, 11);
-    if (th >= 15 && nw < (0.9 * plotW) / 3) {
-      const xx = Math.min(Math.max(xm(bi), GL + nw / 2 + 2), GL + plotW - nw / 2 - 2);
-      o.S.push({ t: "x", x: xx, y: yv((b.lo[bi] + b.hi[bi]) / 2) + 4, s: name, a: "middle", cls: k === 0 ? "bl m" : "bl halo2" });
+    if (nw >= (0.9 * plotW) / 3) continue;
+    for (const i of [...inner].sort((p, q) => thick(k, q) - thick(k, p) || p - q)) {
+      if (thick(k, i) * plotH < 15) break;
+      const at = { x: Math.min(Math.max(xm(i), GL + nw / 2 + 2), GL + plotW - nw / 2 - 2), y: yv((b.lo[i] + b.hi[i]) / 2) + 4, w: nw };
+      if (named.some((q) => Math.abs(q.y - at.y) < 13 && Math.abs(q.x - at.x) < (q.w + nw) / 2 + 4)) continue;
+      named.push(at);
+      o.S.push({ t: "x", x: at.x, y: at.y, s: name, a: "middle", cls: k === 0 ? "bl m" : "bl halo2" });
+      break;
     }
   }
   // right end: classified share of the last month
