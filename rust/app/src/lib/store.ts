@@ -3,7 +3,7 @@ import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { applyCorners } from "./corners";
-import { api, dataGen, isTauri, type BackupStatus, type Category, type Config, type Live, type Release, type Status, type TitleRule, type WebCategory } from "./api";
+import { api, dataGen, isTauri, type BackupStatus, type Category, type Config, type Live, type Status, type TitleRule, type Update, type WebCategory } from "./api";
 import { backupWarning } from "./backup";
 import { errText } from "./err";
 import { logError } from "./errlog";
@@ -22,8 +22,8 @@ export const state = reactive({
   /** Bumped whenever the tracker writes data; pages re-query on change. */
   tick: 0,
   dark: false,
-  /** A newer version of Tai (null = none known): dot on 设置, 打开下载页 in 设置 › 关于. */
-  update: null as Release | null,
+  /** A newer version of Tai (null = none known): its dialog and the dot on 设置 (lib/update.ts). */
+  update: null as Update | null,
   backup: null as BackupStatus | null,
 });
 
@@ -43,6 +43,8 @@ export interface UndoToast {
   undo: () => Promise<void> | void;
   /** Another text on the button than 撤销. */
   label?: string;
+  /** It stays until it is closed: a notice or a question, not something that was done. */
+  sticky?: boolean;
   at?: { left: number; bottom: number; width: number };
 }
 export const undoToast = ref<UndoToast | null>(null);
@@ -61,7 +63,7 @@ export function toastUndo(text: string, undo: () => Promise<void>, at?: UndoToas
 }
 /** The same bar with a button of its own; `sticky`: it stays until it is closed. */
 export function toastAction(text: string, label: string, run: UndoToast["undo"], sticky = false) {
-  showUndo({ text, label, undo: run }, sticky ? undefined : 8000);
+  showUndo({ text, label, undo: run, sticky }, sticky ? undefined : 8000);
 }
 /** Run what the button of the current undo toast does (the toast closes first, errors go to `fail`). */
 export async function runUndo() {
@@ -105,8 +107,11 @@ export async function saveConfig(c: Config) {
   const saved: Config = JSON.parse(JSON.stringify(c));
   // `c` can be older than the notice about window titles; the shell keeps it as well.
   if (before?.Behavior.IsTitleNoticeShown) saved.Behavior.IsTitleNoticeShown = true;
-  // the shell takes these from `setLive` only
-  if (state.config) saved.Live = state.config.Live;
+  // the shell takes these from `setLive` and `setUpdateCheck` only
+  if (state.config) {
+    saved.Live = state.config.Live;
+    saved.General.CheckUpdateOnStart = state.config.General.CheckUpdateOnStart;
+  }
   state.config = saved;
   if (c.General.Language !== before?.General.Language) await loadLanguage();
 }
@@ -281,7 +286,7 @@ export async function boot() {
     }, 800);
   });
   // The check after starting comes ~30 s later; what an earlier one found is known at once.
-  await listen<Release>("tai://update", (e) => (state.update = e.payload));
+  await listen<Update>("tai://update", (e) => (state.update = e.payload));
   state.update = await api.knownUpdate();
   await listen<BackupStatus>("tai://backup", (e) => (state.backup = e.payload));
   state.backup = await api.backupStatus();

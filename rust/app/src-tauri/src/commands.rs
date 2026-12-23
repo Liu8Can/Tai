@@ -58,9 +58,8 @@ pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R
     let old = {
         let _w = st.config_write.lock();
         let old = st.shared.config.read().clone();
-        // The page saves the copy it holds, which may be older than the notice and the switches of the live displays.
-        config.behavior.is_title_notice_shown |= old.behavior.is_title_notice_shown;
-        config.live = old.live.clone();
+        // The page saves the copy it holds, which may be older than the notice and the switches with their own commands.
+        config.keep_switches(&old);
         config.save(&st.config_path).map_err(e("save_config"))?;
         st.shared.set_config(config.clone());
         old
@@ -617,6 +616,7 @@ pub fn title_notice_shown(st: State<AppState>) -> R<Config> {
         config.save(&st.config_path).map_err(e("title_notice_shown"))?;
         log::info!("window titles: the user was told");
         st.shared.set_config(config.clone());
+        crate::update::ask_next_time();
     }
     Ok(config)
 }

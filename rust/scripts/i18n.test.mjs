@@ -152,6 +152,25 @@ test('language of the chart library', async () => {
   assert.deepEqual(got, ['en EN', 'qps EN', 'zh-CN ZH']);
 });
 
+test('release notes', async () => {
+  const { releaseNotes } = await ui.load('lib/notes.ts');
+  const md = [
+    '> **投票** / Vote', '', '## 新功能', '', '- **合并**：右键（[#440](https://github.com/o/r/issues/440)）', '', '  备份在 `Data\\backup`', '',
+    '## 改进', '', '- a', '- <b>b</b>', '', '## What’s new in English', '', '- **Merge**: right-click', '', '## 下载 / Download', '', '- x.exe',
+  ].join('\r\n');
+  const show = (l) => l.map((b) => `${b.kind}${b.sub ? '+' : ''} ${b.text.map((x) => (x.url ? `<${x.t}|${x.url}>` : x.code ? `\`${x.t}\`` : x.b ? `*${x.t}*` : x.t)).join('')}`);
+  assert.deepEqual(show(releaseNotes(md, 'zh-CN')), [
+    'h 新功能', 'li *合并*：右键（<#440|https://github.com/o/r/issues/440>）', 'p+ 备份在 `Data\\backup`', 'h 改进', 'li a', 'li <b>b</b>',
+  ]);
+  assert.deepEqual(show(releaseNotes(md, 'en')), ['li *Merge*: right-click']);
+  // written another way: everything there is
+  assert.deepEqual(show(releaseNotes('Fixes\n\n---\n* one\n1. two [bad](javascript:x)', 'en')), ['p Fixes', 'li one', 'li two [bad](javascript:x)']);
+  assert.deepEqual(show(releaseNotes('## 新功能\n- a\n## 下载\n- b', 'en')), ['h 新功能', 'li a']);
+  assert.deepEqual(show(releaseNotes('> vote\n## What’s new in English\n- a\n## Download\n- b', 'zh-CN')), ['h What’s new in English', 'li a']);
+  assert.deepEqual(show(releaseNotes('- [w](https://x.org/a_(b)) (see [c](http://d.org/e))', 'en')), ['li <w|https://x.org/a_(b)> (see <c|http://d.org/e>)']);
+  assert.deepEqual(releaseNotes('', 'zh-CN'), []);
+});
+
 test('errors', async () => {
   const { errText } = await ui.load('lib/err.ts');
   assert.equal(errText('{"args":{},"code":"nameTaken"}'), '分类名称已存在');

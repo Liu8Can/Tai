@@ -78,6 +78,7 @@ import { periodIn, periodRef, vsPrev } from "../../lib/period";
 import { addDays, dur, parseYmd, selToQuery, spanDays, today, ymd, type Sel } from "../../lib/time";
 import Icon from "../Icon.vue";
 import { Button, Skeleton } from "../ui";
+import { openPopovers } from "../ui/dialogs";
 import BatchBar from "./BatchBar.vue";
 import CatalogRow, { type RowCtx } from "./CatalogRow.vue";
 import CatalogToolbar from "./CatalogToolbar.vue";
@@ -1002,6 +1003,8 @@ async function openCat(r: CatalogItem, el: HTMLElement, key = r.kind + r.id) {
 function closeCat() {
   catPop.value = null;
 }
+const catMe = Symbol();
+watch(catPop, (p) => (p ? openPopovers.add(catMe) : openPopovers.delete(catMe)));
 function onDocDown(e: PointerEvent) {
   if (catPop.value && !catPanel.value?.contains(e.target as Node)) {
     const cell = (e.target as HTMLElement).closest?.(".c.cat, .frow .cat");
@@ -1020,6 +1023,7 @@ onMounted(() => {
   window.addEventListener("resize", closeCat);
 });
 onBeforeUnmount(() => {
+  openPopovers.delete(catMe);
   window.removeEventListener("pointerdown", onDocDown, true);
   window.removeEventListener("keydown", onDocKey, true);
   window.removeEventListener("resize", closeCat);

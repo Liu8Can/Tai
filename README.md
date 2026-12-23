@@ -242,7 +242,7 @@ The installer is `rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`, 
 
 - Everything is stored in the program folder on your PC, in `Data\data.db` (SQLite, not encrypted) and `Data\AppConfig.json`
 - Window titles (such as document or chat names) are stored only on this PC. You can turn this off in Settings or exclude single apps. Browsers and password managers are left out by default. Automatic backups contain no window titles; exported CSV and category files may
-- Tai goes online in two cases only: to download website icons when website tracking is on, and to ask GitHub for the latest version number when you click “Check for updates” or turn on “Check on start” (off by default)
+- Tai goes online in two cases only: to download website icons when website tracking is on, and to ask GitHub for the latest version and its release notes when you click “Check for updates” or turn on “Check on start” (off by default)
 - Tai does not collect or upload anything about you
 - The browser extension talks only to Tai on the same PC
 

@@ -5,10 +5,12 @@ import LegacyImport from "./components/LegacyImport.vue";
 import NewCategoryHost from "./components/NewCategoryHost.vue";
 import MergeDialog from "./components/MergeDialog.vue";
 import ReminderDialog from "./components/ReminderDialog.vue";
+import UpdateDialog from "./components/UpdateDialog.vue";
 import { isTauri } from "./lib/api";
 import { mergeReq } from "./lib/mergeApps";
 import { reminderReq } from "./lib/reminders";
 import { watchTitleNotice } from "./lib/titles";
+import { updateReq, watchUpdates } from "./lib/update";
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
@@ -18,7 +20,10 @@ const content = ref<HTMLElement | null>(null);
 // One-screen pages (route meta.fit) get no reserved scrollbar gutter: otherwise their right margin is 8 px wider than
 // the left one. They still scroll (scrollbar only when needed) if the window is shorter than their minimum height.
 const route = useRoute();
-if (isTauri) watchTitleNotice(useRouter());
+if (isTauri) {
+  watchTitleNotice(useRouter());
+  watchUpdates();
+}
 const fit = computed(() => !!route.meta.fit);
 watch(
   () => route.path,
@@ -43,6 +48,7 @@ watch(
     <NewCategoryHost />
     <ReminderDialog v-if="reminderReq" />
     <MergeDialog v-if="mergeReq" />
+    <UpdateDialog v-if="updateReq" :key="updateReq.version" />
   </div>
 </template>
 

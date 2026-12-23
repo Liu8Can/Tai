@@ -204,7 +204,8 @@ export interface RulePreview { matched: number; hits: RuleHit[] }
 export interface SavedCategory { id: number; moved: number[] }
 
 /** A published version newer than the running one, and its download page (检查更新). */
-export interface Release { version: string; url: string }
+/** A newer version. `notes` = Markdown in both languages (lib/notes.ts); `told`: its dialog was open already. */
+export interface Update { version: string; url: string; notes: string; current: string; told: boolean; skipped: boolean }
 
 export interface Link { Name: string; ProcessList: string[] }
 /** App and site categories are separate tables: `category` = app category, `siteCategory` = site category. */
@@ -690,7 +691,7 @@ export const api = {
   setPaused: (paused: boolean) => call<Status>("set_paused", { paused }),
   config: () => call<Config>("get_config"),
   uiLanguage: () => call<UiLanguage>("ui_language"),
-  /** Everything but `Live`. */
+  /** Everything but `Live` and `General.CheckUpdateOnStart`. */
   saveConfig: (config: Config) => call<void>("save_config", { config }),
   setLive: (patch: Partial<Live>) => call<Live>("set_live", { patch }),
   reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
@@ -860,9 +861,15 @@ export const api = {
   openUrl: (url: string) => call<void>("open_url", { url }),
   quit: () => call<void>("quit"),
   /** Ask GitHub now; null = up to date. */
-  checkUpdate: () => call<Release | null>("check_update"),
+  checkUpdate: () => call<Update | null>("check_update"),
   /** The newer version found by the last check after starting (no request); null while that check is off. */
-  knownUpdate: () => call<Release | null>("known_update"),
+  knownUpdate: () => call<Update | null>("known_update"),
+  updateTold: (version: string) => call<void>("update_told", { version }),
+  skipUpdate: (version: string) => call<void>("skip_update", { version }),
+  /** Whether to ask about 启动时检查更新 now; true only once. */
+  askUpdateCheck: () => call<boolean>("ask_update_check"),
+  /** 启动时检查更新; `saveConfig` does not change it. */
+  setUpdateCheck: (on: boolean) => call<void>("set_update_check", { on }),
   /** Write a frontend error / warning to the log file (the backend clips and rate-limits it). */
   logFrontend: (level: "error" | "warn" | "info", message: string) => call<void>("log_frontend", { level, message }),
   /** Version, system, switches (counts only) and the last 200 log lines, for 复制诊断信息. */

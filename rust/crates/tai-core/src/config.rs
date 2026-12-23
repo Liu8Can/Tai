@@ -466,6 +466,14 @@ impl Config {
         )
     }
 
+    /// Take over what has a command of its own from the settings in use: `self` can be an older copy (the page's, or the
+    /// one an import began with).
+    pub fn keep_switches(&mut self, now: &Config) {
+        self.behavior.is_title_notice_shown |= now.behavior.is_title_notice_shown;
+        self.general.check_update_on_start = now.general.check_update_on_start;
+        self.live = now.live.clone();
+    }
+
     /// What changed from `old` to `self`, for the log: switches by value, lists by size only (never their contents).
     /// Window size and other cosmetic fields are left out. Empty = nothing worth logging.
     pub fn switch_diff(&self, old: &Config) -> Vec<String> {
@@ -609,6 +617,22 @@ mod tests {
         let text = format!("{} {:?}", c.summary(), c.switch_diff(&Config::default()));
         assert!(text.contains("auto backup on (every 1 day(s), keep 1)") && text.contains("backup folder changed"), "{text}");
         assert!(!text.contains("Private"), "{text}");
+    }
+
+    #[test]
+    fn an_older_copy_keeps_the_switches() {
+        let mut now = Config::default();
+        now.general.check_update_on_start = true;
+        now.behavior.is_title_notice_shown = true;
+        now.live.strip = !now.live.strip;
+        let mut old = Config::default();
+        old.general.theme = 1;
+        old.keep_switches(&now);
+        assert_eq!(old.general.theme, 1);
+        old.general.theme = now.general.theme;
+        assert_eq!(old, now);
+        old.keep_switches(&Config::default());
+        assert!(!old.general.check_update_on_start && old.behavior.is_title_notice_shown, "the user stays told");
     }
 
     #[test]

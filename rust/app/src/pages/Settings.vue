@@ -41,6 +41,7 @@ import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
 import { START_PAGES, statusName, themeName } from "../components/settings/names";
 import { reloadUsage, sliceDays, useUsage } from "../components/settings/usage";
+import { checkNow, openUpdate, setUpdateCheck, updateNews } from "../lib/update";
 import { QUERY_KEY, VIS_KEY } from "../components/settings/context";
 import { useWindowWidth } from "../components/apps/useWindowWidth";
 
@@ -274,7 +275,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
     reminders: { t: String(c.Reminders.filter((r) => r.Enabled).length) },
     links: { t: c.Links.length ? `${liveLinks.value}/${c.Links.length}` : "0" },
     data: c.Backup.IsEnabled && state.backup?.error ? { t: t("set.idx.backupFailed"), c: "var(--destructive)", dot: true } : undefined,
-    about: state.update ? { t: t("set.idx.update"), c: "var(--primary-text)", dot: true } : { t: info.value ? `v${info.value.version}` : "" },
+    about: updateNews.value ? { t: t("set.idx.update"), c: "var(--primary-text)", dot: true } : { t: info.value ? `v${info.value.version}` : "" },
   };
 });
 
@@ -588,8 +589,7 @@ const updateText = computed(() => {
 async function checkUpdate() {
   checking.value = true;
   try {
-    state.update = await api.checkUpdate();
-    checked.value = "latest";
+    checked.value = (await checkNow()) ? null : "latest";
   } catch {
     checked.value = "failed"; // logged by the backend
   } finally {
@@ -1153,12 +1153,12 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           </SettingRow>
           <SettingRow icon="refresh" :label="t('set.update')" :description="updateText" :keywords="t('set.update.kw')">
             <template #control>
-              <Button v-if="state.update" size="sm" variant="primary" icon="external" @click="openUrl(state.update.url)">{{ t("set.update.download") }}</Button>
+              <Button v-if="state.update" size="sm" variant="primary" @click="openUpdate(state.update)">{{ t("set.update.notes") }}</Button>
               <Button size="sm" :loading="checking" @click="checkUpdate">{{ t("set.update") }}</Button>
             </template>
           </SettingRow>
           <SettingRow icon="clock" :label="t('set.updateOnStart')" :description="t('set.updateOnStart.d')" :keywords="t('set.updateOnStart.kw')">
-            <template #control><Switch v-model="cfg.General.CheckUpdateOnStart" size="sm" /></template>
+            <template #control><Switch :model-value="!!state.config?.General.CheckUpdateOnStart" size="sm" @update:model-value="(v) => setUpdateCheck(v).catch(fail)" /></template>
           </SettingRow>
           <SettingRow icon="code" :label="t('set.home')" description="github.com/woijfwefw/Tai" :keywords="t('set.home.kw')" clickable external @click="openUrl('https://github.com/woijfwefw/Tai')" />
           <SettingRow icon="message" :label="t('set.feedback')" :description="t('set.feedback.d')" :keywords="t('set.feedback.kw')" clickable external @click="openUrl('https://github.com/woijfwefw/Tai/issues')" />
