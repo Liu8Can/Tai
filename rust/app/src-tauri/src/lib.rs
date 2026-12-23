@@ -177,14 +177,19 @@ pub fn update_live(app: &AppHandle, patch: &LivePatch) -> anyhow::Result<Live> {
     }
     let _ = app.emit(LIVE_EVENT, &new.live);
     live::apply(app);
+    mark_tray(app);
+    Ok(new.live)
+}
+
+/// Give the tray entries of the live displays the marks of the settings. Waits for the main thread.
+fn mark_tray(app: &AppHandle) {
+    let st = app.state::<AppState>();
     let items = st.tray_items.lock().clone();
     if let Some(i) = items {
-        // from the settings: a click on the entry has already changed its mark
         let now = st.shared.config.read().live.clone();
         let _ = i.strip.set_checked(now.strip);
         let _ = i.panel.set_checked(now.panel);
     }
-    Ok(new.live)
 }
 
 /// Pause/resume recording (runtime only). Waits until the tracker thread has applied it,
@@ -526,6 +531,8 @@ pub fn run() {
                             };
                             if let Err(e) = update_live(&h, &patch) {
                                 log::error!("live display: {e:#}");
+                                // the click has already changed the mark
+                                mark_tray(&h);
                             }
                         });
                     }

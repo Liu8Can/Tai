@@ -6,13 +6,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use tai_core::live_place::Kind;
 use tai_core::screens::DeskMove;
 use windows::core::{w, Result, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
-    ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, GetWindowLongW, LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW,
+    ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, GetWindowLongW, GetWindowRect, LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW,
     RegisterWindowMessageW, SetWindowLongW, SetWindowPos, CS_DBLCLKS, GWL_EXSTYLE, HWND_BOTTOM, HWND_TOPMOST, IDC_ARROW, MA_NOACTIVATE,
-    MSGFLT_ALLOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WINDOW_EX_STYLE, WM_APP, WM_CAPTURECHANGED, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
+    MSGFLT_ALLOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WINDOW_EX_STYLE, WM_APP, WM_CAPTURECHANGED, WM_CLOSE, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
     WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW, WNDPROC, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_EX_TRANSPARENT, WS_POPUP,
 };
@@ -81,6 +81,12 @@ pub fn put_on_desktop(h: HWND, to: DeskMove) {
     }
 }
 
+/// Where it really is: Windows moves windows itself when another screen becomes the main one.
+pub fn pos(h: HWND) -> Option<(i32, i32)> {
+    let mut r = RECT::default();
+    unsafe { GetWindowRect(h, &mut r) }.is_ok().then_some((r.left, r.top))
+}
+
 /// Let the mouse through to what is behind, or not.
 pub fn set_locked(h: HWND, locked: bool) {
     unsafe {
@@ -118,6 +124,8 @@ unsafe extern "system" fn control_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             m if m != 0 && m == TASKBAR_CREATED.load(Ordering::Relaxed) => {
                 let _ = PostMessageW(Some(h), MSG_LOOK, WPARAM(0), LPARAM(0));
             }
+            // Only this program ends its windows: nothing would make them again.
+            WM_CLOSE => {}
             _ => return None,
         }
         Some(0)
@@ -149,7 +157,7 @@ unsafe extern "system" fn display_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             // The menu has its own message loop: nothing is borrowed while it is open.
             WM_RBUTTONUP => menu::show(h),
             // The size follows the screen in look().
-            WM_DPICHANGED => {}
+            WM_DPICHANGED | WM_CLOSE => {}
             _ => return None,
         }
         Some(0)

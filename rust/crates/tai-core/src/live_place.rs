@@ -236,6 +236,17 @@ pub fn bar_shown(bar: Rect4, mon: Rect4) -> bool {
     seen * 2 >= bar.3 - bar.1
 }
 
+fn covers(r: Rect4, mon: Rect4) -> bool {
+    r.0 <= mon.0 && r.1 <= mon.1 && r.2 >= mon.2 && r.3 >= mon.3
+}
+
+/// Whether a window tells if something is full screen on `mon`: not one that lies outside of it, and not a small one
+/// that stays on top, as it does so over a full-screen window too.
+pub fn judged(r: Rect4, mon: Rect4, on_top: bool) -> bool {
+    let touches = r.0 < mon.2 && r.2 > mon.0 && r.1 < mon.3 && r.3 > mon.1;
+    touches && (!on_top || covers(r, mon))
+}
+
 /// The top ordinary window of a screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TopWin {
@@ -255,7 +266,7 @@ pub struct MonView {
 /// together, so a maximised window that covers its screen (no taskbar there, or it hides) only counts as full screen
 /// when no other screen explains `busy`.
 pub fn strip_hidden(mons: &[MonView], me: usize, busy: bool, presentation: bool) -> bool {
-    let covers = |m: &MonView| m.top.filter(|t| t.rect.0 <= m.rect.0 && t.rect.1 <= m.rect.1 && t.rect.2 >= m.rect.2 && t.rect.3 >= m.rect.3);
+    let covers = |m: &MonView| m.top.filter(|t| covers(t.rect, m.rect));
     let windowed = |t: &TopWin| t.zoomed && t.thick_frame;
     if presentation {
         return true;
@@ -373,6 +384,10 @@ mod tests {
     fn full_screen() {
         let one = (0, 0, 1920, 1080);
         let two = (1920, 0, 3840, 1080);
+        let small = (900, 300, 1200, 500);
+        assert!(judged(small, one, false) && judged(one, one, true) && judged((-9, -9, 1929, 1029), one, false));
+        assert!(!judged(small, one, true), "a pinned window lies over a full-screen video too");
+        assert!(!judged((-7500, 125, -5880, 1174), one, false), "nobody sees it");
         let win = |rect, max| Some(TopWin { rect, zoomed: max, thick_frame: max });
         let full = win(one, false);
         let maxed = win((-9, -9, 1929, 1029), true);

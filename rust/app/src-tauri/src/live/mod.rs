@@ -61,6 +61,9 @@ const BAR_EVERY: Duration = Duration::from_secs(10);
 const BAR_AFTER_FRONT: Duration = Duration::from_millis(700);
 /// The first answer is waited for that long.
 const BAR_FIRST: Duration = Duration::from_millis(1500);
+/// A new taskbar gets its buttons one after the other: for a while it is asked more often.
+const BAR_FILLS: Duration = Duration::from_secs(5);
+const BAR_NEW: Duration = Duration::from_secs(1);
 
 fn post(msg: u32) {
     let h = CONTROL.load(Ordering::SeqCst);
@@ -144,6 +147,9 @@ type Taken = HashMap<isize, Vec<(i32, i32)>>;
 struct BarWatch {
     ask: Sender<Vec<isize>>,
     answer: Arc<Mutex<Option<Taken>>>,
+    /// The taskbars there are: window, width, height.
+    bars: Vec<(isize, i32, i32)>,
+    /// Since when these are there.
     since: Instant,
     /// When to ask again.
     due: Instant,
@@ -160,7 +166,9 @@ impl BarWatch {
             let items = BarItems::new().map_err(|e| log::warn!("live display: taskbar: {e}")).ok();
             while let Ok(bars) = asked.recv() {
                 let Some(items) = &items else { continue };
-                let new: Taken = bars.into_iter().filter_map(|b| Some((b, items.taken(b).ok()?))).collect();
+                // Explorer did not answer: what it said before
+                let last: Taken = out.lock().clone().unwrap_or_default();
+                let new: Taken = bars.into_iter().filter_map(|b| Some((b, items.taken(b).ok().or_else(|| last.get(&b).cloned())?))).collect();
                 let mut old = out.lock();
                 if old.as_ref() != Some(&new) {
                     *old = Some(new);
@@ -170,21 +178,25 @@ impl BarWatch {
             }
         });
         let now = Instant::now();
-        Self { ask, answer, since: now, due: now }
+        Self { ask, answer, bars: Vec::new(), since: now, due: now }
     }
 
-    /// Put what is known on the screens. False while the first answer is on its way.
+    /// Put what is known on the screens. False while the first answer about a taskbar is on its way.
     fn fill(&mut self, all: &mut [Screen]) -> bool {
         let now = Instant::now();
+        let bars: Vec<_> = all.iter().filter_map(|s| s.bar.as_ref()).map(|b| (b.hwnd, b.rect.2 - b.rect.0, b.rect.3 - b.rect.1)).collect();
+        if bars != self.bars {
+            (self.bars, self.since, self.due) = (bars, now, now);
+        }
         if now >= self.due {
-            self.due = now + BAR_EVERY;
-            let _ = self.ask.send(all.iter().filter_map(|s| s.bar.as_ref()).map(|b| b.hwnd).collect());
+            self.due = now + if now - self.since < BAR_FILLS { BAR_NEW } else { BAR_EVERY };
+            let _ = self.ask.send(self.bars.iter().map(|b| b.0).collect());
         }
         let known = self.answer.lock();
         for b in all.iter_mut().filter_map(|s| s.bar.as_mut()) {
             b.taken = known.as_ref().and_then(|k| k.get(&b.hwnd)).cloned().unwrap_or_default();
         }
-        known.is_some() || now - self.since > BAR_FIRST
+        now - self.since > BAR_FIRST || self.bars.iter().all(|b| known.as_ref().is_some_and(|k| k.contains_key(&b.0)))
     }
 }
 
@@ -245,7 +257,7 @@ impl Display {
 
     /// Put a picture of `size` there. True when the window was not shown before.
     fn show(&mut self, gdi: &mut Gdi, screen: &Screen, at: &Placed, size: (i32, i32), look: Look, draw: impl FnOnce(&mut Gdi, &Look) -> Canvas) -> bool {
-        if self.look.as_ref() != Some(&look) || self.pos != at.pos || self.size != size {
+        if self.look.as_ref() != Some(&look) || window::pos(self.h) != Some(at.pos) || self.size != size {
             let c = draw(gdi, &look);
             if let Err(e) = gdi.show(self.h, &c, at.pos) {
                 log::debug!("live display: {e}");
@@ -604,6 +616,8 @@ impl Displays {
 
     /// The button is up: stay here.
     fn drop_at(&mut self, h: HWND) {
+        // the mouse may be further than the last move that was heard of
+        self.drag(h);
         let Some(s) = self.of(h) else { return };
         let Some(d) = s.drag.take() else { return };
         if !d.moving {

@@ -1,9 +1,9 @@
 //! What the live displays have to know about the screens: sizes, taskbars, and what is on top of each.
 
 use windows::core::{w, BOOL, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, DISPLAY_DEVICEW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+    EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, DISPLAY_DEVICEW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
     MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
@@ -19,7 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EDD_GET_DEVICE_INTERFACE_NAME, GWL_EXSTYLE, GWL_STYLE, GW_HWNDNEXT, MONITORINFOF_PRIMARY, WS_EX_TOPMOST, WS_THICKFRAME,
 };
 
-use crate::live_place::{px, Bar, Rect4, Screen, TopWin};
+use crate::live_place::{judged, px, Bar, Rect4, Screen, TopWin};
 use crate::win::{is_normal_target, window_traits};
 
 /// Windows looked at from the top down. The desktop is the end; a PC with everything open had 1751 in front of it.
@@ -62,17 +62,18 @@ fn interface_name(device: &[u16; 32]) -> String {
 fn bars() -> Vec<(HMONITOR, Bar)> {
     let mut v = Vec::new();
     unsafe {
-        let at = |h: HWND| MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST);
+        // by its upper edge: one that hides itself has slid down, most of it onto a screen that lies below
+        let at = |r: Rect4| MonitorFromPoint(POINT { x: (r.0 + r.2) / 2, y: r.1 }, MONITOR_DEFAULTTONEAREST);
         if let Ok(h) = FindWindowW(w!("Shell_TrayWnd"), None) {
             let tray = FindWindowExW(Some(h), None, w!("TrayNotifyWnd"), None).ok().and_then(window_rect);
             if let (Some(rect), Some(tray)) = (window_rect(h), tray) {
-                v.push((at(h), Bar { rect, tray: tray.0, hwnd: h.0 as isize, taken: Vec::new() }));
+                v.push((at(rect), Bar { rect, tray: tray.0, hwnd: h.0 as isize, taken: Vec::new() }));
             }
         }
         let mut after = None;
         while let Ok(h) = FindWindowExW(None, after, w!("Shell_SecondaryTrayWnd"), None) {
             if let Some(rect) = window_rect(h) {
-                v.push((at(h), Bar { rect, tray: rect.2, hwnd: h.0 as isize, taken: Vec::new() }));
+                v.push((at(rect), Bar { rect, tray: rect.2, hwnd: h.0 as isize, taken: Vec::new() }));
             }
             after = Some(h);
         }
@@ -168,20 +169,25 @@ enum Layer {
 }
 
 fn desk_move(from_top: impl Iterator<Item = Layer>, raised: bool) -> Option<DeskMove> {
-    let (mut me, mut desktop) = (false, false);
+    let (mut me, mut desktop, mut behind) = (false, false, false);
     for l in from_top {
         match l {
             Layer::Me => me = true,
             Layer::Desktop => desktop = true,
             // a window that can be used: what is below the desktop cannot
-            Layer::Normal if !desktop => return (raised || me).then_some(DeskMove::Lower),
+            Layer::Normal if !desktop => {
+                if raised || me {
+                    return Some(DeskMove::Lower);
+                }
+                behind = true;
+            }
             Layer::Normal => {}
         }
         if me && desktop {
             break;
         }
         if desktop && !me {
-            return Some(DeskMove::Raise);
+            return (!behind).then_some(DeskMove::Raise);
         }
     }
     None
@@ -191,7 +197,11 @@ fn desk_move(from_top: impl Iterator<Item = Layer>, raised: bool) -> Option<Desk
 pub fn desk_place(h: HWND) -> Option<DeskMove> {
     let (l, t, r, b) = window_rect(h)?;
     let (x, y) = ((l + r) / 2, (t + b) / 2);
-    let raised = unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+    let on_top = |w: HWND| unsafe { GetWindowLongW(w, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+    let raised = on_top(h);
+    let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let _ = unsafe { GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut i) };
+    let mon = rect4(i.rcMonitor);
     let mut next = unsafe { GetTopWindow(None) }.ok();
     let all = std::iter::from_fn(|| {
         let w = next?;
@@ -211,6 +221,10 @@ pub fn desk_place(h: HWND) -> Option<DeskMove> {
             // Explorer has other windows of that class: only one that covers this window counts
             let covers = window_rect(w).is_some_and(|r| r.0 <= x && x < r.2 && r.1 <= y && y < r.3);
             return covers.then_some(Layer::Desktop);
+        }
+        // a small one that stays on top does so while the desktop is shown too: it says nothing
+        if on_top(w) && !window_rect(w).is_some_and(|r| judged(r, mon, true)) {
+            return None;
         }
         is_normal_target(&window_traits(w)).then_some(Layer::Normal)
     };
@@ -248,7 +262,7 @@ pub fn screens() -> Vec<Screen> {
         .collect()
 }
 
-/// The top ordinary window of each screen.
+/// The top ordinary window of each screen, see [`judged`].
 pub fn top_windows(screens: &[Screen]) -> Vec<Option<TopWin>> {
     let mut out = vec![None; screens.len()];
     let mut left = screens.len();
@@ -268,6 +282,9 @@ pub fn top_windows(screens: &[Screen]) -> Vec<Option<TopWin>> {
             // the one with most of it, as Windows sees it
             let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
             if !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() {
+                continue;
+            }
+            if !judged(rect, rect4(i.rcMonitor), GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0) {
                 continue;
             }
             let Some(k) = screens.iter().position(|s| s.rect == rect4(i.rcMonitor)) else { continue };
@@ -332,6 +349,9 @@ mod tests {
         assert_eq!(go(&[Me, Normal, Desktop], true), Some(DeskMove::Lower));
         assert_eq!(go(&[Normal, Me, Desktop], true), Some(DeskMove::Lower));
         assert_eq!(go(&[Me, Normal, Desktop], false), Some(DeskMove::Lower), "it is in front of a window");
+        // one window is above it, another one was sent to the back
+        assert_eq!(go(&[Normal, Me, Normal, Desktop], false), Some(DeskMove::Lower));
+        assert_eq!(go(&[Normal, Desktop, Normal, Me], false), None, "a window is open over the desktop");
         assert_eq!(go(&[], false), None);
     }
 
