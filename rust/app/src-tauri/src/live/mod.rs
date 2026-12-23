@@ -1,27 +1,30 @@
-//! The live displays (设置 › 实时显示), all on one thread, `tai-live`, that starts with the first of them: the taskbar
-//! timer. Plain windows with a picture, no second WebView. Numbers: `tai_core::live`, places: `tai_core::live_place`.
+//! The live displays (设置 › 实时显示), both on one thread, `tai-live`, that starts with the first of them: the taskbar
+//! timer and the desktop panel. Plain windows with a picture, no second WebView. Numbers: `tai_core::live` and
+//! `tai_core::live_panel`, places: `tai_core::live_place`.
 //!
 //! The thread and the main thread never wait for each other: everything goes through posted messages.
 
 mod draw;
 mod menu;
+mod panel;
 mod window;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::{Local, Timelike};
+use chrono::{Local, NaiveDate, Timelike};
 use parking_lot::Mutex;
 use tai_core::config::LivePatch;
-use tai_core::i18n::{lang, tr};
+use tai_core::i18n::{lang, tr, Lang};
 use tai_core::live::{clock_text, StripView};
 use tai_core::live_paint::{strip_width, Canvas, Plate, DARK, LIGHT};
-use tai_core::live_place::{place, px, screen_at, screen_of, spot_at, strip_hidden, Anchor, Kind, LiveState, MonView, Screen, Spot};
+use tai_core::live_panel::{PanelData, Version};
+use tai_core::live_place::{place, px, screen_at, screen_of, spot_at, strip_hidden, Anchor, Kind, LiveState, MonView, Placed, Screen};
 use tai_core::screens::{bar_above, BarItems, light_themes, notify_state, screens, top_windows, STRIP_HEIGHT};
 use tai_core::session::State;
 use tai_core::tracker::Shared;
@@ -45,8 +48,10 @@ static CONTROL: AtomicIsize = AtomicIsize::new(0);
 static STARTING: Mutex<()> = Mutex::new(());
 
 const TIMER: usize = 1;
-/// While something is full screen it only looks whether that is over.
+/// While something is full screen the timer only looks whether that is over.
 const HIDDEN_MS: u32 = 2000;
+/// The panel looks that often whether something was recorded, cleared or sorted anew.
+const PANEL_MS: u32 = 2000;
 /// What is on the taskbar is asked that often, and a moment after another window came to the front: a program that was
 /// started has its button by then.
 const BAR_EVERY: Duration = Duration::from_secs(10);
@@ -69,7 +74,8 @@ pub fn apply(app: &AppHandle) {
     if CONTROL.load(Ordering::SeqCst) != 0 {
         return post(MSG_LOOK);
     }
-    if !app.state::<AppState>().shared.config.read().live.strip {
+    let set = app.state::<AppState>().shared.config.read().live.clone();
+    if !set.strip && !set.panel {
         return;
     }
     CONTROL.store(-1, Ordering::SeqCst);
@@ -186,9 +192,24 @@ struct Drag {
     moving: bool,
 }
 
-/// What the picture shows: drawn again only when it changes.
+/// What a picture shows: drawn again only when it changes.
 #[derive(Clone, PartialEq)]
-struct Look {
+enum Look {
+    Strip(StripLook),
+    Panel(PanelLook),
+}
+
+#[derive(Clone, PartialEq)]
+struct PanelLook {
+    data: Arc<PanelData>,
+    plate: Plate,
+    dark: bool,
+    dpi: u32,
+    lang: Lang,
+}
+
+#[derive(Clone, PartialEq)]
+struct StripLook {
     rows: Rows,
     plate: Plate,
     bare: bool,
@@ -202,14 +223,97 @@ enum Rows {
     Word(&'static str),
 }
 
-struct Strip {
+struct Display {
+    kind: Kind,
     h: HWND,
     shown: bool,
     locked: bool,
     pos: (i32, i32),
     size: (i32, i32),
+    dpi: u32,
     look: Option<Look>,
     drag: Option<Drag>,
+}
+
+impl Display {
+    fn dragged(&self) -> bool {
+        self.drag.as_ref().is_some_and(|d| d.moving)
+    }
+
+    /// Put a picture of `size` there. True when the window was not shown before.
+    fn show(&mut self, gdi: &mut Gdi, screen: &Screen, at: &Placed, size: (i32, i32), look: Look, draw: impl FnOnce(&mut Gdi, &Look) -> Canvas) -> bool {
+        if self.look.as_ref() != Some(&look) || self.pos != at.pos || self.size != size {
+            let c = draw(gdi, &look);
+            if let Err(e) = gdi.show(self.h, &c, at.pos) {
+                log::debug!("live display: {e}");
+                return false;
+            }
+            (self.pos, self.size, self.dpi, self.look) = (at.pos, size, screen.dpi, Some(look));
+        }
+        if self.shown {
+            return false;
+        }
+        self.shown = true;
+        unsafe {
+            let _ = ShowWindow(self.h, SW_SHOWNOACTIVATE);
+        }
+        true
+    }
+
+    fn hide(&mut self) {
+        if self.shown {
+            self.shown = false;
+            unsafe {
+                let _ = ShowWindow(self.h, SW_HIDE);
+            }
+        }
+    }
+
+    fn set_locked(&mut self, locked: bool) {
+        if self.locked != locked {
+            self.locked = locked;
+            window::set_locked(self.h, locked);
+        }
+    }
+}
+
+/// Reads the panel's numbers on a thread of its own, as a big database can take a while, and posts [`MSG_LOOK`].
+#[derive(Default)]
+struct PanelWatch {
+    /// What the last question was about.
+    asked: Option<(Version, NaiveDate)>,
+    busy: Arc<AtomicBool>,
+    answer: Arc<Mutex<Option<Arc<PanelData>>>>,
+}
+
+impl PanelWatch {
+    /// The newest numbers. Asks for others when something was written since.
+    fn data(&mut self, shared: &Arc<Shared>) -> Option<Arc<PanelData>> {
+        let day = Local::now().date_naive();
+        if !self.busy.load(Ordering::SeqCst) {
+            if let Some(now) = shared.db.version().map(|v| (v, day)).filter(|n| Some(n) != self.asked.as_ref()) {
+                self.ask(shared, now);
+            }
+        }
+        self.answer.lock().clone()
+    }
+
+    fn ask(&mut self, shared: &Arc<Shared>, now: (Version, NaiveDate)) {
+        self.busy.store(true, Ordering::SeqCst);
+        let (shared, busy, answer) = (shared.clone(), self.busy.clone(), self.answer.clone());
+        let started = std::thread::Builder::new().name("tai-live-panel".into()).spawn(move || {
+            match shared.db.panel_data(now.1) {
+                Ok(d) => *answer.lock() = Some(Arc::new(d)),
+                Err(e) => log::warn!("live display: panel: {e:#}"),
+            }
+            busy.store(false, Ordering::SeqCst);
+            post(MSG_LOOK);
+        });
+        match started {
+            Ok(_) => self.asked = Some(now),
+            Err(_) => self.busy.store(false, Ordering::SeqCst),
+        }
+    }
 }
 
 pub(super) struct Displays {
@@ -220,11 +324,13 @@ pub(super) struct Displays {
     dir: PathBuf,
     places: LiveState,
     gdi: Gdi,
-    strip: Option<Strip>,
+    strip: Option<Display>,
+    panel: Option<Display>,
     hook: Option<HWINEVENTHOOK>,
     bar: Option<BarWatch>,
-    /// The last numbers: kept while there are no new ones.
+    /// The timer's last numbers: kept while there are no new ones.
     view: StripView,
+    watch: PanelWatch,
 }
 
 fn cursor() -> (i32, i32) {
@@ -240,45 +346,101 @@ impl Displays {
         let shared = app.state::<AppState>().shared.clone();
         let dir = shared.data_dir.join("Data");
         let places = LiveState::load(&dir, crate::is_sandbox());
-        Self { app, shared, control, dir, places, gdi: Gdi::new(), strip: None, hook: None, bar: None, view: StripView::Word(State::Idle) }
+        Self {
+            app,
+            shared,
+            control,
+            dir,
+            places,
+            gdi: Gdi::new(),
+            strip: None,
+            panel: None,
+            hook: None,
+            bar: None,
+            view: StripView::Word(State::Idle),
+            watch: PanelWatch::default(),
+        }
     }
 
     /// Everything that can have changed: the settings, the screens, what is in front, the numbers.
     fn look(&mut self) {
         let set = self.shared.config.read().live.clone();
-        if set.strip != self.strip.is_some() {
-            if set.strip {
-                self.open();
-            } else {
-                self.close();
+        for (kind, on) in [(Kind::Strip, set.strip), (Kind::Panel, set.panel)] {
+            if on != self.slot(kind).is_some() {
+                if on {
+                    self.open(kind);
+                } else {
+                    self.close(kind);
+                }
+            }
+            if let Some(d) = self.slot(kind) {
+                d.set_locked(set.locked);
             }
         }
-        let Some(s) = &mut self.strip else { return };
-        if s.locked != set.locked {
-            s.locked = set.locked;
-            window::set_locked(s.h, set.locked);
-        }
-        if s.drag.as_ref().is_some_and(|d| d.moving) {
-            return self.wait(self.until_next_second());
-        }
+        self.set_hook(self.strip.is_some() || self.panel.is_some());
         let mut all = screens();
+        let strip = self.look_strip(&mut all, set.screen_line);
+        let panel = self.look_panel(&all);
+        if let Some(ms) = strip.into_iter().chain(panel).min() {
+            unsafe { SetTimer(Some(self.control), TIMER, ms, None) };
+        } else {
+            unsafe {
+                let _ = KillTimer(Some(self.control), TIMER);
+            }
+        }
+    }
+
+    fn slot(&mut self, kind: Kind) -> &mut Option<Display> {
+        match kind {
+            Kind::Strip => &mut self.strip,
+            Kind::Panel => &mut self.panel,
+        }
+    }
+
+    /// When to look again, in ms; None = there is no timer.
+    fn look_strip(&mut self, all: &mut [Screen], screen_line: bool) -> Option<u32> {
+        if self.strip.as_ref()?.dragged() {
+            return Some(until_next_second());
+        }
         if matches!(self.places.strip.anchor, Anchor::Taskbar | Anchor::TaskbarLeft) {
-            if !self.bar.get_or_insert_with(BarWatch::start).fill(&mut all) {
-                return self.wait(100);
+            if !self.bar.get_or_insert_with(BarWatch::start).fill(all) {
+                return Some(100);
             }
         } else {
             self.bar = None;
         }
-        let Some(screen) = screen_of(&all, &self.places.strip) else { return self.hide() };
-        if hidden_on(&all, screen) {
-            return self.hide();
+        let screen = screen_of(all, &self.places.strip).filter(|s| !hidden_on(all, s));
+        if let Some(screen) = screen {
+            self.numbers();
+            if self.draw_strip(screen, screen_line) {
+                return Some(until_next_second());
+            }
         }
-        self.numbers();
-        if self.draw(screen, set.screen_line) {
-            self.wait(self.until_next_second());
-        } else {
-            self.hide();
+        // full screen, or the taskbar it lies on is away
+        self.strip.as_mut()?.hide();
+        Some(HIDDEN_MS)
+    }
+
+    /// When to look again, in ms; None = there is no panel.
+    fn look_panel(&mut self, all: &[Screen]) -> Option<u32> {
+        let plate = self.plate(false);
+        let p = self.panel.as_mut()?;
+        if p.dragged() {
+            return Some(PANEL_MS);
         }
+        let data = self.watch.data(&self.shared);
+        let (Some(data), Some(screen)) = (data, screen_of(all, &self.places.panel)) else { return Some(PANEL_MS) };
+        let size = panel::size(screen.dpi);
+        let at = place(screen, &self.places.panel, size, Kind::Panel);
+        let look = Look::Panel(PanelLook { data, plate, dark: plate == DARK, dpi: screen.dpi, lang: lang() });
+        let new = p.show(&mut self.gdi, screen, &at, size, look, |g, l| match l {
+            Look::Panel(l) => panel::draw(g, l, face()),
+            Look::Strip(_) => unreachable!(),
+        });
+        if new {
+            window::to_bottom(p.h);
+        }
+        Some(PANEL_MS)
     }
 
     fn front(&mut self) {
@@ -288,52 +450,49 @@ impl Displays {
         self.look();
     }
 
-    fn until_next_second(&self) -> u32 {
-        // a little late: the tracker's own tick comes on the full second
-        1030 - Local::now().timestamp_subsec_millis().min(999)
-    }
-
-    fn wait(&self, ms: u32) {
-        unsafe { SetTimer(Some(self.control), TIMER, ms, None) };
-    }
-
-    fn open(&mut self) {
-        match window::display(Kind::Strip) {
+    fn open(&mut self, kind: Kind) {
+        match window::display(kind) {
             Ok(h) => {
-                self.strip = Some(Strip { h, shown: false, locked: false, pos: (0, 0), size: (0, 0), look: None, drag: None });
-                let hook = unsafe {
-                    SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(front_changed), 0, 0, WINEVENT_OUTOFCONTEXT)
-                };
-                self.hook = Some(hook).filter(|h| !h.is_invalid());
+                let new = Display { kind, h, shown: false, locked: false, pos: (0, 0), size: (0, 0), dpi: 96, look: None, drag: None };
+                *self.slot(kind) = Some(new);
             }
             Err(e) => log::error!("live display: {e}"),
         }
     }
 
-    pub(super) fn close(&mut self) {
-        unsafe {
-            let _ = KillTimer(Some(self.control), TIMER);
-            if let Some(h) = self.hook.take() {
-                let _ = UnhookWinEvent(h);
-            }
-            self.bar = None;
-            if let Some(s) = self.strip.take() {
-                let _ = DestroyWindow(s.h);
+    fn close(&mut self, kind: Kind) {
+        match kind {
+            Kind::Strip => self.bar = None,
+            Kind::Panel => self.watch = PanelWatch::default(),
+        }
+        if let Some(d) = self.slot(kind).take() {
+            unsafe {
+                let _ = DestroyWindow(d.h);
             }
         }
     }
 
-    /// Full screen, or the taskbar it lies on is away.
-    fn hide(&mut self) {
-        if let Some(s) = &mut self.strip {
-            if s.shown {
-                s.shown = false;
-                unsafe {
-                    let _ = ShowWindow(s.h, SW_HIDE);
+    /// Hear at once when another window comes to the front.
+    fn set_hook(&mut self, on: bool) {
+        unsafe {
+            if !on {
+                if let Some(h) = self.hook.take() {
+                    let _ = UnhookWinEvent(h);
                 }
+            } else if self.hook.is_none() {
+                let h = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(front_changed), 0, 0, WINEVENT_OUTOFCONTEXT);
+                self.hook = Some(h).filter(|h| !h.is_invalid());
             }
         }
-        self.wait(HIDDEN_MS);
+    }
+
+    fn close_all(&mut self) {
+        self.close(Kind::Strip);
+        self.close(Kind::Panel);
+        self.set_hook(false);
+        unsafe {
+            let _ = KillTimer(Some(self.control), TIMER);
+        }
     }
 
     fn numbers(&mut self) {
@@ -364,9 +523,8 @@ impl Displays {
     }
 
     /// False when there is no place for it: its taskbar has slid away.
-    fn draw(&mut self, screen: &Screen, screen_line: bool) -> bool {
-        let dpi = screen.dpi;
-        let face = if lang().code().starts_with("zh") { "Microsoft YaHei UI" } else { "Segoe UI" };
+    fn draw_strip(&mut self, screen: &Screen, screen_line: bool) -> bool {
+        let (dpi, face) = (screen.dpi, face());
         let font = Font { face, size: px(12, dpi), weight: 400 };
         let second = tr(if screen_line { "live.screen" } else { "live.today" });
         let labels = [tr("live.session"), second];
@@ -391,38 +549,15 @@ impl Displays {
                 _ => words[0],
             }),
         };
-        let look = Look { rows, plate: self.plate(at.on_bar), bare: at.on_bar, dpi, face };
+        let look = Look::Strip(StripLook { rows, plate: self.plate(at.on_bar), bare: at.on_bar, dpi, face });
         let Some(s) = &mut self.strip else { return true };
-        if s.look.as_ref() != Some(&look) || s.pos != at.pos || s.size != size {
-            let mut c = Canvas::new(size.0, size.1);
-            c.rect((0, 0, size.0, size.1), if look.bare { 0 } else { px(8, dpi) }, look.plate.bg, look.plate.alpha);
-            let (pad, line) = (px(8, dpi), px(16, dpi));
-            match &look.rows {
-                Rows::Time(rows) => {
-                    for ((label, number), top) in rows.iter().zip([px(4, dpi), px(20, dpi)]) {
-                        self.gdi.text(&mut c, font, (pad, top), line, label, look.plate.grey);
-                        let w = self.gdi.width(font, number);
-                        self.gdi.text(&mut c, font, (size.0 - pad - w, top), line, number, look.plate.main);
-                    }
-                }
-                Rows::Word(w) => {
-                    let x = (size.0 - self.gdi.width(font, w)) / 2;
-                    self.gdi.text(&mut c, font, (x, 0), size.1, w, look.plate.main);
-                }
-            }
-            if let Err(e) = self.gdi.show(s.h, &c, at.pos) {
-                log::debug!("live display: {e}");
-                return true;
-            }
-            (s.pos, s.size, s.look) = (at.pos, size, Some(look));
-        }
-        let was = std::mem::replace(&mut s.shown, true);
-        unsafe {
-            if !was {
-                let _ = ShowWindow(s.h, SW_SHOWNOACTIVATE);
-            }
-            // only against the taskbar: other windows that want to be on top may be there
-            if !was || (at.on_bar && bar_above(s.h)) {
+        let new = s.show(&mut self.gdi, screen, &at, size, look, |g, l| match l {
+            Look::Strip(l) => strip_picture(g, l, font, size),
+            Look::Panel(_) => unreachable!(),
+        });
+        // only against the taskbar: other windows that want to be on top may be there
+        if new || (at.on_bar && bar_above(s.h)) {
+            unsafe {
                 let _ = SetWindowPos(s.h, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
         }
@@ -431,8 +566,8 @@ impl Displays {
 
     // ---- mouse
 
-    fn of(&mut self, h: HWND) -> Option<&mut Strip> {
-        self.strip.as_mut().filter(|s| s.h == h)
+    fn of(&mut self, h: HWND) -> Option<&mut Display> {
+        self.strip.iter_mut().chain(&mut self.panel).find(|d| d.h == h)
     }
 
     fn press(&mut self, h: HWND) {
@@ -447,8 +582,7 @@ impl Displays {
         let (x, y) = cursor();
         let (dx, dy) = (x - d.mouse.0, y - d.mouse.1);
         if !d.moving {
-            let dpi = s.look.as_ref().map_or(96, |l| l.dpi);
-            let (far_x, far_y) = unsafe { (GetSystemMetricsForDpi(SM_CXDRAG, dpi), GetSystemMetricsForDpi(SM_CYDRAG, dpi)) };
+            let (far_x, far_y) = unsafe { (GetSystemMetricsForDpi(SM_CXDRAG, s.dpi), GetSystemMetricsForDpi(SM_CYDRAG, s.dpi)) };
             if dx.abs() <= far_x && dy.abs() <= far_y {
                 return;
             }
@@ -467,18 +601,18 @@ impl Displays {
         if !d.moving {
             return;
         }
-        let (pos, size) = (s.pos, s.size);
+        let (pos, size, kind) = (s.pos, s.size, s.kind);
         if let Some(screen) = screen_at(&screens(), pos, size) {
-            self.save_place(spot_at(screen, pos, size, Kind::Strip));
+            let spot = spot_at(screen, pos, size, kind);
+            match kind {
+                Kind::Strip => self.places.strip = spot,
+                Kind::Panel => self.places.panel = spot,
+            }
+            if let Err(e) = self.places.save(&self.dir) {
+                log::warn!("live display: place not saved: {e:#}");
+            }
         }
         self.look();
-    }
-
-    fn save_place(&mut self, spot: Spot) {
-        self.places.strip = spot;
-        if let Err(e) = self.places.save(&self.dir) {
-            log::warn!("live display: place not saved: {e:#}");
-        }
     }
 
     /// Something else took the mouse in the middle of a drag.
@@ -496,8 +630,8 @@ impl Displays {
 
     /// What the menu of a window needs: its owner, the display, and whether the second line is the screen time.
     fn menu_info(&mut self, h: HWND) -> Option<(HWND, Kind, bool)> {
-        self.of(h)?;
-        Some((self.control, Kind::Strip, self.shared.config.read().live.screen_line))
+        let kind = self.of(h)?.kind;
+        Some((self.control, kind, self.shared.config.read().live.screen_line))
     }
 
     /// On its own thread: it writes the settings and tells the tray, which waits for the main thread.
@@ -509,6 +643,38 @@ impl Displays {
             }
         });
     }
+}
+
+fn until_next_second() -> u32 {
+    // a little late: the tracker's own tick comes on the full second
+    1030 - Local::now().timestamp_subsec_millis().min(999)
+}
+
+fn face() -> &'static str {
+    if lang().code().starts_with("zh") {
+        "Microsoft YaHei UI"
+    } else {
+        "Segoe UI"
+    }
+}
+
+fn strip_picture(g: &mut Gdi, l: &StripLook, font: Font, (w, h): (i32, i32)) -> Canvas {
+    let mut c = Canvas::new(w, h);
+    c.rect((0, 0, w, h), if l.bare { 0 } else { px(8, l.dpi) }, l.plate.bg, l.plate.alpha);
+    let (pad, line) = (px(8, l.dpi), px(16, l.dpi));
+    match &l.rows {
+        Rows::Time(rows) => {
+            for ((label, number), top) in rows.iter().zip([px(4, l.dpi), px(20, l.dpi)]) {
+                g.text(&mut c, font, (pad, top), line, label, l.plate.grey);
+                g.text_right(&mut c, font, (w - pad, top), line, number, l.plate.main);
+            }
+        }
+        Rows::Word(word) => {
+            let x = (w - g.width(font, word)) / 2;
+            g.text(&mut c, font, (x, 0), h, word, l.plate.main);
+        }
+    }
+    c
 }
 
 /// Something is full screen on the timer's screen.

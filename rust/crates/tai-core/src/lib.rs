@@ -21,6 +21,7 @@ pub mod ledger;
 pub mod legacy;
 pub mod live;
 pub mod live_paint;
+pub mod live_panel;
 pub mod live_place;
 mod merge;
 pub mod web_insights;

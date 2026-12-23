@@ -220,7 +220,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
   return {
     appearance: { t: themeName(c.General.Theme) },
     startup: { t: t(c.General.IsStartatboot ? "set.idx.autostart" : "set.idx.off") },
-    live: { t: t(live.value?.Strip ? "set.idx.on" : "set.idx.off") },
+    live: { t: t(live.value?.Strip || live.value?.Panel ? "set.idx.on" : "set.idx.off") },
     web: !c.General.IsWebEnabled
       ? { t: t("set.idx.off") }
       : info.value
@@ -769,7 +769,10 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               <Select :model-value="live.ScreenLine ? 1 : 0" :options="liveLines" size="sm" placement="bottom-end" @update:model-value="(v) => setLive({ ScreenLine: v === 1 })" />
             </template>
           </SettingRow>
-          <SettingRow v-if="live.Strip" icon="lock" :label="t('set.live.lock')" :description="t('set.live.lock.d')" :keywords="t('set.live.strip.kw')">
+          <SettingRow icon="monitor" :label="t('set.live.panel')" :description="t('set.live.panel.d')" :keywords="t('set.live.panel.kw')">
+            <template #control><Switch :model-value="live.Panel" size="sm" @update:model-value="(v) => setLive({ Panel: v })" /></template>
+          </SettingRow>
+          <SettingRow v-if="live.Strip || live.Panel" icon="lock" :label="t('set.live.lock')" :description="t('set.live.lock.d')" :keywords="t('set.live.strip.kw')">
             <template #control><Switch :model-value="live.Locked" size="sm" @update:model-value="(v) => setLive({ Locked: v })" /></template>
           </SettingRow>
         </SettingSection>

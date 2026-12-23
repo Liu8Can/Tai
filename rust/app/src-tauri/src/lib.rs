@@ -70,6 +70,7 @@ pub struct TrayItems {
     open: MenuItem<Wry>,
     pause: MenuItem<Wry>,
     strip: CheckMenuItem<Wry>,
+    panel: CheckMenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
@@ -140,6 +141,7 @@ fn sync_tray(app: &AppHandle) {
         let _ = i.open.set_text(tr("rs.tray.open"));
         let _ = i.pause.set_text(pause_label(st.shared.is_paused()));
         let _ = i.strip.set_text(tr("rs.tray.strip"));
+        let _ = i.panel.set_text(tr("rs.tray.panel"));
         let _ = i.quit.set_text(tr("rs.tray.quit"));
     }
     tray::refresh_tooltip(app);
@@ -178,7 +180,9 @@ pub fn update_live(app: &AppHandle, patch: &LivePatch) -> anyhow::Result<Live> {
     let items = st.tray_items.lock().clone();
     if let Some(i) = items {
         // from the settings: a click on the entry has already changed its mark
-        let _ = i.strip.set_checked(st.shared.config.read().live.strip);
+        let now = st.shared.config.read().live.clone();
+        let _ = i.strip.set_checked(now.strip);
+        let _ = i.panel.set_checked(now.panel);
     }
     Ok(new.live)
 }
@@ -491,9 +495,10 @@ pub fn run() {
             let open_i = MenuItem::with_id(app, "open", tr("rs.tray.open"), true, None::<&str>)?;
             let pause_i = MenuItem::with_id(app, "pause", pause_label(paused), true, None::<&str>)?;
             let strip_i = CheckMenuItem::with_id(app, "strip", tr("rs.tray.strip"), true, cfg.live.strip, None::<&str>)?;
+            let panel_i = CheckMenuItem::with_id(app, "panel", tr("rs.tray.panel"), true, cfg.live.panel, None::<&str>)?;
             let quit_i = MenuItem::with_id(app, "quit", tr("rs.tray.quit"), true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_i, &pause_i, &strip_i, &quit_i])?;
-            *app.state::<AppState>().tray_items.lock() = Some(TrayItems { open: open_i, pause: pause_i, strip: strip_i, quit: quit_i });
+            let menu = Menu::with_items(app, &[&open_i, &pause_i, &strip_i, &panel_i, &quit_i])?;
+            *app.state::<AppState>().tray_items.lock() = Some(TrayItems { open: open_i, pause: pause_i, strip: strip_i, panel: panel_i, quit: quit_i });
             TrayIconBuilder::with_id(tray::TRAY_ID)
                 .icon(tray::first_icon(&handle))
                 .tooltip("Tai")
@@ -509,12 +514,17 @@ pub fn run() {
                             apply_paused(&h, paused);
                         });
                     }
-                    "strip" => {
+                    id @ ("strip" | "panel") => {
                         // Off the main thread: it writes a file, and setting the mark waits for the main thread.
-                        let h = app.clone();
+                        let (h, strip) = (app.clone(), id == "strip");
                         std::thread::spawn(move || {
-                            let on = h.state::<AppState>().shared.config.read().live.strip;
-                            if let Err(e) = update_live(&h, &LivePatch { strip: Some(!on), ..Default::default() }) {
+                            let on = h.state::<AppState>().shared.config.read().live.clone();
+                            let patch = if strip {
+                                LivePatch { strip: Some(!on.strip), ..Default::default() }
+                            } else {
+                                LivePatch { panel: Some(!on.panel), ..Default::default() }
+                            };
+                            if let Err(e) = update_live(&h, &patch) {
                                 log::error!("live display: {e:#}");
                             }
                         });

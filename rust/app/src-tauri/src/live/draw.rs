@@ -2,6 +2,7 @@
 //! ([`Canvas`] puts the colours together). ClearType without its colours: they need a background that is known, but its
 //! letters are more even than those of the plain smoothing.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use tai_core::live_paint::{Bgra, Canvas, Rgb};
@@ -117,6 +118,25 @@ impl Gdi {
         for (i, p) in dib.pixels().iter().enumerate() {
             c.dot(x - EDGE + i as i32 % w, y + i as i32 / w, color, ((p[0] as u32 + p[1] as u32 + p[2] as u32) / 3) as u8);
         }
+    }
+
+    /// [`Self::text`] that ends at `right`. Returns its width.
+    pub fn text_right(&mut self, c: &mut Canvas, f: Font, (right, top): (i32, i32), line: i32, s: &str, color: Rgb) -> i32 {
+        let w = self.width(f, s);
+        self.text(c, f, (right - w, top), line, s, color);
+        w
+    }
+
+    /// `s`, cut with an ellipsis when it is wider than `max`.
+    pub fn fit<'a>(&mut self, f: Font, s: &'a str, max: i32) -> Cow<'a, str> {
+        if self.width(f, s) <= max {
+            return s.into();
+        }
+        let ends: Vec<usize> = s.char_indices().map(|(i, _)| i).collect();
+        let cut = |n: usize| format!("{}…", s[..ends[n]].trim_end());
+        // the most characters that fit
+        let n = ends.partition_point(|&i| i == 0 || self.width(f, &format!("{}…", s[..i].trim_end())) <= max);
+        cut(n.saturating_sub(1)).into()
     }
 
     /// Put the picture on a layered window and move the window there.

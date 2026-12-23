@@ -31,7 +31,7 @@ pub fn show(h: HWND) {
             add(SCREEN, "live.menu.screen", screen_line);
         }
         add(LOCK, "live.menu.lock", false);
-        add(OFF, "live.menu.stripOff", false);
+        add(OFF, if kind == Kind::Strip { "live.menu.stripOff" } else { "live.menu.panelOff" }, false);
         let mut p = POINT::default();
         let _ = GetCursorPos(&mut p);
         // A menu only closes on a click elsewhere when its window is in front. Give the front back afterwards.
@@ -49,7 +49,8 @@ pub fn show(h: HWND) {
         OPEN => return with(|l| l.open_tai()).unwrap_or(()),
         SCREEN => LivePatch { screen_line: Some(!screen_line), ..Default::default() },
         LOCK => LivePatch { locked: Some(true), ..Default::default() },
-        OFF => LivePatch { strip: Some(false), ..Default::default() },
+        OFF if kind == Kind::Strip => LivePatch { strip: Some(false), ..Default::default() },
+        OFF => LivePatch { panel: Some(false), ..Default::default() },
         _ => return,
     };
     with(|l| l.change(patch));
