@@ -1,19 +1,21 @@
 <script setup lang="ts">
-// Tai brand mark, the "打点纸带" (ticker tape) logo from design/logo/mark.svg.
-// Like a ticker timer in a physics lab: it punches one dot on the tape per tick, and the red head is the
-// moment being recorded now. One master drawing is scaled to every size (app icon, favicon, UI); there are
-// no simplified small-size variants. Gradient ids get a per-instance prefix, so several marks on one page
-// don't share gradients.
+// Tai brand mark, the "打点纸带 T" logo from design/logo/mark.svg.
+// The ticker tape, reduced to a T: the white bar is the tape (one day), the ticks punched on its left are the
+// time already recorded, and the navy stem is the needle, the moment being recorded now.
+// Below 48 px the ticks would only be a smudge, so the tick-free mark-small.svg is used there.
+// Gradient ids get a per-instance prefix, so several marks on one page don't share gradients.
 import { computed } from "vue";
 import raw from "../../design/logo/mark.svg?raw";
 import rawPaused from "../../design/logo/mark-paused.svg?raw";
+import rawSmall from "../../design/logo/mark-small.svg?raw";
+import rawSmallPaused from "../../design/logo/mark-small-paused.svg?raw";
 
 const props = withDefaults(defineProps<{ size?: number; paused?: boolean }>(), { size: 24, paused: false });
 
 const uid = `lm-${Math.random().toString(36).slice(2, 7)}-`;
 
 const html = computed(() =>
-  (props.paused ? rawPaused : raw)
+  (props.size < 48 ? (props.paused ? rawSmallPaused : rawSmall) : props.paused ? rawPaused : raw)
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<title>[\s\S]*?<\/title>/, "")
     .replace(/tt-/g, uid)
