@@ -129,8 +129,8 @@ export const uid = (p = "tc") => `${p}${++uidN}`;
 
 // ------------------------------------------------------------------ loader
 
-/** Loads when `key()` changes, when records were deleted or merged, and on the tracker tick while `live()` (once more after that has ended). Keeps the
- *  previous data while reloading. */
+/** Loads when `key()` changes, when records were deleted or merged, and on the tracker tick while `live()` (once more
+ *  after that has ended). Keeps the previous data while reloading. */
 export function useChartData<T>(key: () => string, load: () => Promise<T>, live: () => boolean) {
   const data = shallowRef<T | null>(null) as Ref<T | null>;
   const loading = ref(false);

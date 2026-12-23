@@ -671,8 +671,8 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
 }
 
-/** Bumped when records were deleted, apps merged or apps / websites moved to another category: numbers of past days change then,
- *  which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
+/** Bumped when records were deleted, apps merged or apps / websites moved to another category: numbers of past days
+ *  change then, which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
 export const dataGen = ref(0);
 async function change<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const r = await call<T>(cmd, args);

@@ -72,6 +72,7 @@
 | Periods | Every page can show a day, week, month, year or your own range, compared with the period before |
 | Insights | Says in plain words what is different today, such as “1.5 hours more than usual” |
 | Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo |
+| Merge apps | When a renamed program shows up twice, right-click to merge the two. Time under the old name counts there from then on. A backup is saved first |
 | Ignore list and allowlist | Leave out apps and websites by process name, address or regular expression, or track only the apps or websites on the allowlist |
 | Linked apps | For work on several screens: a group of apps counts time together |
 | Reminders | Set minutes per day for an app, a website or a category and get a Windows notification when you reach them |
