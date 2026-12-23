@@ -1089,7 +1089,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
             </template>
             <template #control>
               <Button size="sm" :loading="backingUp || state.backup?.running" @click="backupNow">{{ t("set.backup.now") }}</Button>
-              <Switch :model-value="cfg.Backup.IsEnabled" @update:model-value="setBackup" />
+              <Switch :model-value="cfg.Backup.IsEnabled" size="sm" @update:model-value="setBackup" />
             </template>
           </SettingRow>
           <SettingRow v-if="cfg.Backup.Folder" icon="folder" :label="t('set.backup.to')" :keywords="t('set.backup.kw')">
