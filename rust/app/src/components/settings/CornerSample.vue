@@ -24,9 +24,10 @@ const night = Array<number>(8).fill(0);
 const secs = (minutes: number[]) => [...night, ...minutes].map((m) => m * 60);
 const HOURS = secs([12, 41, 55, 38, 20, 33, 52, 47, 50, 28, 15, 36, 49, 44, 22, 5]);
 const WEB = secs([5, 14, 18, 9, 8, 10, 12, 15, 11, 7, 5, 12, 10, 8, 4, 0]);
-const BEFORE = secs([0, 35, 48, 42, 12, 28, 44, 51, 39, 30, 18, 22, 40, 46, 31, 3]);
+const CHAT = secs([2, 6, 9, 5, 7, 11, 4, 6, 12, 5, 3, 8, 6, 14, 10, 5]);
 /** App on top in each hour from 8:00. */
 const TOP = [1, 1, 0, 0, 2, 0, 0, 0, 0, 3, 2, 1, 4, 4, 1, 5];
+const layers = [HOURS.map((s, h) => s - WEB[h] - CHAT[h]), WEB, CHAT].map((values, i) => ({ id: i + 1, name: "", color: `var(--chart-${i + 1})`, values }));
 const total = HOURS.reduce((a, b) => a + b, 0);
 
 const APPS: { name: Key; min: number; prev: number }[] = [
@@ -67,7 +68,7 @@ const months = computed(() =>
             <span class="tot tnum">{{ durShort(total) }}</span>
             <DeltaBadge dir="up" text="+12%" />
           </template>
-          <Fill v-slot="{ h }"><ScreenChart kind="hour" :labels="HOURS.map((_, i) => String(i))" :apps="HOURS" :web="WEB" :prev="BEFORE" :strip="strip" :height="h" /></Fill>
+          <Fill v-slot="{ h }"><ScreenChart hourly :labels="HOURS.map((_, i) => String(i))" :layers="layers" :strip="strip" :height="h" /></Fill>
         </BCard>
         <BCard class="d" :title="t('ov.rank.title')">
           <template #right><span class="more">{{ t("common.all") }}<Icon name="right" :size="11" /></span></template>

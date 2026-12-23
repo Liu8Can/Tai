@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// M 近 12 月 (design/13 §8.3 M): the page's only bar chart. 12 vertical bars = daily average per recorded day of each
+// M 近 12 月 (design/13 §8.3 M): 12 vertical bars = daily average per recorded day of each
 // month. Past months --chart-2 (navy), the month of the selected period --chart-1 (orange); a partial current month gets
 // a dashed outline. Quiet secondary: a short muted tick on each bar at the same month last year.
 import { computed } from "vue";
