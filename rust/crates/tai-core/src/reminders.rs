@@ -179,8 +179,29 @@ pub fn target_keys(db: &Db, rules: &[Reminder]) -> Result<Vec<Option<TargetKey>>
         .collect()
 }
 
+/// Of several rules for one app the one that stays: the first that is switched on, else the first.
+fn pick<'a>(rules: impl Iterator<Item = &'a Reminder> + Clone) -> Option<i64> {
+    rules.clone().find(|r| r.enabled).or_else(|| rules.clone().next()).map(|r| r.id)
+}
+
+fn is_for(r: &Reminder, app: i64) -> bool {
+    r.kind == ReminderKind::App && r.target_id == app
+}
+
+/// `rules` after the app `source` was merged into `target`, which keeps one of them, its own first.
+pub fn app_merged(rules: Vec<Reminder>, source: i64, target: i64) -> Vec<Reminder> {
+    let of = |app: i64| rules.iter().filter(move |r| is_for(r, app));
+    if of(source).next().is_none() {
+        return rules;
+    }
+    let stays = pick(of(target).chain(of(source)));
+    let mut out: Vec<Reminder> = rules.iter().filter(|r| !(is_for(r, source) || is_for(r, target)) || Some(r.id) == stays).cloned().collect();
+    out.iter_mut().filter(|r| is_for(r, source)).for_each(|r| r.target_id = target);
+    out
+}
+
 /// Point `rules` at the same targets ([`target_keys`]) in the new content. Returns them without the ones whose target
-/// is not there, and how many those were.
+/// is not there, and how many those were. Of two whose apps are one now, one stays.
 pub fn remap(db: &Db, rules: Vec<Reminder>, keys: &[Option<TargetKey>]) -> Result<(Vec<Reminder>, usize)> {
     let (cats, web) = (db.categories()?, db.web_categories()?);
     let n = rules.len();
@@ -199,6 +220,9 @@ pub fn remap(db: &Db, rules: Vec<Reminder>, keys: &[Option<TargetKey>]) -> Resul
         }
     }
     let lost = n - out.len();
+    let kept: BTreeSet<i64> =
+        out.iter().filter_map(|r| if r.kind == ReminderKind::App { pick(out.iter().filter(|o| is_for(o, r.target_id))) } else { Some(r.id) }).collect();
+    out.retain(|r| kept.contains(&r.id));
     Ok((out, lost))
 }
 
@@ -398,6 +422,30 @@ mod tests {
         let (kept, lost) = remap(&new, rules, &keys).unwrap();
         assert_eq!(kept.iter().map(|r| (r.id, r.target_id)).collect::<Vec<_>>(), [(1, 7), (3, 1), (4, 2)]);
         assert_eq!(lost, 3);
+    }
+
+    #[test]
+    fn one_reminder_stays_for_a_merged_app() {
+        let app = |id: i64, target: i64, enabled: bool| Reminder { enabled, ..rule(id, ReminderKind::App, target, 60) };
+        let get = |v: Vec<Reminder>| app_merged(v, 1, 2).iter().map(|r| (r.id, r.target_id)).collect::<Vec<_>>();
+        assert_eq!(get(vec![app(1, 1, true), app(2, 3, true)]), [(1, 2), (2, 3)]);
+        assert_eq!(get(vec![app(1, 1, true), app(2, 2, true)]), [(2, 2)], "that of the target");
+        assert_eq!(get(vec![app(1, 1, true), app(2, 2, false)]), [(1, 2)], "the one that is switched on");
+        assert_eq!(get(vec![app(1, 1, false), app(2, 2, false)]), [(2, 2)]);
+        // nothing for the source: two of the target are not touched, nor is a category with the same id
+        assert_eq!(get(vec![app(1, 2, true), app(2, 2, true)]), [(1, 2), (2, 2)]);
+        assert_eq!(get(vec![rule(1, ReminderKind::Category, 1, 60), app(2, 1, true)]), [(1, 1), (2, 2)]);
+
+        // an import that made two apps one
+        let old = Db::open_in_memory().unwrap();
+        for a in ["tg", "Telegram", "code"] {
+            old.ensure_app(a, "", "", "").unwrap();
+        }
+        let rules = vec![app(1, 1, false), app(2, 2, true), app(3, 3, true)];
+        let keys = target_keys(&old, &rules).unwrap();
+        old.merge_apps(1, 2).unwrap();
+        let (kept, lost) = remap(&old, rules, &keys).unwrap();
+        assert_eq!((kept.iter().map(|r| (r.id, r.target_id)).collect::<Vec<_>>(), lost), (vec![(2, 2), (3, 3)], 0));
     }
 
     struct Fixture {

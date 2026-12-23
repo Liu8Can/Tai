@@ -191,6 +191,9 @@ export interface LegacyImportResult {
 
 /** What to clear: everything, or first to last day (yyyy-MM-dd). */
 export type ClearScope = { kind: "all" } | { kind: "range"; start: string; end: string };
+/** Merging an app into another one: seconds of both before and of the one that stays afterwards (less than the sum when
+ *  they overlap), window titles that move, and its category (0 = none) and icon afterwards. */
+export interface AppMerge { source: number; target: number; total: number; titles: number; categoryId: number; iconFile: string }
 export interface AppClear { seconds: number; linkSeconds: number; days: number }
 /** `siteIds`: the website, then its sub-domains; `subdomains`: how many of those have time. */
 export interface SiteClear { seconds: number; siteIds: number[]; subdomains: number }
@@ -668,7 +671,7 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
 }
 
-/** Bumped when records were deleted or apps / websites moved to another category: numbers of past days change then,
+/** Bumped when records were deleted, apps merged or apps / websites moved to another category: numbers of past days change then,
  *  which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
 export const dataGen = ref(0);
 async function change<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -709,6 +712,10 @@ export const api = {
   /** What clearApp would delete. */
   clearAppPreview: (appId: number, scope: ClearScope) => call<AppClear>("clear_app_preview", { appId, scope }),
   clearApp: (appId: number, scope: ClearScope) => change<AppClear>("clear_app", { appId, scope }),
+  /** What mergeApp would give. */
+  appMergePreview: (source: number, target: number) => call<AppMerge>("app_merge_preview", { source, target }),
+  /** `source` is gone afterwards. */
+  mergeApp: (source: number, target: number) => change<AppMerge>("merge_app", { source, target }),
   appIgnoreState: (process: string, exePath: string) => call<IgnoreState>("app_ignore_state", { process, exePath }),
   appsIgnored: (apps: [string, string][]) => call<boolean[]>("apps_ignored", { apps }),
   setListEntry: (list: ListName, value: string, on: boolean) => call<void>("set_list_entry", { list, value, on }),

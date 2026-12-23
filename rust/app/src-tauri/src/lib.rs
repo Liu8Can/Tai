@@ -640,6 +640,8 @@ pub fn run() {
             commands::set_app_alias,
             commands::clear_app_preview,
             commands::clear_app,
+            commands::app_merge_preview,
+            commands::merge_app,
             commands::app_ignore_state,
             commands::apps_ignored,
             commands::set_list_entry,

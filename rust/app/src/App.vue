@@ -3,8 +3,10 @@ import TopBar from "./components/TopBar.vue";
 import Overlay from "./components/Overlay.vue";
 import LegacyImport from "./components/LegacyImport.vue";
 import NewCategoryHost from "./components/NewCategoryHost.vue";
+import MergeDialog from "./components/MergeDialog.vue";
 import ReminderDialog from "./components/ReminderDialog.vue";
 import { isTauri } from "./lib/api";
+import { mergeReq } from "./lib/mergeApps";
 import { reminderReq } from "./lib/reminders";
 import { watchTitleNotice } from "./lib/titles";
 import { computed, ref, watch } from "vue";
@@ -40,6 +42,7 @@ watch(
     <LegacyImport />
     <NewCategoryHost />
     <ReminderDialog v-if="reminderReq" />
+    <MergeDialog v-if="mergeReq" />
   </div>
 </template>
 
