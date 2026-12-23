@@ -25,7 +25,7 @@ use tai_core::live::{clock_text, StripView};
 use tai_core::live_paint::{strip_width, Canvas, Plate, DARK, LIGHT};
 use tai_core::live_panel::{PanelData, Version};
 use tai_core::live_place::{place, px, screen_at, screen_of, spot_at, strip_hidden, Anchor, Kind, LiveState, MonView, Placed, Screen};
-use tai_core::screens::{bar_above, BarItems, light_themes, notify_state, screens, top_windows, STRIP_HEIGHT};
+use tai_core::screens::{bar_above, desk_place, BarItems, DeskMove, light_themes, notify_state, screens, top_windows, STRIP_HEIGHT};
 use tai_core::session::State;
 use tai_core::tracker::Shared;
 use tauri::{AppHandle, Manager};
@@ -52,6 +52,9 @@ const TIMER: usize = 1;
 const HIDDEN_MS: u32 = 2000;
 /// The panel looks that often whether something was recorded, cleared or sorted anew.
 const PANEL_MS: u32 = 2000;
+/// After another window came to the front the panel looks more often for a while.
+const DESK_MS: u32 = 250;
+const DESK_SETTLES: Duration = Duration::from_millis(1500);
 /// What is on the taskbar is asked that often, and a moment after another window came to the front: a program that was
 /// started has its button by then.
 const BAR_EVERY: Duration = Duration::from_secs(10);
@@ -331,6 +334,8 @@ pub(super) struct Displays {
     /// The timer's last numbers: kept while there are no new ones.
     view: StripView,
     watch: PanelWatch,
+    /// When another window came to the front.
+    front_since: Instant,
 }
 
 fn cursor() -> (i32, i32) {
@@ -359,6 +364,7 @@ impl Displays {
             bar: None,
             view: StripView::Word(State::Idle),
             watch: PanelWatch::default(),
+            front_since: Instant::now(),
         }
     }
 
@@ -437,13 +443,15 @@ impl Displays {
             Look::Panel(l) => panel::draw(g, l, face()),
             Look::Strip(_) => unreachable!(),
         });
-        if new {
-            window::to_bottom(p.h);
+        if let Some(to) = if new { Some(DeskMove::Lower) } else { desk_place(p.h) } {
+            window::put_on_desktop(p.h, to);
         }
-        Some(PANEL_MS)
+        // Windows shows the desktop a moment after it says that it is in front
+        Some(if self.front_since.elapsed() < DESK_SETTLES { DESK_MS } else { PANEL_MS })
     }
 
     fn front(&mut self) {
+        self.front_since = Instant::now();
         if let Some(b) = &mut self.bar {
             b.due = b.due.min(Instant::now() + BAR_AFTER_FRONT);
         }

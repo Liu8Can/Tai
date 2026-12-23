@@ -4,13 +4,14 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use tai_core::live_place::Kind;
+use tai_core::screens::DeskMove;
 use windows::core::{w, Result, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
     ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW, GetWindowLongW, LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW,
-    RegisterWindowMessageW, SetWindowLongW, SetWindowPos, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, CS_DBLCLKS, GWL_EXSTYLE, HWND_BOTTOM, IDC_ARROW, MA_NOACTIVATE, MSGFLT_ALLOW, WINDOW_EX_STYLE, WM_APP,
+    RegisterWindowMessageW, SetWindowLongW, SetWindowPos, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, CS_DBLCLKS, GWL_EXSTYLE, HWND_BOTTOM, HWND_TOPMOST, IDC_ARROW, MA_NOACTIVATE, MSGFLT_ALLOW, WINDOW_EX_STYLE, WM_APP,
     WM_CAPTURECHANGED, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE,
     WM_RBUTTONUP, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSEXW, WNDPROC, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_EX_TRANSPARENT, WS_POPUP,
@@ -72,10 +73,11 @@ pub fn display(kind: Kind) -> Result<HWND> {
     unsafe { CreateWindowExW(ex, DISPLAY, None, WS_POPUP, 0, 0, 0, 0, None, None, Some(GetModuleHandleW(None)?.into()), None) }
 }
 
-/// Behind all other windows, on the desktop.
-pub fn to_bottom(h: HWND) {
+/// Behind all other windows, on the desktop, or on top of everything.
+pub fn put_on_desktop(h: HWND, to: DeskMove) {
+    let after = if to == DeskMove::Raise { HWND_TOPMOST } else { HWND_BOTTOM };
     unsafe {
-        let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        let _ = SetWindowPos(h, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 }
 

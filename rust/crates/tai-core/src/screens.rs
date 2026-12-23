@@ -16,7 +16,7 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, FindWindowExW, FindWindowW, GetClassNameW, GetShellWindow, GetTopWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, IsZoomed,
-    EDD_GET_DEVICE_INTERFACE_NAME, GWL_STYLE, GW_HWNDNEXT, MONITORINFOF_PRIMARY, WS_THICKFRAME,
+    EDD_GET_DEVICE_INTERFACE_NAME, GWL_EXSTYLE, GWL_STYLE, GW_HWNDNEXT, MONITORINFOF_PRIMARY, WS_EX_TOPMOST, WS_THICKFRAME,
 };
 
 use crate::live_place::{px, Bar, Rect4, Screen, TopWin};
@@ -150,6 +150,69 @@ pub fn bar_above(h: HWND) -> bool {
     false
 }
 
+/// What to do with a window that belongs on the desktop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeskMove {
+    /// Show desktop (Win+D) has put the desktop itself over it: only a window that stays on top is seen there.
+    Raise,
+    /// Back behind all windows.
+    Lower,
+}
+
+/// A window from the top down, as far as [`desk_move`] has to know it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Layer {
+    Me,
+    Desktop,
+    Normal,
+}
+
+fn desk_move(from_top: impl Iterator<Item = Layer>, raised: bool) -> Option<DeskMove> {
+    let (mut me, mut desktop) = (false, false);
+    for l in from_top {
+        match l {
+            Layer::Me => me = true,
+            Layer::Desktop => desktop = true,
+            // a window that can be used: what is below the desktop cannot
+            Layer::Normal if !desktop => return (raised || me).then_some(DeskMove::Lower),
+            Layer::Normal => {}
+        }
+        if me && desktop {
+            break;
+        }
+        if desktop && !me {
+            return Some(DeskMove::Raise);
+        }
+    }
+    None
+}
+
+/// Whether a window that belongs on the desktop is in the wrong place.
+pub fn desk_place(h: HWND) -> Option<DeskMove> {
+    let raised = unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
+    let mut next = unsafe { GetTopWindow(None) }.ok();
+    let all = std::iter::from_fn(|| {
+        let w = next?;
+        next = unsafe { GetWindow(w, GW_HWNDNEXT) }.ok();
+        Some(w)
+    });
+    let layer = |w: HWND| {
+        if w == h {
+            return Some(Layer::Me);
+        }
+        if !unsafe { IsWindowVisible(w) }.as_bool() {
+            return None;
+        }
+        let mut name = [0u16; 32];
+        let n = unsafe { GetClassNameW(w, &mut name) }.max(0) as usize;
+        if matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Progman" | "WorkerW") {
+            return Some(Layer::Desktop);
+        }
+        is_normal_target(&window_traits(w)).then_some(Layer::Normal)
+    };
+    desk_move(all.take(MAX_WALK).filter_map(layer), raised)
+}
+
 /// All screens. Sizes are real pixels only for a thread that is aware of the scaling of each screen.
 pub fn screens() -> Vec<Screen> {
     let bars = bars();
@@ -249,6 +312,23 @@ mod tests {
                 println!("{:?} tray {} taken {v:?} in {:?}", b.rect, b.tray, t.elapsed());
             }
         }
+    }
+
+    #[test]
+    fn on_the_desktop() {
+        use Layer::*;
+        let go = |v: &[Layer], raised| desk_move(v.iter().copied(), raised);
+        assert_eq!(go(&[Normal, Normal, Me, Desktop], false), None, "where it belongs");
+        assert_eq!(go(&[Me, Desktop], false), None, "no window is open");
+        // Win+D: the desktop comes up, the windows are below it or minimized
+        assert_eq!(go(&[Desktop, Normal, Me], false), Some(DeskMove::Raise));
+        assert_eq!(go(&[Desktop, Me, Desktop], false), Some(DeskMove::Raise));
+        assert_eq!(go(&[Me, Desktop, Normal], true), None, "stays while the desktop is shown");
+        // a window is opened, or all of them come back
+        assert_eq!(go(&[Me, Normal, Desktop], true), Some(DeskMove::Lower));
+        assert_eq!(go(&[Normal, Me, Desktop], true), Some(DeskMove::Lower));
+        assert_eq!(go(&[Me, Normal, Desktop], false), Some(DeskMove::Lower), "it is in front of a window");
+        assert_eq!(go(&[], false), None);
     }
 
     /// The real screens of this PC (none on a server without a desktop).
