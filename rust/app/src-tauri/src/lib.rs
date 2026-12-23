@@ -692,6 +692,7 @@ pub fn run() {
             legacy::legacy_inspect,
             legacy::legacy_import,
             legacy::legacy_dismiss,
+            legacy::legacy_autostart,
             legacy::legacy_disable_autostart,
             // @insight-app commands (backend-app agent adds entries below this line)
             insight_app::insight_punchcard,
