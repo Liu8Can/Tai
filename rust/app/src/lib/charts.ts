@@ -681,8 +681,8 @@ export const iconRefKind = (r: IconRef | undefined | null, kind?: "app" | "site"
   kind ?? (r && typeof r === "object" ? r.kind : undefined) ?? "app";
 /** Corner radius for an icon of `size` px: sites are round favicons, apps a soft square (AppIcon look). */
 export const iconRadius = (size: number, kind: "app" | "site" = "app") => (kind === "site" ? Math.ceil(size / 2) : size >= 16 ? 4 : 3);
-/** `rad` = iconRadius(size, …) as CSS: a round icon stays round. */
-const iconCorner = (rad: number, size: number) => (rad >= size / 2 ? "50%" : cornerCss(rad, true));
+/** `rad` = iconRadius(size, …) as the value of border-radius: a round icon stays round, with 方圆 too (style.css). */
+const iconCorner = (rad: number, size: number) => (rad >= size / 2 ? "50%;corner-shape:round!important" : cornerCss(rad, true));
 /** Hue of the letter avatar (same hash as components/AppIcon.vue). */
 export function letterHue(name: string): number {
   let h = 0;

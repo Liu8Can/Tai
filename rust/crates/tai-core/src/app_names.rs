@@ -9,9 +9,10 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 
 use crate::db::Db;
 
@@ -25,6 +26,8 @@ pub fn same_name(a: &str, b: &str) -> bool {
 pub(crate) struct Names {
     /// `(id, name)` of every app that has a name, by id.
     pub rows: Vec<(i64, String)>,
+    /// The path of each of `rows`.
+    files: Vec<String>,
     /// `(name, id)` of the names merged into an app that is still there, oldest first.
     pub aliases: Vec<(String, i64)>,
     exact: HashMap<String, i64>,
@@ -33,11 +36,13 @@ pub(crate) struct Names {
 
 impl Names {
     pub fn load(c: &Connection) -> rusqlite::Result<Self> {
+        let (rows, files) = c
+            .prepare_cached("SELECT ID, Name, COALESCE(File,'') FROM AppModels WHERE ID>0 AND COALESCE(Name,'')<>'' ORDER BY ID")?
+            .query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?
+            .collect::<rusqlite::Result<_>>()?;
         let mut out = Self {
-            rows: c
-                .prepare_cached("SELECT ID, Name FROM AppModels WHERE ID>0 AND COALESCE(Name,'')<>'' ORDER BY ID")?
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?,
+            rows,
+            files,
             aliases: c
                 .prepare_cached("SELECT l.Name, l.AppID FROM AppAliasModels l JOIN AppModels a ON a.ID=l.AppID WHERE l.Name<>'' ORDER BY l.ID")?
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -57,7 +62,12 @@ impl Names {
 
     /// The name of the app with this id.
     pub fn of(&self, id: i64) -> Option<&str> {
-        self.rows.binary_search_by_key(&id, |r| r.0).ok().map(|i| self.rows[i].1.as_str())
+        self.row(id).map(|r| r.0)
+    }
+
+    /// Name and path of the app with this id.
+    fn row(&self, id: i64) -> Option<(&str, &str)> {
+        self.rows.binary_search_by_key(&id, |r| r.0).ok().map(|i| (self.rows[i].1.as_str(), self.files[i].as_str()))
     }
 
     /// Who is meant by `name`, also when no such app is stored.
@@ -87,46 +97,51 @@ pub(crate) fn find_app(c: &Connection, name: &str) -> rusqlite::Result<Option<i6
     }
 }
 
-/// `((stats_gen, epoch), process name -> what [`Db::leads_to`] said)`.
-pub(crate) type LeadsMemo = ((u64, u64), HashMap<String, Option<(String, String)>>);
+/// See [`Db::names`].
+#[derive(Default)]
+pub(crate) struct NamesMemo {
+    /// The state of the app rows (`stats_gen`, `epoch`) that `names` shows; None = never read.
+    state: Option<(u64, u64)>,
+    names: Arc<Names>,
+    /// They could not be read in this state: not again before then.
+    failed: Option<((u64, u64), Instant)>,
+}
+
+/// Each try can take ten seconds while another program locks the file, and the tracker looks every second.
+const READ_AGAIN: Duration = Duration::from_secs(30);
 
 impl Db {
-    /// Name and path of the app that gets the time of `process` when it was merged into another one; None when it has
-    /// an app of its own or none yet. Remembered until an app row changes, as the tracker asks every second.
-    pub fn leads_to(&self, process: &str) -> Option<(String, String)> {
+    /// All names, for the tracker: remembered until an app row changes. The last ones while they cannot be read. Not with
+    /// the connection locked.
+    pub(crate) fn names(&self) -> Arc<Names> {
         // Whoever changes an app row does it, and says so, with the connection locked.
         let state = || (self.stats_gen.load(Ordering::Relaxed), self.epoch.load(Ordering::Relaxed));
         {
-            let memo = self.leads.lock();
-            if memo.0 == state() {
-                if let Some(v) = memo.1.get(process) {
-                    return v.clone();
-                }
+            let (memo, now) = (self.names.lock(), state());
+            if memo.state == Some(now) || memo.failed.is_some_and(|(at, until)| at == now && Instant::now() < until) {
+                return memo.names.clone();
             }
         }
         let c = self.conn();
         let now = state();
-        let found = (|| -> Result<Option<(String, String)>> {
-            let Some(id) = find_app(&c, process)? else { return Ok(None) };
-            let row: Option<(String, String)> = c
-                .query_row("SELECT COALESCE(Name,''), COALESCE(File,'') FROM AppModels WHERE ID=?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
-                .optional()?;
-            Ok(row.filter(|r| !same_name(&r.0, process)))
-        })();
-        match found {
-            Ok(v) => {
-                let mut memo = self.leads.lock();
-                if memo.0 != now {
-                    *memo = (now, HashMap::new());
-                }
-                memo.1.insert(process.to_string(), v.clone());
-                v
-            }
+        let read = Names::load(&c);
+        let mut memo = self.names.lock();
+        match read {
+            Ok(names) => *memo = NamesMemo { state: Some(now), names: Arc::new(names), failed: None },
             Err(e) => {
-                log::debug!("which app is {process}: {e:#}");
-                None
+                log::debug!("names of the apps: {e}");
+                memo.failed = Some((now, Instant::now() + READ_AGAIN));
             }
         }
+        memo.names.clone()
+    }
+
+    /// Name and path of the app that gets the time of `process` when it was merged into another one; None when it has
+    /// an app of its own or none yet.
+    pub fn leads_to(&self, process: &str) -> Option<(String, String)> {
+        let names = self.names();
+        let (name, file) = names.row(names.find(process)?)?;
+        (!same_name(name, process)).then(|| (name.to_string(), file.to_string()))
     }
 }
 
@@ -211,5 +226,22 @@ mod tests {
         assert_eq!(db.leads_to("new"), Some(("Telegram".into(), "y".into())));
         db.replace_with_empty().unwrap();
         assert_eq!(db.leads_to("tg"), None);
+    }
+
+    /// The database is locked by another program: the tracker goes on with the names it knows, and does not ask every
+    /// second.
+    #[test]
+    fn names_that_cannot_be_read() {
+        let db = db(&[(1, "Telegram")], &[("tg", 1)]);
+        let to = |file: &str| Some(("Telegram".to_string(), file.to_string()));
+        assert_eq!(db.leads_to("tg"), to(r"C:\Telegram.exe"));
+        db.conn().execute_batch("UPDATE AppModels SET File='x'; ALTER TABLE AppAliasModels RENAME TO away").unwrap();
+        db.apps_changed();
+        assert_eq!((db.leads_to("tg"), db.leads_to("new")), (to(r"C:\Telegram.exe"), None));
+        db.conn().execute_batch("ALTER TABLE away RENAME TO AppAliasModels").unwrap();
+        assert_eq!(db.leads_to("tg"), to(r"C:\Telegram.exe"), "not asked again yet");
+        // written again, so it can be read again
+        db.apps_changed();
+        assert_eq!(db.leads_to("tg"), to("x"));
     }
 }

@@ -126,6 +126,7 @@ pub async fn legacy_import(app: AppHandle, dir: String, mode: ImportMode) -> R<I
     let h = app.clone();
     let r = tauri::async_runtime::spawn_blocking(move || import(&h, Path::new(&dir), mode)).await.map_err(crate::diagnostics::ipc_err("legacy_import (task)"))?;
     if r.is_ok() {
+        let _ = app.emit(crate::CHANGED_EVENT, ());
         let _ = app.emit("tai://updated", ());
     }
     r

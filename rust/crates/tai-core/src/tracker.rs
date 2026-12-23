@@ -15,7 +15,7 @@ use std::time::Duration;
 use chrono::{Local, NaiveDateTime};
 use parking_lot::{Mutex, RwLock};
 
-use crate::app_names::{Names, Who};
+use crate::app_names::{same_name, Names, Who};
 use crate::config::{Config, Link};
 use crate::db::Db;
 use crate::filter::Filter;
@@ -561,7 +561,9 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
         }
         // An unreadable path (#99) never wipes a path recorded before.
         let differs = |new: &str, old: &str| !new.is_empty() && new != old;
-        if differs(&description, &app.description) || differs(exe, &app.file) || differs(&icon, &app.icon_file) {
+        // Merged into another app a moment ago, or that could not be read above: that one stays as it is.
+        let own = same_name(&app.name, process);
+        if own && (differs(&description, &app.description) || differs(exe, &app.file) || differs(&icon, &app.icon_file)) {
             db.set_app_meta(app.id, &description, exe, &icon)?;
         }
         Ok(())
@@ -623,7 +625,7 @@ impl Drop for LiveGuard<'_> {
 /// Store what a tick gave and publish the live numbers, also when it gave nothing to store.
 pub(crate) fn commit(shared: &Shared, runs: &mut RunTracker, t: NaiveDateTime, tick: Ticked) {
     // before the write, so the current use stays right when that fails
-    let run = runs.feed(t, &tick.segs, tick.open, tick.state, tick.gap);
+    let run = runs.feed(t, &tick.segs, tick.open, tick.state, tick.gap, &shared.db.names());
     let waiting = shared.has_pending();
     let some = !tick.segs.is_empty() || !tick.titles.is_empty();
     let written = {
@@ -692,14 +694,7 @@ fn running_processes() -> HashSet<String> {
 fn record(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) -> bool {
     let mut links = shared.config.read().links.clone();
     links.retain(|l| l.process_list.len() >= 2);
-    let names = if links.is_empty() || segs.is_empty() {
-        Names::default()
-    } else {
-        Names::load(&shared.db.conn()).unwrap_or_else(|e| {
-            log::warn!("names for the link groups: {e}");
-            Names::default()
-        })
-    };
+    let names = if links.is_empty() || segs.is_empty() { Default::default() } else { shared.db.names() };
     let mut running: Option<HashSet<String>> = None;
     let mut writes = Vec::new();
     for s in segs {
@@ -940,6 +935,23 @@ mod tests {
         let day = ndt("10:00:00").date();
         assert_eq!((shared.db.all_apps().unwrap().len(), shared.db.app_day_seconds(2, day).unwrap()), (1, 60));
         assert_eq!(shared.db.app_windows(2, day, day).unwrap().named_secs, 60);
+    }
+
+    /// Merged between the two questions to the database, or the first one could not be answered.
+    #[test]
+    fn a_merge_in_between_leaves_the_target_as_it_is() {
+        let shared = shared_mem();
+        shared.db.ensure_app("Telegram", "New", r"C:\new\Telegram.exe", "").unwrap();
+        assert_eq!(shared.db.leads_to("tg"), None);
+        // nobody says that a row changed: the names from before are used
+        shared.db.conn().execute_batch("INSERT INTO AppAliasModels (Name, AppID) VALUES ('tg', 1)").unwrap();
+        assert_eq!(shared.db.leads_to("tg"), None);
+        assert!(ensure_app(&shared, "tg", r"C:\old\tg.exe"));
+        let apps = shared.db.all_apps().unwrap();
+        assert_eq!((apps.len(), apps[0].name.as_str(), apps[0].file.as_str()), (1, "Telegram", r"C:\new\Telegram.exe"));
+        // its own row follows the program, also when only the case differs
+        assert!(ensure_app(&shared, "telegram", r"D:\Telegram.exe"));
+        assert_eq!(shared.db.all_apps().unwrap()[0].file, r"D:\Telegram.exe");
     }
 
     /// L2: a panicking tick costs that tick only; three in a row publish Error and restart the engine; the next good

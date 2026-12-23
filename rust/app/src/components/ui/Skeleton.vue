@@ -17,7 +17,7 @@ const items = computed(() =>
 </script>
 
 <template>
-  <span v-if="count <= 1" class="ui-skel" :style="items[0]" aria-hidden="true" />
+  <span v-if="count <= 1" class="ui-skel" :class="{ circle }" :style="items[0]" aria-hidden="true" />
   <span v-else class="ui-skel-stack" :style="{ width: px(width) }" aria-hidden="true">
     <span v-for="(s, i) in items" :key="i" class="ui-skel" :style="s" />
   </span>

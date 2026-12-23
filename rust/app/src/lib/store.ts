@@ -3,7 +3,7 @@ import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { applyCorners } from "./corners";
-import { api, isTauri, type BackupStatus, type Category, type Config, type Live, type Release, type Status, type TitleRule, type WebCategory } from "./api";
+import { api, dataGen, isTauri, type BackupStatus, type Category, type Config, type Live, type Release, type Status, type TitleRule, type WebCategory } from "./api";
 import { backupWarning } from "./backup";
 import { errText } from "./err";
 import { logError } from "./errlog";
@@ -187,7 +187,8 @@ function applyFont() {
 }
 watch(() => state.config?.General.FontFamily, applyFont);
 
-watch(() => [state.config?.General.CornerSize, state.config?.General.IsSquircle], () => applyCorners(state.config?.General));
+// Two sources, not one array: that would be new after every save and put back what the slider in 设置 shows already.
+watch([() => state.config?.General.CornerSize, () => state.config?.General.IsSquircle], () => applyCorners(state.config?.General));
 
 // ------------------------------------------------------------------ window shown / hidden to the tray (#335)
 
@@ -245,6 +246,17 @@ export async function boot() {
   applyTheme();
   if (!isTauri) return;
   await loadLanguage();
+  // Before anything is read. Sent after a merge of apps or an import, also when another page asked for it: this one may
+  // have been loaded in the middle of it, and would save the old settings later.
+  await listen("tai://changed", async () => {
+    try {
+      state.config = await api.config();
+      await loadCategories();
+    } catch (e) {
+      logError("changed", e);
+    }
+    dataGen.value++;
+  });
   state.config = await api.config();
   applyTheme();
   applyFont();

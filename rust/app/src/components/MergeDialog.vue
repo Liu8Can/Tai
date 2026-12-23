@@ -8,7 +8,7 @@ import { displayName } from "../lib/actions";
 import { api, type App, type AppMerge } from "../lib/api";
 import { catalogRange, loadCatalog, normText, type CatalogItem } from "../lib/catalog";
 import { mergeReq, sameNamed } from "../lib/mergeApps";
-import { categoryOf, fail, loadCategories, state, toast } from "../lib/store";
+import { categoryOf, fail, toast } from "../lib/store";
 import { dur, parseYmd, rangeShort, today } from "../lib/time";
 import AppIcon from "./AppIcon.vue";
 import Icon from "./Icon.vue";
@@ -99,9 +99,6 @@ async function merge() {
     // The page of the app that is gone. Not `push`: Back would end there.
     if (route.path === `/app/${source.id}`) void router.replace({ path: `/app/${to.app.id}`, query: route.query });
     open.value = false;
-    // Reminders, linked apps and title rules moved along.
-    state.config = await api.config();
-    await loadCategories();
   } catch (e) {
     fail(e);
   } finally {

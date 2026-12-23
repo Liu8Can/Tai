@@ -105,6 +105,8 @@ pub struct WindowGeometry {
 }
 
 pub const STATUS_EVENT: &str = "tai://status";
+/// Apps were merged or records imported: past days, categories and settings are not what the page has read.
+pub const CHANGED_EVENT: &str = "tai://changed";
 /// Payload: whether the main window can be seen (false = in the tray or minimized). lib/store.ts stops refreshing
 /// while it cannot (#335).
 const VISIBLE_EVENT: &str = "tai://visible";

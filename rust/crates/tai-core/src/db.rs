@@ -153,12 +153,12 @@ pub struct Db {
     /// Apps left out of statistics (`General.HideIgnoredInStats` + the ignore list); None = nothing is left out.
     /// Set by [`Db::set_stats_filter`] (the tracker's `Shared::set_config`).
     pub(crate) stats_rule: parking_lot::RwLock<Option<std::sync::Arc<crate::filter::Filter>>>,
-    /// Bumped when the rule or the app rows it is matched against change (key of `stats_memo` and `leads`).
+    /// Bumped when the rule or the app rows it is matched against change (key of `stats_memo` and `names`).
     pub(crate) stats_gen: std::sync::atomic::AtomicU64,
     /// `((stats_gen, epoch), hidden app ids)`, see `store.rs` `stats_hidden`.
     pub(crate) stats_memo: Mutex<Option<crate::store::StatsMemo>>,
-    /// Memo of [`Db::leads_to`]. Locked after the connection.
-    pub(crate) leads: Mutex<crate::app_names::LeadsMemo>,
+    /// Memo of [`Db::names`]. Locked after the connection.
+    pub(crate) names: Mutex<crate::app_names::NamesMemo>,
     /// What was cleared since the start ([`crate::cleared`]). Locked after the connection.
     pub(crate) cleared: Mutex<crate::cleared::Marks>,
     /// See [`Db::set_host`].
@@ -246,7 +246,7 @@ impl Db {
             stats_rule: Default::default(),
             stats_gen: Default::default(),
             stats_memo: Mutex::new(None),
-            leads: Default::default(),
+            names: Default::default(),
             cleared: Default::default(),
             host: Default::default(),
             importing: Default::default(),

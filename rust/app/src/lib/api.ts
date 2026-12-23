@@ -718,8 +718,8 @@ export const api = {
   clearApp: (appId: number, scope: ClearScope) => change<AppClear>("clear_app", { appId, scope }),
   /** What mergeApp would give. */
   appMergePreview: (source: number, target: number) => call<AppMerge>("app_merge_preview", { source, target }),
-  /** `source` is gone afterwards. */
-  mergeApp: (source: number, target: number) => change<AppMerge>("merge_app", { source, target }),
+  /** `source` is gone afterwards. The page hears of it by `tai://changed` (store.ts). */
+  mergeApp: (source: number, target: number) => call<AppMerge>("merge_app", { source, target }),
   appIgnoreState: (process: string, exePath: string) => call<IgnoreState>("app_ignore_state", { process, exePath }),
   appsIgnored: (apps: [string, string][]) => call<boolean[]>("apps_ignored", { apps }),
   setListEntry: (list: ListName, value: string, on: boolean) => call<void>("set_list_entry", { list, value, on }),

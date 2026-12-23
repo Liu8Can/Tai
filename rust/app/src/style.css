@@ -632,7 +632,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   :where(html.squircle) :where(
     .dot, .sdot, .cs-mk.ring, .emo.none, .loc, .radio, .spin, .new,
     .b-dot, .ni-dot, .sd, .cdot, .tg i, .ui-dot,
-    .ai.circle, .ai.circle .ai-fallback,
+    .ai.circle, .ai.circle .ai-fallback, .ui-skel.circle,
     .ui-meter, .mtr-tr, .pb, .pb i,
     .ui-switch .track, .ui-switch .thumb
   ) {

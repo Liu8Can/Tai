@@ -320,6 +320,7 @@ pub fn merge_app(app: AppHandle, st: State<AppState>, source: i64, target: i64) 
         }
     }
     crate::tray::refresh_tooltip(&app);
+    let _ = app.emit(crate::CHANGED_EVENT, ());
     let _ = app.emit("tai://updated", ());
     Ok(done)
 }
