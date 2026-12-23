@@ -614,21 +614,22 @@ pub(crate) fn commit(shared: &Shared, runs: &mut RunTracker, t: NaiveDateTime, t
     let run = runs.feed(t, &tick.segs, tick.open, tick.state, tick.gap);
     let waiting = shared.has_pending();
     let some = !tick.segs.is_empty() || !tick.titles.is_empty();
-    {
+    let written = {
         let mut guard = LiveGuard::new(shared);
-        if some || waiting {
-            record(shared, tick.segs, tick.titles);
-        }
+        let written = (some || waiting) && record(shared, tick.segs, tick.titles);
         *shared.live.lock() = LiveNow { state: tick.state, tick: t, run };
         guard.done = true;
-    }
-    if some || waiting && !shared.has_pending() {
+        written
+    };
+    // Both read the database: not when it is stuck, each would wait for it once more.
+    if written {
         shared.check_reminders();
         shared.notify();
     }
 }
 
-fn record(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) {
+/// See [`Shared::write_time`] for what it returns.
+fn record(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) -> bool {
     let links = shared.config.read().links.clone();
     let mut running: Option<HashSet<String>> = None;
     let mut writes = Vec::new();
@@ -654,7 +655,7 @@ fn record(shared: &Shared, segs: Vec<Segment>, titles: Vec<TitleSpan>) {
     if !titles.is_empty() {
         writes.push(Write::Titles(titles));
     }
-    shared.write_time(writes);
+    shared.write_time(writes)
 }
 
 #[cfg(test)]
@@ -749,6 +750,45 @@ mod tests {
 
     fn shared_mem() -> Arc<Shared> {
         Shared::new(Arc::new(Db::open_in_memory().unwrap()), std::env::temp_dir(), Config::default())
+    }
+
+    /// Another program has the database: only the write waits for it. Reminders and the page would each wait again, and
+    /// a tick that takes too long looks like a sleeping computer.
+    #[test]
+    fn a_locked_database_is_asked_only_once() {
+        use crate::config::Reminder;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.db");
+        let config = Config { reminders: (1..4).map(|id| Reminder { id, target_id: 1, minutes: 1, ..Default::default() }).collect(), ..Default::default() };
+        let shared = Shared::new(Arc::new(Db::open(&path).unwrap()), dir.path().into(), config);
+        shared.db.ensure_app("code", "", "", "").unwrap();
+        shared.db.conn().busy_timeout(Duration::from_millis(50)).unwrap();
+        let (updates, fired) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
+        let (u, f) = (updates.clone(), fired.clone());
+        *shared.on_update.lock() = Some(Box::new(move || {
+            u.fetch_add(1, Ordering::SeqCst);
+        }));
+        *shared.on_reminder.lock() = Some(Box::new(move |_| {
+            f.fetch_add(1, Ordering::SeqCst);
+        }));
+        let start = now().date().and_hms_opt(0, 0, 0).unwrap();
+        let seg = |min: i64| Segment { process: "code".into(), exe_path: String::new(), start: start + chrono::Duration::minutes(min), seconds: 60 };
+        let ticked = |segs: Vec<Segment>| Ticked { segs, titles: vec![], open: None, state: State::Tracking, gap: false };
+        let mut runs = RunTracker::default();
+
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let logs = crate::diag::testlog::capture(|| commit(&shared, &mut runs, start, ticked(vec![seg(0), seg(1)])));
+        assert_eq!(logs.iter().filter(|l| !l.starts_with("DEBUG")).count(), 1, "each question would log: {logs:?}");
+        assert!(shared.has_pending());
+        assert_eq!((updates.load(Ordering::SeqCst), fired.load(Ordering::SeqCst)), (0, 0));
+
+        other.execute_batch("ROLLBACK").unwrap();
+        shared.write_time_at(vec![], std::time::Instant::now() + Duration::from_secs(60), false);
+        assert!(!shared.has_pending());
+        commit(&shared, &mut runs, start, ticked(vec![seg(2)]));
+        assert_eq!((updates.load(Ordering::SeqCst), fired.load(Ordering::SeqCst)), (1, 3));
+        assert_eq!(shared.db.app_day_seconds(1, start.date()).unwrap(), 180);
     }
 
     /// Without the row of an app its time cannot be stored: when that fails, it is tried again, not only the next day.

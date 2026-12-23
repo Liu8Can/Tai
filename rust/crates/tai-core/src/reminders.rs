@@ -17,6 +17,7 @@ use crate::config::{Reminder, ReminderKind};
 use crate::db::Db;
 use crate::i18n::{trf, trn};
 use crate::models::CategoryTotal;
+use crate::pending::hits_all;
 use crate::timeutil::dur_text;
 use crate::tracker::Shared;
 
@@ -236,8 +237,17 @@ impl Shared {
             let mut slot = self.reminders_fired.lock();
             let fired = slot.get_or_insert_with(|| Fired::load(&self.reminders_path()));
             let mut totals = Totals::new(&self.db, today);
+            let mut stuck = false;
             let hits = due(&rules, fired, today, |r| {
-                totals.of(r).map_err(|e| log::warn!("reminder {}: today's total: {e:#}", r.id)).ok()
+                // Each question can wait ten seconds for a locked database.
+                if stuck {
+                    return None;
+                }
+                let read = totals.of(r).inspect_err(|e| {
+                    stuck = hits_all(e);
+                    log::warn!("reminder {}: today's total: {e:#}", r.id);
+                });
+                read.ok()
             });
             if hits.is_empty() {
                 return;
@@ -500,6 +510,21 @@ mod tests {
         assert_eq!(f.seen.lock().iter().map(|n| n.title.as_str()).collect::<Vec<_>>(), ["chat 今天已经用了 50分钟"]);
         again.check_reminders_on(day(6));
         assert_eq!(f.seen.lock().len(), 1, "nothing used the next day");
+    }
+
+    /// Another program has the database: one question tells, the others would each wait ten seconds as well.
+    #[test]
+    fn a_locked_database_is_asked_for_one_rule_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data.db");
+        let rules = (1..6).map(|id| rule(id, ReminderKind::App, 1, 1)).collect();
+        let shared = Shared::new(Arc::new(Db::open(&path).unwrap()), dir.path().to_path_buf(), Config { reminders: rules, ..Default::default() });
+        shared.db.conn().busy_timeout(std::time::Duration::from_millis(50)).unwrap();
+        let other = rusqlite::Connection::open(&path).unwrap();
+        other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let logs = crate::diag::testlog::capture(|| shared.check_reminders_on(day(5)));
+        assert_eq!(logs.len(), 1, "{logs:?}");
+        assert!(logs[0].starts_with("WARN reminder 1: today's total: "), "{logs:?}");
     }
 
     #[test]
