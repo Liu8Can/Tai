@@ -225,6 +225,10 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
         }
     }
 
+    if !merge {
+        // They belong to the records that were replaced.
+        shared.drop_waiting();
+    }
     restart(shared.config.read().general.is_web_enabled);
     if let Some(d) = folder {
         if let Err(e) = legacy::write_marker(&root, "imported", Some(&legacy::display_path(d))) {

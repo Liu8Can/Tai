@@ -39,6 +39,7 @@ pub mod tracker;
 pub mod update;
 pub mod url;
 pub mod web;
+mod web_gate;
 pub mod webserver;
 #[cfg(windows)]
 pub mod screens;

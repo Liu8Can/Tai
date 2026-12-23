@@ -5,7 +5,7 @@
 //! all state on one thread: no races between "app changed", "timer fired" and
 //! "went to sleep" callbacks, which caused most of the old counting bugs.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -17,11 +17,12 @@ use parking_lot::{Mutex, RwLock};
 
 use crate::config::Config;
 use crate::db::Db;
-use crate::filter::{process_key, Filter};
+use crate::filter::Filter;
 use crate::live::{LiveNow, RunTracker};
 use crate::pending::{Pending, Write};
 use crate::reminders::{Fired, Notice};
 use crate::session::{Engine, Observation, Observed, Segment, State, TitleSpan, SUSPEND_GAP_SECS};
+use crate::web_gate::WebGate;
 #[cfg(windows)]
 use crate::session::{PadWatch, SAMPLE_FROM_MS};
 
@@ -40,65 +41,6 @@ pub type WebHook = Box<dyn Fn(&'static str) + Send + Sync>;
 /// A usage reminder fired, see [`Shared::on_reminder`].
 pub type ReminderHook = Box<dyn Fn(Notice) + Send + Sync>;
 
-/// Sleep windows kept for clipping late browser records (the extension resends failed records every 10 s).
-const WEB_WINDOW_KEEP_HOURS: i64 = 48;
-
-/// What decides which part of a browser record counts (issue #326): the stretches in which nothing is counted (Away /
-/// Locked / Paused / suspended), and who was in front.
-#[derive(Debug, Default)]
-struct WebGate {
-    /// Start of the current stretch; None while counting.
-    open: Option<NaiveDateTime>,
-    /// Closed stretches `[from, to)`, oldest first.
-    closed: Vec<(NaiveDateTime, NaiveDateTime)>,
-    /// Oldest first. Times without an entry are unknown.
-    front: VecDeque<Front>,
-}
-
-/// A program seen in front at every tick from `from` to `to`.
-#[derive(Debug)]
-struct Front {
-    /// See [`process_key`].
-    key: String,
-    from: NaiveDateTime,
-    to: NaiveDateTime,
-}
-
-impl WebGate {
-    fn saw_in_front(&mut self, now: NaiveDateTime, key: String) {
-        match self.front.back_mut() {
-            Some(f) if f.key == key && now >= f.to && (now - f.to).num_seconds() <= SUSPEND_GAP_SECS => f.to = now,
-            _ => {
-                let keep = now - chrono::Duration::hours(WEB_WINDOW_KEEP_HOURS);
-                while self.front.front().is_some_and(|f| f.to < keep) {
-                    self.front.pop_front();
-                }
-                self.front.push_back(Front { key, from: now, to: now });
-            }
-        }
-    }
-
-    /// The parts of a record `[start, start + secs)` that count, in order: without the stretches and, for a known
-    /// `browser`, without the time another program was in front. The extensions up to 0.1.2 also count a page that loads
-    /// while the browser is in the background. A browser never seen in front is not judged: its windows can belong to a
-    /// process with another name.
-    fn parts(&self, browser: Option<&str>, start: NaiveDateTime, secs: i64) -> Vec<(NaiveDateTime, NaiveDateTime)> {
-        let mut parts = vec![(start, start + chrono::Duration::seconds(secs.max(0)))];
-        let open = self.open.map(|a| (a, NaiveDateTime::MAX));
-        let browser = browser.filter(|b| self.front.iter().any(|f| f.key == *b));
-        let others = self.front.iter().filter(|f| browser.is_some_and(|b| b != f.key)).map(|f| (f.from, f.to));
-        for (lo, hi) in self.closed.iter().copied().chain(open).chain(others) {
-            parts = without(parts, lo, hi);
-        }
-        parts
-    }
-}
-
-/// `parts` without the time from `lo` to `hi`.
-fn without(parts: Vec<(NaiveDateTime, NaiveDateTime)>, lo: NaiveDateTime, hi: NaiveDateTime) -> Vec<(NaiveDateTime, NaiveDateTime)> {
-    parts.into_iter().flat_map(|(a, b)| if lo < hi && a < hi && b > lo { [(a, lo), (hi, b)] } else { [(a, b), (b, b)] }).filter(|(a, b)| a < b).collect()
-}
-
 /// Shared, live-updatable tracking context.
 pub struct Shared {
     pub db: Arc<Db>,
@@ -110,7 +52,7 @@ pub struct Shared {
     paused: AtomicBool,
     /// When the current pause began (None while recording). Browser records are cut here even before the tracker's
     /// next tick opens the web gate, so time from before the pause is kept.
-    paused_at: Mutex<Option<NaiveDateTime>>,
+    pub(crate) paused_at: Mutex<Option<NaiveDateTime>>,
     /// Called after segments are written (UI refresh hook).
     pub on_update: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
     /// Called from the tracker thread whenever [`Status`] changes (state or process).
@@ -122,7 +64,10 @@ pub struct Shared {
     pub on_reminder: Mutex<Option<ReminderHook>>,
     /// The reminders that fired today; None until first needed (then read from disk).
     pub(crate) reminders_fired: Mutex<Option<Fired>>,
-    web_gate: Mutex<WebGate>,
+    /// See `web_gate.rs`.
+    pub(crate) web_gate: Mutex<WebGate>,
+    /// Website icons that were tried, see [`crate::webserver::want_icon`].
+    pub(crate) icons_tried: Arc<Mutex<HashMap<String, std::time::Instant>>>,
     /// See `pending.rs`.
     pub(crate) pending: Mutex<Pending>,
     /// Since when writing fails. Apart from `pending`, which is locked for as long as a write takes.
@@ -150,72 +95,13 @@ impl Shared {
             on_web: Mutex::new(None),
             on_reminder: Mutex::new(None),
             reminders_fired: Mutex::new(None),
-            web_gate: Mutex::new(WebGate::default()),
+            web_gate: Mutex::default(),
+            icons_tried: Arc::default(),
             pending: Mutex::default(),
             failing_since: Mutex::new(None),
             live: Mutex::new(LiveNow { state: State::Idle, tick: now(), run: None }),
             live_seq: AtomicU64::new(0),
         })
-    }
-
-    /// True while nothing is counted (Away / Locked / Paused): a newly connected extension starts asleep.
-    pub fn is_web_asleep(&self) -> bool {
-        self.is_paused() || self.web_gate.lock().open.is_some()
-    }
-
-    /// The parts `(start, seconds)` of a browser record that may be stored: nothing inside an Away / Locked / Paused /
-    /// suspended stretch (or after the current pause began), and nothing while another program than `browser` (a
-    /// [`process_key`]) was in front. None = the browser is not known: whoever was in front does not matter then.
-    pub fn web_parts(&self, browser: Option<&str>, start: NaiveDateTime, secs: i64) -> Vec<(NaiveDateTime, i64)> {
-        let paused_at = *self.paused_at.lock();
-        let mut parts = self.web_gate.lock().parts(browser, start, secs);
-        if let Some(p) = paused_at {
-            parts = without(parts, p, NaiveDateTime::MAX);
-        }
-        parts.into_iter().map(|(a, b)| (a, (b - a).num_seconds())).filter(|p| p.1 > 0).collect()
-    }
-
-    /// The program in front at this tick, counted or not, for [`Shared::web_parts`].
-    pub fn saw_in_front(&self, now: NaiveDateTime, process: &str) {
-        self.web_gate.lock().saw_in_front(now, process_key(process));
-    }
-
-    /// Feed the engine's sleep state after a tick: keeps the stretches for [`Shared::web_parts`] and fires `on_web` on
-    /// transitions.
-    pub fn update_web_gate(&self, now: NaiveDateTime, asleep_since: Option<NaiveDateTime>, gap: Option<(NaiveDateTime, NaiveDateTime)>) {
-        let mut signals: Vec<&'static str> = Vec::new();
-        {
-            let mut g = self.web_gate.lock();
-            let was = g.open;
-            if let Some(w) = gap {
-                g.closed.push(w);
-            }
-            match (was, asleep_since) {
-                (None, Some(a)) => {
-                    g.open = Some(a);
-                    signals.push("sleep");
-                }
-                (Some(a), None) => {
-                    g.open = None;
-                    g.closed.push((a, now));
-                    signals.push("wake");
-                }
-                (None, None) if gap.is_some() => signals.extend(["sleep", "wake"]),
-                _ => {}
-            }
-            let keep = now - chrono::Duration::hours(WEB_WINDOW_KEEP_HOURS);
-            g.closed.retain(|w| w.1 >= keep);
-            g.closed.sort();
-        }
-        if signals.is_empty() {
-            return;
-        }
-        log::debug!("web gate: {signals:?}");
-        if let Some(f) = self.on_web.lock().as_ref() {
-            for m in signals {
-                f(m);
-            }
-        }
     }
 
     /// Pause or resume recording. The tracker notices within ~100 ms: on pause it closes
@@ -225,7 +111,7 @@ impl Shared {
         self.set_paused_at(paused, now())
     }
 
-    fn set_paused_at(&self, paused: bool, at: NaiveDateTime) -> bool {
+    pub(crate) fn set_paused_at(&self, paused: bool, at: NaiveDateTime) -> bool {
         let mut since = self.paused_at.lock();
         let changed = self.paused.swap(paused, Ordering::SeqCst) != paused;
         if changed {
@@ -302,6 +188,8 @@ impl Tracker {
     pub fn start(shared: Arc<Shared>) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let s2 = stop.clone();
+        // Before the thread runs: an extension can be faster.
+        shared.hold_pages();
         let handle = std::thread::Builder::new()
             .name("tai-tracker".into())
             .spawn(move || run(shared, s2))
@@ -560,14 +448,17 @@ fn run_loop(
             if let Some((from, to)) = engine.last_gap() {
                 log::info!("suspend gap: {from} -> {to} ({} min)", (to - from).num_minutes());
             }
+            // Before the write, which can take a while.
+            shared.update_web_gate(t, engine.asleep_since(), engine.last_gap());
             commit(shared, &mut runs, t, Ticked::of(&mut engine, segs));
+            // Now, not `t`: records came in while the write took its time.
+            shared.write_settled_pages(now(), engine.settled());
             // Not while paused: the page resumes only from the paused state.
             shared.publish_status(if !paused && shared.writes_failing() {
                 Status { state: State::Error, process: None }
             } else {
                 Status { state: engine.state(), process: engine.current_process().map(str::to_owned) }
             });
-            shared.update_web_gate(t, engine.asleep_since(), engine.last_gap());
         }));
         work = started.elapsed();
         match result {
@@ -612,7 +503,8 @@ fn run_loop(
     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| commit(shared, &mut runs, now(), last))).is_err() {
         log::error!("tracker: final write failed");
     }
-    shared.write_time_finally();
+    shared.write_all_pages();
+    shared.write_waiting();
 }
 
 /// Everything the engine still holds; nothing when it panics.
@@ -720,16 +612,17 @@ impl Drop for LiveGuard<'_> {
 pub(crate) fn commit(shared: &Shared, runs: &mut RunTracker, t: NaiveDateTime, tick: Ticked) {
     // before the write, so the current use stays right when that fails
     let run = runs.feed(t, &tick.segs, tick.open, tick.state, tick.gap);
+    let waiting = shared.has_pending();
     let some = !tick.segs.is_empty() || !tick.titles.is_empty();
     {
         let mut guard = LiveGuard::new(shared);
-        if some || shared.has_pending() {
+        if some || waiting {
             record(shared, tick.segs, tick.titles);
         }
         *shared.live.lock() = LiveNow { state: tick.state, tick: t, run };
         guard.done = true;
     }
-    if some {
+    if some || waiting && !shared.has_pending() {
         shared.check_reminders();
         shared.notify();
     }
@@ -856,82 +749,6 @@ mod tests {
 
     fn shared_mem() -> Arc<Shared> {
         Shared::new(Arc::new(Db::open_in_memory().unwrap()), std::env::temp_dir(), Config::default())
-    }
-
-    /// #326: sleep/wake signals follow the engine's stretches, and browser time inside them is dropped or cut.
-    #[test]
-    fn web_gate_signals_and_clips() {
-        let shared = shared_mem();
-        let got = Arc::new(Mutex::new(Vec::<&'static str>::new()));
-        let g2 = got.clone();
-        *shared.on_web.lock() = Some(Box::new(move |m| g2.lock().push(m)));
-        shared.update_web_gate(ndt("10:00:00"), None, None);
-        assert!(got.lock().is_empty());
-        assert!(!shared.is_web_asleep());
-        // away from 10:05 (last input), detected at 10:10
-        shared.update_web_gate(ndt("10:10:00"), Some(ndt("10:05:00")), None);
-        shared.update_web_gate(ndt("10:10:01"), Some(ndt("10:05:00")), None);
-        assert_eq!(*got.lock(), ["sleep"]);
-        assert!(shared.is_web_asleep());
-        // a record from 10:00 that the extension kept counting through the away stretch is cut at 10:05
-        assert_eq!(shared.web_parts(None, ndt("10:00:00"), 900), [(ndt("10:00:00"), 300)]);
-        // a record starting inside the open stretch is dropped
-        assert!(shared.web_parts(None, ndt("10:06:00"), 60).is_empty());
-        // back at 10:20
-        shared.update_web_gate(ndt("10:20:00"), None, None);
-        assert_eq!(*got.lock(), ["sleep", "wake"]);
-        assert!(!shared.is_web_asleep());
-        assert!(shared.web_parts(None, ndt("10:12:00"), 60).is_empty(), "inside the closed stretch");
-        assert_eq!(shared.web_parts(None, ndt("10:20:00"), 60), [(ndt("10:20:00"), 60)]);
-        // suspend gap while counting: sleep + wake, the gap is a stretch
-        shared.update_web_gate(ndt("12:00:00"), None, Some((ndt("10:30:00"), ndt("12:00:00"))));
-        assert_eq!(*got.lock(), ["sleep", "wake", "sleep", "wake"]);
-        assert_eq!(shared.web_parts(None, ndt("10:25:00"), 7200), [(ndt("10:25:00"), 300), (ndt("12:00:00"), 1500)], "before and after it");
-        // paused at 12:30: a new client starts asleep, records starting after it are dropped
-        shared.set_paused_at(true, ndt("12:30:00"));
-        assert!(shared.is_web_asleep());
-        assert!(shared.web_parts(None, ndt("12:31:00"), 60).is_empty());
-        // a record from before the pause, sent right after it (before the tracker ticks), is cut at the pause
-        assert_eq!(shared.web_parts(None, ndt("12:00:00"), 1800 + 5), [(ndt("12:00:00"), 1800)]);
-        assert_eq!(shared.web_parts(None, ndt("12:10:00"), 60), [(ndt("12:10:00"), 60)]);
-        // resumed: the cut goes away (the engine's closed stretch covers the pause from then on)
-        shared.set_paused_at(false, ndt("12:40:00"));
-        assert_eq!(shared.web_parts(None, ndt("12:41:00"), 60), [(ndt("12:41:00"), 60)]);
-    }
-
-    /// #326: a page counts only while its browser is in front, whatever the extension says.
-    #[test]
-    fn web_time_needs_the_browser_in_front() {
-        let shared = shared_mem();
-        let see = |from: &str, secs: i64, app: &str| {
-            for i in 0..secs {
-                shared.saw_in_front(ndt(from) + chrono::Duration::seconds(i), app);
-            }
-        };
-        see("10:00:00", 60, "chrome");
-        see("10:01:00", 1800, "Code");
-        see("10:31:00", 30, "Chrome.exe");
-        see("10:31:30", 30, "msedge");
-        // a page that loaded behind the editor and was left at 10:31:30
-        let parts = |b: Option<&str>, from: &str, secs| shared.web_parts(b, ndt(from), secs);
-        assert_eq!(parts(Some("chrome"), "10:01:05", 1825), [(ndt("10:30:59"), 31)]);
-        // counted all the time
-        assert_eq!(parts(Some("chrome"), "10:00:00", 1890), [(ndt("10:00:00"), 60), (ndt("10:30:59"), 31)]);
-        assert_eq!(parts(Some("msedge"), "10:31:30", 30), [(ndt("10:31:30"), 30)]);
-        assert!(parts(Some("msedge"), "10:10:00", 60).is_empty());
-        assert_eq!(parts(None, "10:10:00", 60), [(ndt("10:10:00"), 60)], "a browser nobody knows");
-        assert_eq!(parts(Some("firefox"), "10:10:00", 60), [(ndt("10:10:00"), 60)], "never seen in front");
-        // before Tai started, and while its ticks failed: not known, so it counts
-        assert_eq!(parts(Some("chrome"), "09:59:00", 60), [(ndt("09:59:00"), 60)]);
-        see("10:40:00", 10, "msedge");
-        assert_eq!(parts(Some("chrome"), "10:32:00", 480), [(ndt("10:32:00"), 480)]);
-        // both rules together
-        shared.update_web_gate(ndt("10:00:40"), Some(ndt("10:00:30")), None);
-        shared.update_web_gate(ndt("10:00:50"), None, None);
-        assert_eq!(parts(Some("chrome"), "10:00:00", 120), [(ndt("10:00:00"), 30), (ndt("10:00:50"), 10)]);
-        // forgotten after two days
-        shared.saw_in_front(ndt("10:00:00") + chrono::Duration::days(3), "Code");
-        assert_eq!(shared.web_gate.lock().front.len(), 1);
     }
 
     /// Without the row of an app its time cannot be stored: when that fails, it is tried again, not only the next day.
@@ -1073,12 +890,13 @@ mod tests {
             Message::text(format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":{secs},"ActiveTime":{}}}"#, ts(start)))
         };
         let day0 = now().date();
+        shared.hold_pages();
 
         let mut ws1 = connect();
         let mut ws2: Option<Ws> = None;
         let (mut got1, mut got2) = (Vec::<String>::new(), Vec::<String>::new());
         let stop = AtomicBool::new(false);
-        let (mut n, mut t2, mut t3) = (0, now(), now());
+        let (mut n, mut t2, mut t3, mut paused_from) = (0, now(), now(), now());
         // Assertions inside the loop would be swallowed by its catch_unwind: collect, assert afterwards.
         run_loop(&shared, &stop, Duration::from_millis(5), |sh, t, _, sleep_watch| {
             n += 1;
@@ -1108,22 +926,27 @@ mod tests {
                     ws1.send(record(t3, 1)).unwrap();
                     std::thread::sleep(Duration::from_millis(200));
                     sh.set_paused(true);
-                    o.now = now();
+                    paused_from = now();
+                    o.now = paused_from;
                     o.paused = true;
                 }
-                // a browser connecting during the pause starts asleep; resume -> "wake"
+                // a browser connecting during the pause starts asleep
                 5 => {
                     got1.push(read(&mut ws1));
                     let mut w = connect();
                     got2.push(read(&mut w));
-                    // started during the pause: dropped
-                    w.send(record(now(), 30)).unwrap();
+                    std::thread::sleep(Duration::from_millis(2100));
+                    // read during the pause: dropped
+                    w.send(record(paused_from, 2)).unwrap();
                     std::thread::sleep(Duration::from_millis(200));
                     ws2 = Some(w);
                     sh.set_paused(false);
+                    o.paused = true;
                 }
+                // resume -> "wake"
+                6 => {}
                 // lock -> "sleep"
-                6 => {
+                7 => {
                     got1.push(read(&mut ws1));
                     got2.push(read(ws2.as_mut().unwrap()));
                     o.locked = true;
@@ -1137,7 +960,7 @@ mod tests {
             }
             o
         });
-        assert_eq!(n, 7);
+        assert_eq!(n, 8);
         assert_eq!(got1, ["sleep", "wake", "sleep", "wake", "sleep"]);
         assert_eq!(got2, ["sleep", "wake", "sleep"]);
         std::thread::sleep(Duration::from_millis(300));

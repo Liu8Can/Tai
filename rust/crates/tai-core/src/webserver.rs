@@ -16,8 +16,8 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 use tungstenite::{Message, WebSocket};
 
-use crate::pending::Write;
 use crate::tracker::Shared;
+use crate::web_gate::Page;
 
 pub const PORT: u16 = 8908;
 pub const PATH: &str = "/TaiWebSentry";
@@ -249,7 +249,7 @@ fn browser_at(stream: &TcpStream) -> Option<String> {
     }
 }
 
-/// Handle one message of the extension in `browser` ([`Shared::web_parts`]).
+/// Handle one message of the extension in `browser` ([`Page::browser`]).
 pub fn handle_text(shared: &Shared, browser: Option<&str>, text: &str) {
     if text == "ping" {
         return;
@@ -274,31 +274,39 @@ pub fn handle_text(shared: &Shared, browser: Option<&str>, text: &str) {
     let start = DateTime::from_timestamp(n.active_time, 0)
         .map(|t| t.with_timezone(&Local).naive_local())
         .unwrap_or_else(|| Local::now().naive_local());
-    // Leave out the time paused / away / locked / asleep, and the time the browser was not in front (#326).
-    let parts = shared.web_parts(browser, start, n.duration);
-    let secs: i64 = parts.iter().map(|p| p.1).sum();
-    if secs < n.duration {
-        log::debug!("web record {}: dropped {} of {} s (paused / away / not in front)", crate::url::domain(&n.url), n.duration - secs, n.duration);
-    }
-    if parts.is_empty() {
+    // It counts once it is known that somebody was there (`web_gate.rs`).
+    shared.add_page(Page { browser: browser.map(str::to_string), url: n.url, title: n.title, icon: n.icon, start, seconds: n.duration });
+}
+
+/// An icon that could not be loaded is asked for again after this long.
+const ICON_RETRY: Duration = Duration::from_secs(3600);
+
+/// Get the icon of a page that was recorded, unless that failed lately.
+pub(crate) fn want_icon(shared: &Shared, page_url: &str, icon: &str) {
+    if !icon.starts_with("http") {
         return;
     }
-    let page = |(start, seconds)| Write::Page { url: n.url.clone(), title: n.title.clone(), start, seconds };
-    shared.write_time(parts.into_iter().map(page).collect());
-    shared.check_reminders();
-    if !n.icon.is_empty() && n.icon.starts_with("http") {
-        let (db, dir, url, icon) = (shared.db.clone(), shared.data_dir.join("WebFavicons"), n.url, n.icon);
-        std::thread::spawn(move || {
-            match download_favicon(&icon, &url, &dir) {
-                Ok(path) => {
-                    if let Err(e) = db.set_web_icon(&url, &path) {
-                        log::debug!("favicon {}: save: {e:#}", crate::url::domain(&url));
-                    }
-                }
-                Err(why) => log::debug!("favicon {} not downloaded: {why}", crate::url::domain(&url)),
-            }
-        });
+    let tried = shared.icons_tried.clone();
+    {
+        let mut t = tried.lock();
+        let now = Instant::now();
+        t.retain(|_, at| now.duration_since(*at) < ICON_RETRY);
+        if t.contains_key(icon) {
+            return;
+        }
+        t.insert(icon.to_string(), now);
     }
+    let (db, dir, url, icon) = (shared.db.clone(), shared.data_dir.join("WebFavicons"), page_url.to_string(), icon.to_string());
+    std::thread::spawn(move || match download_favicon(&icon, &url, &dir) {
+        Ok(path) => {
+            // The file is there now: the next page of the site only gets its name.
+            tried.lock().remove(&icon);
+            if let Err(e) = db.set_web_icon(&url, &path) {
+                log::debug!("favicon {}: save: {e:#}", crate::url::domain(&url));
+            }
+        }
+        Err(why) => log::debug!("favicon {} not downloaded: {why}", crate::url::domain(&url)),
+    });
 }
 
 /// Download a favicon once per site per month (C# naming: `<SiteName><yyyyMM>.ico`). Err = why not (no URLs in it).
@@ -316,7 +324,7 @@ fn download_favicon(icon_url: &str, page_url: &str, dir: &std::path::Path) -> Re
     let url = icon_url.replace(".svg", ".png");
     // ureq errors carry no URL (status code, io, timeout, host not found ...); scrub anyway.
     let why = |e: ureq::Error| crate::diag::scrub_urls(&e.to_string());
-    let resp = ureq::get(&url).call().map_err(why)?;
+    let resp = ureq::get(&url).config().timeout_global(Some(Duration::from_secs(20))).build().call().map_err(why)?;
     let mut body = resp.into_body();
     let bytes = body.with_config().limit(1024 * 1024).read_to_vec().map_err(why)?;
     if bytes.is_empty() {
@@ -393,6 +401,33 @@ mod tests {
         };
         assert_eq!(secs(Some("chrome")), 31);
         assert_eq!(secs(None), 2065);
+    }
+
+    /// A site whose icon cannot be loaded is not asked every minute.
+    #[test]
+    fn a_missing_icon_is_asked_for_once() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let icon = format!("http://{}/favicon.ico", l.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let a2 = asked.clone();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                use std::io::{Read, Write};
+                let mut c = c;
+                let _ = c.read(&mut [0; 2048]);
+                a2.fetch_add(1, Ordering::SeqCst);
+                let _ = c.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(Arc::new(Db::open_in_memory().unwrap()), dir.path().to_path_buf(), Config::default());
+        for _ in 0..5 {
+            want_icon(&shared, "https://a.com/x", &icon);
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        want_icon(&shared, "https://a.com/x", "data:image/png;base64,xx");
+        assert_eq!(shared.icons_tried.lock().len(), 1);
     }
 
     /// Dropped records are logged with the domain only, never the full URL or title.
