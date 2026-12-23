@@ -29,11 +29,11 @@ use tai_core::screens::{bar_above, desk_place, BarItems, DeskMove, light_themes,
 use tai_core::session::State;
 use tai_core::tracker::Shared;
 use tauri::{AppHandle, Manager};
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 use windows::Win32::UI::HiDpi::{GetSystemMetricsForDpi, SetThreadDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW, KillTimer, PostMessageW, SetTimer, SetWindowPos, ShowWindow, TranslateMessage,
+    DestroyWindow, DispatchMessageW, GetMessagePos, GetMessageW, KillTimer, PostMessageW, SetTimer, SetWindowPos, ShowWindow, TranslateMessage,
     EVENT_SYSTEM_FOREGROUND, HWND_TOPMOST, MSG, SM_CXDRAG, SM_CYDRAG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
     WINEVENT_OUTOFCONTEXT,
 };
@@ -263,8 +263,9 @@ impl Display {
                 log::debug!("live display: {e}");
                 return false;
             }
-            (self.pos, self.size, self.dpi, self.look) = (at.pos, size, screen.dpi, Some(look));
+            (self.size, self.dpi, self.look) = (size, screen.dpi, Some(look));
         }
+        self.pos = at.pos;
         if self.shown {
             return false;
         }
@@ -350,12 +351,10 @@ pub(super) struct Displays {
     front_since: Instant,
 }
 
-fn cursor() -> (i32, i32) {
-    let mut p = POINT::default();
-    unsafe {
-        let _ = GetCursorPos(&mut p);
-    }
-    (p.x, p.y)
+/// Where the mouse was at the message that is being handled.
+fn mouse() -> (i32, i32) {
+    let p = unsafe { GetMessagePos() };
+    (p as i16 as i32, (p >> 16) as i16 as i32)
 }
 
 impl Displays {
@@ -592,14 +591,14 @@ impl Displays {
 
     fn press(&mut self, h: HWND) {
         if let Some(s) = self.of(h) {
-            s.drag = Some(Drag { mouse: cursor(), window: s.pos, moving: false });
+            s.drag = Some(Drag { mouse: mouse(), window: window::pos(h).unwrap_or(s.pos), moving: false });
         }
     }
 
     fn drag(&mut self, h: HWND) {
         let Some(s) = self.of(h) else { return };
         let Some(d) = &mut s.drag else { return };
-        let (x, y) = cursor();
+        let (x, y) = mouse();
         let (dx, dy) = (x - d.mouse.0, y - d.mouse.1);
         if !d.moving {
             let (far_x, far_y) = unsafe { (GetSystemMetricsForDpi(SM_CXDRAG, s.dpi), GetSystemMetricsForDpi(SM_CYDRAG, s.dpi)) };

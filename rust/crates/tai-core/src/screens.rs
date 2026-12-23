@@ -1,9 +1,12 @@
 //! What the live displays have to know about the screens: sizes, taskbars, and what is on top of each.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use windows::core::{w, BOOL, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
-    EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, DISPLAY_DEVICEW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+    EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, DISPLAY_DEVICEW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
     MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
@@ -19,7 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EDD_GET_DEVICE_INTERFACE_NAME, GWL_EXSTYLE, GWL_STYLE, GW_HWNDNEXT, MONITORINFOF_PRIMARY, WS_EX_TOPMOST, WS_THICKFRAME,
 };
 
-use crate::live_place::{judged, px, Bar, Rect4, Screen, TopWin};
+use crate::live_place::{bar_screen, judged, px, Bar, Rect4, Screen, TopWin};
 use crate::win::{is_normal_target, window_traits};
 
 /// Windows looked at from the top down. The desktop is the end; a PC with everything open had 1751 in front of it.
@@ -58,22 +61,20 @@ fn interface_name(device: &[u16; 32]) -> String {
     String::new()
 }
 
-/// The taskbars and the screens they are on. Only the main one has tray icons as a window of their own.
-fn bars() -> Vec<(HMONITOR, Bar)> {
+/// The taskbars. Only the main one has tray icons as a window of their own.
+fn bars() -> Vec<Bar> {
     let mut v = Vec::new();
     unsafe {
-        // by its upper edge: one that hides itself has slid down, most of it onto a screen that lies below
-        let at = |r: Rect4| MonitorFromPoint(POINT { x: (r.0 + r.2) / 2, y: r.1 }, MONITOR_DEFAULTTONEAREST);
         if let Ok(h) = FindWindowW(w!("Shell_TrayWnd"), None) {
             let tray = FindWindowExW(Some(h), None, w!("TrayNotifyWnd"), None).ok().and_then(window_rect);
             if let (Some(rect), Some(tray)) = (window_rect(h), tray) {
-                v.push((at(rect), Bar { rect, tray: tray.0, hwnd: h.0 as isize, taken: Vec::new() }));
+                v.push(Bar { rect, tray: tray.0, hwnd: h.0 as isize, taken: Vec::new() });
             }
         }
         let mut after = None;
         while let Ok(h) = FindWindowExW(None, after, w!("Shell_SecondaryTrayWnd"), None) {
             if let Some(rect) = window_rect(h) {
-                v.push((at(rect), Bar { rect, tray: rect.2, hwnd: h.0 as isize, taken: Vec::new() }));
+                v.push(Bar { rect, tray: rect.2, hwnd: h.0 as isize, taken: Vec::new() });
             }
             after = Some(h);
         }
@@ -193,21 +194,44 @@ fn desk_move(from_top: impl Iterator<Item = Layer>, raised: bool) -> Option<Desk
     None
 }
 
+/// The windows from the top down.
+fn from_top() -> impl Iterator<Item = HWND> {
+    let mut next = unsafe { GetTopWindow(None) }.ok();
+    std::iter::from_fn(move || {
+        let w = next?;
+        next = unsafe { GetWindow(w, GW_HWNDNEXT) }.ok();
+        Some(w)
+    })
+    .take(MAX_WALK)
+}
+
+fn is_on_top(h: HWND) -> bool {
+    unsafe { GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0 }
+}
+
+/// Explorer's windows with the desktop in them.
+fn is_desktop(h: HWND) -> bool {
+    let mut name = [0u16; 32];
+    let n = unsafe { GetClassNameW(h, &mut name) }.max(0) as usize;
+    matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Progman" | "WorkerW")
+}
+
+/// The lowest of the windows that stay on top, without `h`.
+pub fn last_on_top(h: HWND) -> Option<HWND> {
+    from_top()
+        .filter(|&w| w != h && unsafe { IsWindowVisible(w) }.as_bool())
+        .take_while(|&w| !is_desktop(w))
+        .filter(|&w| is_on_top(w))
+        .last()
+}
+
 /// Whether a window that belongs on the desktop is in the wrong place.
 pub fn desk_place(h: HWND) -> Option<DeskMove> {
     let (l, t, r, b) = window_rect(h)?;
     let (x, y) = ((l + r) / 2, (t + b) / 2);
-    let on_top = |w: HWND| unsafe { GetWindowLongW(w, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
-    let raised = on_top(h);
     let mut i = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     let _ = unsafe { GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut i) };
-    let mon = rect4(i.rcMonitor);
-    let mut next = unsafe { GetTopWindow(None) }.ok();
-    let all = std::iter::from_fn(|| {
-        let w = next?;
-        next = unsafe { GetWindow(w, GW_HWNDNEXT) }.ok();
-        Some(w)
-    });
+    let (mon, work) = (rect4(i.rcMonitor), rect4(i.rcWork));
     let layer = |w: HWND| {
         if w == h {
             return Some(Layer::Me);
@@ -215,26 +239,28 @@ pub fn desk_place(h: HWND) -> Option<DeskMove> {
         if !unsafe { IsWindowVisible(w) }.as_bool() {
             return None;
         }
-        let mut name = [0u16; 32];
-        let n = unsafe { GetClassNameW(w, &mut name) }.max(0) as usize;
-        if matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Progman" | "WorkerW") {
+        if is_desktop(w) {
             // Explorer has other windows of that class: only one that covers this window counts
             let covers = window_rect(w).is_some_and(|r| r.0 <= x && x < r.2 && r.1 <= y && y < r.3);
             return covers.then_some(Layer::Desktop);
         }
         // a small one that stays on top does so while the desktop is shown too: it says nothing
-        if on_top(w) && !window_rect(w).is_some_and(|r| judged(r, mon, true)) {
+        if is_on_top(w) && !window_rect(w).is_some_and(|r| judged(r, mon, work, true)) {
             return None;
         }
         is_normal_target(&window_traits(w)).then_some(Layer::Normal)
     };
-    desk_move(all.take(MAX_WALK).filter_map(layer), raised)
+    desk_move(from_top().filter_map(layer), is_on_top(h))
+}
+
+thread_local! {
+    /// Taskbar window → the screen it was on, see [`bar_screen`].
+    static BAR_ON: RefCell<HashMap<isize, Rect4>> = RefCell::default();
 }
 
 /// All screens. Sizes are real pixels only for a thread that is aware of the scaling of each screen.
 pub fn screens() -> Vec<Screen> {
-    let bars = bars();
-    monitors()
+    let mut all: Vec<Screen> = monitors()
         .into_iter()
         .filter_map(|m| {
             let mut i = MONITORINFOEXW::default();
@@ -246,20 +272,33 @@ pub fn screens() -> Vec<Screen> {
                 }
                 let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dpi, &mut y);
             }
-            let room = |b: &Bar| {
-                let (w, h) = (b.rect.2 - b.rect.0, b.rect.3 - b.rect.1);
-                w > h && h >= px(STRIP_HEIGHT, dpi)
-            };
             Some(Screen {
                 id: interface_name(&i.szDevice),
                 rect: rect4(i.monitorInfo.rcMonitor),
                 work: rect4(i.monitorInfo.rcWork),
                 dpi,
                 primary: i.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
-                bar: bars.iter().find(|(on, _)| *on == m).map(|(_, b)| b.clone()).filter(room),
+                bar: None,
             })
         })
-        .collect()
+        .collect();
+    let rects: Vec<Rect4> = all.iter().map(|s| s.rect).collect();
+    let before = BAR_ON.take();
+    let mut now = HashMap::new();
+    // the main one is the first
+    for b in bars().into_iter().rev() {
+        if let Some(k) = bar_screen(b.rect, &rects, before.get(&b.hwnd).copied()) {
+            now.insert(b.hwnd, rects[k]);
+            all[k].bar = Some(b);
+        }
+    }
+    BAR_ON.set(now);
+    for s in &mut all {
+        let dpi = s.dpi;
+        // upright, or too low for the timer
+        s.bar = s.bar.take().filter(|b| b.rect.2 - b.rect.0 > b.rect.3 - b.rect.1 && b.rect.3 - b.rect.1 >= px(STRIP_HEIGHT, dpi));
+    }
+    all
 }
 
 /// The top ordinary window of each screen, see [`judged`].
@@ -284,7 +323,7 @@ pub fn top_windows(screens: &[Screen]) -> Vec<Option<TopWin>> {
             if !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mut i).as_bool() {
                 continue;
             }
-            if !judged(rect, rect4(i.rcMonitor), GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0) {
+            if !judged(rect, rect4(i.rcMonitor), rect4(i.rcWork), is_on_top(w)) {
                 continue;
             }
             let Some(k) = screens.iter().position(|s| s.rect == rect4(i.rcMonitor)) else { continue };
@@ -326,7 +365,7 @@ mod tests {
     #[ignore]
     fn real_bar() {
         let items = BarItems::new().unwrap();
-        for (_, b) in bars() {
+        for b in bars() {
             for _ in 0..3 {
                 let t = std::time::Instant::now();
                 let v = items.taken(b.hwnd).unwrap();

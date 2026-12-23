@@ -4,7 +4,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use tai_core::live_place::Kind;
-use tai_core::screens::DeskMove;
+use tai_core::screens::{last_on_top, DeskMove};
 use windows::core::{w, Result, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -73,11 +73,20 @@ pub fn display(kind: Kind) -> Result<HWND> {
     unsafe { CreateWindowExW(ex, DISPLAY, None, WS_POPUP, 0, 0, 0, 0, None, None, Some(GetModuleHandleW(None)?.into()), None) }
 }
 
-/// Behind all other windows, on the desktop, or on top of everything.
+/// Behind all other windows, on the desktop, or over the desktop that is shown.
 pub fn put_on_desktop(h: HWND, to: DeskMove) {
-    let after = if to == DeskMove::Raise { HWND_TOPMOST } else { HWND_BOTTOM };
-    unsafe {
+    let put = |after: HWND| unsafe {
         let _ = SetWindowPos(h, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    };
+    match to {
+        DeskMove::Lower => put(HWND_BOTTOM),
+        DeskMove::Raise => {
+            put(HWND_TOPMOST);
+            // what the user keeps on top stays over it
+            if let Some(w) = last_on_top(h) {
+                put(w);
+            }
+        }
     }
 }
 

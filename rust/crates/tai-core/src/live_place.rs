@@ -241,10 +241,30 @@ fn covers(r: Rect4, mon: Rect4) -> bool {
 }
 
 /// Whether a window tells if something is full screen on `mon`: not one that lies outside of it, and not a small one
-/// that stays on top, as it does so over a full-screen window too.
-pub fn judged(r: Rect4, mon: Rect4, on_top: bool) -> bool {
+/// that stays on top, as it does so over a full-screen window too. `work` is the screen without the taskbar.
+pub fn judged(r: Rect4, mon: Rect4, work: Rect4, on_top: bool) -> bool {
     let touches = r.0 < mon.2 && r.2 > mon.0 && r.1 < mon.3 && r.3 > mon.1;
-    touches && (!on_top || covers(r, mon))
+    touches && (!on_top || covers(r, work))
+}
+
+/// The screen a taskbar belongs to. One that has hidden itself leaves only a line there: the rest of it lies on the
+/// next screen, if there is one below (or above, for a taskbar at the top). On its way it lies on both, and only
+/// `before`, the screen it was on, tells which one is right.
+pub fn bar_screen(bar: Rect4, mons: &[Rect4], before: Option<Rect4>) -> Option<usize> {
+    /// The line is 2 pixels high.
+    const LINE: i32 = 4;
+    let rows = |m: &Rect4| if bar.0.max(m.0) < bar.2.min(m.2) { (bar.3.min(m.3) - bar.1.max(m.1)).max(0) } else { 0 };
+    let on: Vec<(usize, i32)> = mons.iter().map(rows).enumerate().filter(|(_, n)| *n > 0).collect();
+    if on.len() > 1 {
+        if let Some(k) = on.iter().map(|(k, _)| *k).find(|&k| Some(mons[k]) == before) {
+            return Some(k);
+        }
+        if on.iter().all(|(_, n)| *n > LINE) {
+            // at the bottom, as nearly all are: the upper edge is on its own screen all the way
+            return on.iter().map(|(k, _)| *k).find(|&k| mons[k].1 <= bar.1 && bar.1 < mons[k].3);
+        }
+    }
+    on.into_iter().min_by_key(|(_, n)| *n).map(|(k, _)| k)
 }
 
 /// The top ordinary window of a screen.
@@ -381,13 +401,36 @@ mod tests {
     }
 
     #[test]
+    fn whose_taskbar() {
+        let (main, below, above, right) = ((0, 0, 1920, 1080), (0, 1080, 1920, 2160), (0, -1080, 1920, 0), (1920, 0, 3840, 1080));
+        let all = [below, main, above, right];
+        assert_eq!(bar_screen((0, 1020, 1920, 1080), &all, None), Some(1), "shown");
+        assert_eq!(bar_screen((0, 1078, 1920, 1138), &all, None), Some(1), "slid down");
+        assert_eq!(bar_screen((0, -38, 1920, 2), &all, None), Some(1), "at the top, slid up");
+        assert_eq!(bar_screen((1920, 1078, 3840, 1138), &all, None), Some(3));
+        assert_eq!(bar_screen((0, 1078, 1920, 1138), &[main], None), Some(0));
+        assert_eq!(bar_screen((9000, 0, 9100, 40), &all, None), None);
+        for y in 1020..=1078 {
+            assert_eq!(bar_screen((0, y, 1920, y + 60), &all, Some(main)), Some(1), "on its way down: {y}");
+        }
+        for y in -38..=0 {
+            assert_eq!(bar_screen((0, y, 1920, y + 40), &all, Some(main)), Some(1), "on its way up: {y}");
+        }
+        assert_eq!(bar_screen((0, 1040, 1920, 1100), &all, None), Some(1), "first seen on its way");
+        assert_eq!(bar_screen((0, 2100, 1920, 2160), &all, Some(main)), Some(0), "moved to another screen");
+        assert_eq!(bar_screen((0, 1078, 1920, 1138), &all, Some((0, 0, 2560, 1440))), Some(1), "the screens have changed");
+    }
+
+    #[test]
     fn full_screen() {
         let one = (0, 0, 1920, 1080);
         let two = (1920, 0, 3840, 1080);
         let small = (900, 300, 1200, 500);
-        assert!(judged(small, one, false) && judged(one, one, true) && judged((-9, -9, 1929, 1029), one, false));
-        assert!(!judged(small, one, true), "a pinned window lies over a full-screen video too");
-        assert!(!judged((-7500, 125, -5880, 1174), one, false), "nobody sees it");
+        let judged = |r, on_top| judged(r, one, (0, 0, 1920, 1020), on_top);
+        assert!(judged(small, false) && judged(one, true) && judged((-9, -9, 1929, 1029), false));
+        assert!(!judged(small, true), "a pinned window lies over a full-screen video too");
+        assert!(judged((-9, -9, 1929, 1029), true), "pinned and maximised: nothing is seen behind it");
+        assert!(!judged((-7500, 125, -5880, 1174), false), "nobody sees it");
         let win = |rect, max| Some(TopWin { rect, zoomed: max, thick_frame: max });
         let full = win(one, false);
         let maxed = win((-9, -9, 1929, 1029), true);
