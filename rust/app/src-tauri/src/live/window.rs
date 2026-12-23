@@ -21,6 +21,8 @@ use super::{menu, with};
 /// To the control window: look at the settings, the screens and the numbers again.
 pub const MSG_LOOK: u32 = WM_APP + 1;
 pub const MSG_QUIT: u32 = WM_APP + 2;
+/// Another window is in front.
+pub const MSG_FRONT: u32 = WM_APP + 3;
 
 /// Explorer says with it that there is a new taskbar.
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
@@ -92,6 +94,9 @@ unsafe extern "system" fn control_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
         match msg {
             MSG_LOOK | WM_TIMER => {
                 with(|l| l.look());
+            }
+            MSG_FRONT => {
+                with(|l| l.front());
             }
             MSG_QUIT => {
                 with(|l| l.close());

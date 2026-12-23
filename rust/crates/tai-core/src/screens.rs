@@ -6,11 +6,16 @@ use windows::Win32::Graphics::Gdi::{
     EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, DISPLAY_DEVICEW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
     MONITOR_DEFAULTTONEAREST,
 };
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, TreeScope_Descendants, UIA_BoundingRectanglePropertyId, UIA_ButtonControlTypeId,
+    UIA_ControlTypePropertyId, UIA_EditControlTypeId, UIA_SplitButtonControlTypeId,
+};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, FindWindowW, GetClassNameW, GetShellWindow, GetTopWindow, GetWindow, GetWindowLongW, GetWindowRect, IsWindowVisible, IsZoomed,
+    EnumChildWindows, FindWindowExW, FindWindowW, GetClassNameW, GetShellWindow, GetTopWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, IsZoomed,
     EDD_GET_DEVICE_INTERFACE_NAME, GWL_STYLE, GW_HWNDNEXT, MONITORINFOF_PRIMARY, WS_THICKFRAME,
 };
 
@@ -61,18 +66,67 @@ fn bars() -> Vec<(HMONITOR, Bar)> {
         if let Ok(h) = FindWindowW(w!("Shell_TrayWnd"), None) {
             let tray = FindWindowExW(Some(h), None, w!("TrayNotifyWnd"), None).ok().and_then(window_rect);
             if let (Some(rect), Some(tray)) = (window_rect(h), tray) {
-                v.push((at(h), Bar { rect, tray: tray.0 }));
+                v.push((at(h), Bar { rect, tray: tray.0, hwnd: h.0 as isize, taken: Vec::new() }));
             }
         }
         let mut after = None;
         while let Ok(h) = FindWindowExW(None, after, w!("Shell_SecondaryTrayWnd"), None) {
             if let Some(rect) = window_rect(h) {
-                v.push((at(h), Bar { rect, tray: rect.2 }));
+                v.push((at(h), Bar { rect, tray: rect.2, hwnd: h.0 as isize, taken: Vec::new() }));
             }
             after = Some(h);
         }
     }
     v
+}
+
+/// Asks what is on a taskbar. Explorer answers, so a caller waits when Explorer hangs: not for a thread with windows.
+pub struct BarItems {
+    ui: IUIAutomation,
+    what: IUIAutomationCacheRequest,
+}
+
+impl BarItems {
+    /// For the calling thread, which this makes one without windows of its own (COM: multithreaded).
+    pub fn new() -> windows::core::Result<Self> {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let ui: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
+            let what = ui.CreateCacheRequest()?;
+            what.AddProperty(UIA_ControlTypePropertyId)?;
+            what.AddProperty(UIA_BoundingRectanglePropertyId)?;
+            Ok(Self { ui, what })
+        }
+    }
+
+    /// Left and right edges of the buttons and boxes, and of the windows other programs put there.
+    pub fn taken(&self, bar: isize) -> windows::core::Result<Vec<(i32, i32)>> {
+        unsafe extern "system" fn add(h: HWND, list: LPARAM) -> BOOL {
+            let v = &mut *(list.0 as *mut (u32, Vec<(i32, i32)>));
+            let mut pid = 0;
+            GetWindowThreadProcessId(h, Some(&mut pid));
+            if pid != v.0 && IsWindowVisible(h).as_bool() {
+                v.1.extend(window_rect(h).map(|r| (r.0, r.2)));
+            }
+            true.into()
+        }
+        let h = HWND(bar as *mut _);
+        let mut found: (u32, Vec<(i32, i32)>) = (0, Vec::new());
+        unsafe {
+            GetWindowThreadProcessId(h, Some(&mut found.0));
+            let _ = EnumChildWindows(Some(h), Some(add), LPARAM(&mut found as *mut _ as isize));
+            let all = self.ui.ElementFromHandle(h)?.FindAllBuildCache(TreeScope_Descendants, &self.ui.CreateTrueCondition()?, &self.what)?;
+            for i in 0..all.Length()? {
+                let e = all.GetElement(i)?;
+                if [UIA_ButtonControlTypeId, UIA_EditControlTypeId, UIA_SplitButtonControlTypeId].contains(&e.CachedControlType()?) {
+                    let r = e.CachedBoundingRectangle()?;
+                    found.1.push((r.left, r.right));
+                }
+            }
+        }
+        found.1.retain(|(l, r)| r > l);
+        Ok(found.1)
+    }
 }
 
 /// A taskbar lies above this window: it comes to the front when it is clicked.
@@ -121,7 +175,7 @@ pub fn screens() -> Vec<Screen> {
                 work: rect4(i.monitorInfo.rcWork),
                 dpi,
                 primary: i.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
-                bar: bars.iter().find(|(on, _)| *on == m).map(|(_, b)| *b).filter(room),
+                bar: bars.iter().find(|(on, _)| *on == m).map(|(_, b)| b.clone()).filter(room),
             })
         })
         .collect()
@@ -183,6 +237,20 @@ pub fn notify_state() -> (bool, bool) {
 mod tests {
     use super::*;
 
+    /// The real taskbar of this PC.
+    #[test]
+    #[ignore]
+    fn real_bar() {
+        let items = BarItems::new().unwrap();
+        for (_, b) in bars() {
+            for _ in 0..3 {
+                let t = std::time::Instant::now();
+                let v = items.taken(b.hwnd).unwrap();
+                println!("{:?} tray {} taken {v:?} in {:?}", b.rect, b.tray, t.elapsed());
+            }
+        }
+    }
+
     /// The real screens of this PC (none on a server without a desktop).
     #[test]
     fn real_screens() {
@@ -191,7 +259,7 @@ mod tests {
         assert_eq!(top_windows(&v).len(), v.len());
         for s in &v {
             assert!(s.rect.2 > s.rect.0 && s.work.3 <= s.rect.3 && s.dpi >= 96);
-            if let Some(b) = s.bar {
+            if let Some(b) = &s.bar {
                 assert!(b.tray > b.rect.0 && b.tray <= b.rect.2, "{b:?}");
             }
         }

@@ -1,5 +1,6 @@
 //! Drawing text with GDI: letters are drawn white on black, and how bright a pixel is says how much of it they fill
-//! ([`Canvas`] puts the colours together).
+//! ([`Canvas`] puts the colours together). ClearType without its colours: they need a background that is known, but its
+//! letters are more even than those of the plain smoothing.
 
 use std::collections::HashMap;
 
@@ -8,8 +9,8 @@ use windows::core::{Result, HSTRING};
 use windows::Win32::Foundation::{COLORREF, HWND, POINT, SIZE};
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, GdiFlush, GetTextExtentPoint32W, GetTextMetricsW, SelectObject,
-    SetBkMode, SetTextColor, TextOutW, AC_SRC_ALPHA, AC_SRC_OVER, ANTIALIASED_QUALITY, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
-    CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DIB_RGB_COLORS, HBITMAP, HDC, HFONT, OUT_DEFAULT_PRECIS, TEXTMETRICW, TRANSPARENT,
+    SetBkMode, SetTextColor, TextOutW, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
+    CLEARTYPE_NATURAL_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DIB_RGB_COLORS, FONT_QUALITY, HBITMAP, HDC, HFONT, OUT_DEFAULT_PRECIS, TEXTMETRICW, TRANSPARENT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{UpdateLayeredWindow, ULW_ALPHA};
 
@@ -81,7 +82,7 @@ impl Gdi {
     fn select(&mut self, f: Font) {
         let make = || unsafe {
             let (out, clip) = (OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS);
-            CreateFontW(-f.size, 0, 0, 0, f.weight, 0, 0, 0, DEFAULT_CHARSET, out, clip, ANTIALIASED_QUALITY, 0, &HSTRING::from(f.face))
+            CreateFontW(-f.size, 0, 0, 0, f.weight, 0, 0, 0, DEFAULT_CHARSET, out, clip, FONT_QUALITY(CLEARTYPE_NATURAL_QUALITY as u8), 0, &HSTRING::from(f.face))
         };
         let h = *self.fonts.entry(f).or_insert_with(make);
         unsafe { SelectObject(self.dc, h.into()) };
@@ -114,7 +115,7 @@ impl Gdi {
         }
         let y = top + (line - h).div_euclid(2);
         for (i, p) in dib.pixels().iter().enumerate() {
-            c.dot(x - EDGE + i as i32 % w, y + i as i32 / w, color, p[1]);
+            c.dot(x - EDGE + i as i32 % w, y + i as i32 / w, color, ((p[0] as u32 + p[1] as u32 + p[2] as u32) / 3) as u8);
         }
     }
 

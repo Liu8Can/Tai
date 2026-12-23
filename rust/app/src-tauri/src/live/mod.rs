@@ -8,9 +8,12 @@ mod menu;
 mod window;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use chrono::{Local, Timelike};
 use parking_lot::Mutex;
@@ -18,8 +21,8 @@ use tai_core::config::LivePatch;
 use tai_core::i18n::{lang, tr};
 use tai_core::live::{clock_text, StripView};
 use tai_core::live_paint::{strip_width, Canvas, Plate, DARK, LIGHT};
-use tai_core::live_place::{place, px, screen_at, screen_of, spot_at, strip_hidden, Kind, LiveState, MonView, Screen, Spot};
-use tai_core::screens::{bar_above, light_themes, notify_state, screens, top_windows, STRIP_HEIGHT};
+use tai_core::live_place::{place, px, screen_at, screen_of, spot_at, strip_hidden, Anchor, Kind, LiveState, MonView, Screen, Spot};
+use tai_core::screens::{bar_above, BarItems, light_themes, notify_state, screens, top_windows, STRIP_HEIGHT};
 use tai_core::session::State;
 use tai_core::tracker::Shared;
 use tauri::{AppHandle, Manager};
@@ -34,7 +37,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::AppState;
 use draw::{Font, Gdi};
-use window::{MSG_LOOK, MSG_QUIT};
+use window::{MSG_FRONT, MSG_LOOK, MSG_QUIT};
 
 /// The control window; 0 = the thread does not run, -1 = it is starting.
 static CONTROL: AtomicIsize = AtomicIsize::new(0);
@@ -44,6 +47,12 @@ static STARTING: Mutex<()> = Mutex::new(());
 const TIMER: usize = 1;
 /// While something is full screen it only looks whether that is over.
 const HIDDEN_MS: u32 = 2000;
+/// What is on the taskbar is asked that often, and a moment after another window came to the front: a program that was
+/// started has its button by then.
+const BAR_EVERY: Duration = Duration::from_secs(10);
+const BAR_AFTER_FRONT: Duration = Duration::from_millis(700);
+/// The first answer is waited for that long.
+const BAR_FIRST: Duration = Duration::from_millis(1500);
 
 fn post(msg: u32) {
     let h = CONTROL.load(Ordering::SeqCst);
@@ -116,7 +125,58 @@ fn run(app: AppHandle) {
 }
 
 unsafe extern "system" fn front_changed(_: HWINEVENTHOOK, _: u32, _: HWND, _: i32, _: i32, _: u32, _: u32) {
-    post(MSG_LOOK);
+    post(MSG_FRONT);
+}
+
+/// Taskbar window → what is on it.
+type Taken = HashMap<isize, Vec<(i32, i32)>>;
+
+/// Asks Explorer what is on the taskbars, on a thread of its own, and posts [`MSG_LOOK`] when the answer is new.
+struct BarWatch {
+    ask: Sender<Vec<isize>>,
+    answer: Arc<Mutex<Option<Taken>>>,
+    since: Instant,
+    /// When to ask again.
+    due: Instant,
+}
+
+impl BarWatch {
+    fn start() -> Self {
+        let (ask, asked) = channel::<Vec<isize>>();
+        let answer = Arc::new(Mutex::new(None));
+        let out = answer.clone();
+        // ends when the sender is gone
+        let _ = std::thread::Builder::new().name("tai-live-bar".into()).spawn(move || {
+            unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+            let items = BarItems::new().map_err(|e| log::warn!("live display: taskbar: {e}")).ok();
+            while let Ok(bars) = asked.recv() {
+                let Some(items) = &items else { continue };
+                let new: Taken = bars.into_iter().filter_map(|b| Some((b, items.taken(b).ok()?))).collect();
+                let mut old = out.lock();
+                if old.as_ref() != Some(&new) {
+                    *old = Some(new);
+                    drop(old);
+                    post(MSG_LOOK);
+                }
+            }
+        });
+        let now = Instant::now();
+        Self { ask, answer, since: now, due: now }
+    }
+
+    /// Put what is known on the screens. False while the first answer is on its way.
+    fn fill(&mut self, all: &mut [Screen]) -> bool {
+        let now = Instant::now();
+        if now >= self.due {
+            self.due = now + BAR_EVERY;
+            let _ = self.ask.send(all.iter().filter_map(|s| s.bar.as_ref()).map(|b| b.hwnd).collect());
+        }
+        let known = self.answer.lock();
+        for b in all.iter_mut().filter_map(|s| s.bar.as_mut()) {
+            b.taken = known.as_ref().and_then(|k| k.get(&b.hwnd)).cloned().unwrap_or_default();
+        }
+        known.is_some() || now - self.since > BAR_FIRST
+    }
 }
 
 /// Where the mouse went down.
@@ -162,6 +222,7 @@ pub(super) struct Displays {
     gdi: Gdi,
     strip: Option<Strip>,
     hook: Option<HWINEVENTHOOK>,
+    bar: Option<BarWatch>,
     /// The last numbers: kept while there are no new ones.
     view: StripView,
 }
@@ -179,7 +240,7 @@ impl Displays {
         let shared = app.state::<AppState>().shared.clone();
         let dir = shared.data_dir.join("Data");
         let places = LiveState::load(&dir, crate::is_sandbox());
-        Self { app, shared, control, dir, places, gdi: Gdi::new(), strip: None, hook: None, view: StripView::Word(State::Idle) }
+        Self { app, shared, control, dir, places, gdi: Gdi::new(), strip: None, hook: None, bar: None, view: StripView::Word(State::Idle) }
     }
 
     /// Everything that can have changed: the settings, the screens, what is in front, the numbers.
@@ -200,7 +261,14 @@ impl Displays {
         if s.drag.as_ref().is_some_and(|d| d.moving) {
             return self.wait(self.until_next_second());
         }
-        let all = screens();
+        let mut all = screens();
+        if matches!(self.places.strip.anchor, Anchor::Taskbar | Anchor::TaskbarLeft) {
+            if !self.bar.get_or_insert_with(BarWatch::start).fill(&mut all) {
+                return self.wait(100);
+            }
+        } else {
+            self.bar = None;
+        }
         let Some(screen) = screen_of(&all, &self.places.strip) else { return self.hide() };
         if hidden_on(&all, screen) {
             return self.hide();
@@ -211,6 +279,13 @@ impl Displays {
         } else {
             self.hide();
         }
+    }
+
+    fn front(&mut self) {
+        if let Some(b) = &mut self.bar {
+            b.due = b.due.min(Instant::now() + BAR_AFTER_FRONT);
+        }
+        self.look();
     }
 
     fn until_next_second(&self) -> u32 {
@@ -241,6 +316,7 @@ impl Displays {
             if let Some(h) = self.hook.take() {
                 let _ = UnhookWinEvent(h);
             }
+            self.bar = None;
             if let Some(s) = self.strip.take() {
                 let _ = DestroyWindow(s.h);
             }

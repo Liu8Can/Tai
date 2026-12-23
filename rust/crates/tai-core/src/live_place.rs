@@ -10,11 +10,36 @@ use serde::{Deserialize, Serialize};
 pub type Rect4 = (i32, i32, i32, i32);
 
 /// The taskbar of a screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bar {
     pub rect: Rect4,
     /// Left edge of the tray icons.
     pub tray: i32,
+    /// Its window.
+    pub hwnd: isize,
+    /// Where buttons and the displays of other programs are, from left to right edge ([`crate::screens::BarItems`]).
+    pub taken: Vec<(i32, i32)>,
+}
+
+impl Bar {
+    /// The free place nearest to `x` for something `w` wide; None when there is none.
+    pub fn free(&self, x: i32, w: i32) -> Option<i32> {
+        let mut taken = self.taken.clone();
+        taken.sort_unstable();
+        taken.push((self.tray, self.rect.2.max(self.tray)));
+        let mut from = self.rect.0;
+        let mut best: Option<i32> = None;
+        for (l, r) in taken {
+            if l - from >= w {
+                let here = x.clamp(from, l - w);
+                if best.is_none_or(|b| (here - x).abs() < (b - x).abs()) {
+                    best = Some(here);
+                }
+            }
+            from = from.max(r);
+        }
+        best
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,25 +177,28 @@ fn area(s: &Screen, kind: Kind) -> Rect4 {
 pub fn place(s: &Screen, spot: &Spot, size: (i32, i32), kind: Kind) -> Placed {
     let (w, h) = size;
     let mut spot = spot.clone();
-    let on_bar = matches!(spot.anchor, Anchor::Taskbar | Anchor::TaskbarLeft) && s.bar.is_some();
-    if !on_bar && matches!(spot.anchor, Anchor::Taskbar | Anchor::TaskbarLeft) {
+    let mut on_bar = None;
+    if matches!(spot.anchor, Anchor::Taskbar | Anchor::TaskbarLeft) {
+        on_bar = s.bar.as_ref().and_then(|b| {
+            let dx = px(spot.dx, s.dpi);
+            let x = if spot.anchor == Anchor::Taskbar { b.tray - dx - w } else { b.rect.0 + dx };
+            Some((b, b.free(x, w)?))
+        });
+        // no taskbar, or it is full
         spot = Spot::new(Anchor::BottomRight, 8, 8);
     }
     let (dx, dy) = (px(spot.dx, s.dpi), px(spot.dy, s.dpi));
     let (left, right) = (s.work.0 + dx, s.work.2 - dx - w);
     let (top, bottom) = (s.work.1 + dy, s.work.3 - dy - h);
-    let pos = match (spot.anchor, s.bar) {
+    let pos = match (spot.anchor, on_bar) {
+        (_, Some((b, x))) => (x, b.rect.1 + (b.rect.3 - b.rect.1 - h) / 2),
         (Anchor::TopRight, _) => (right, top),
         (Anchor::BottomLeft, _) => (left, bottom),
         (Anchor::BottomRight, _) => (right, bottom),
-        (a @ (Anchor::Taskbar | Anchor::TaskbarLeft), Some(b)) => {
-            let x = if a == Anchor::Taskbar { b.tray - dx - w } else { b.rect.0 + dx };
-            (x, b.rect.1 + (b.rect.3 - b.rect.1 - h) / 2)
-        }
         _ => (left, top),
     };
-    let visible = !on_bar || s.bar.is_some_and(|b| bar_shown(b.rect, s.rect));
-    Placed { pos: into(pos, size, area(s, kind)), on_bar, visible }
+    let visible = on_bar.is_none_or(|(b, _)| bar_shown(b.rect, s.rect));
+    Placed { pos: into(pos, size, area(s, kind)), on_bar: on_bar.is_some(), visible }
 }
 
 /// The spot of a window that was dropped at `pos`.
@@ -180,7 +208,7 @@ pub fn spot_at(s: &Screen, pos: (i32, i32), size: (i32, i32), kind: Kind) -> Spo
     let (cx, cy) = (x + w / 2, y + h / 2);
     let monitor = if s.primary { String::new() } else { s.id.clone() };
     let near = |v: i32| unpx(v, s.dpi).max(0);
-    if let (Kind::Strip, Some(b)) = (kind, s.bar) {
+    if let (Kind::Strip, Some(b)) = (kind, &s.bar) {
         let r = b.rect;
         if cx >= r.0 && cx < r.2 && cy >= r.1 && cy < r.3 {
             let left = cx < (r.0 + b.tray) / 2;
@@ -250,7 +278,7 @@ mod tests {
             work: (0, 0, 1920, 1020),
             dpi: 120,
             primary: true,
-            bar: Some(Bar { rect: (0, 1020, 1920, 1080), tray: 1199 }),
+            bar: Some(Bar { rect: (0, 1020, 1920, 1080), tray: 1199, ..Default::default() }),
         }
     }
 
@@ -267,9 +295,32 @@ mod tests {
         assert_eq!(at(&none, Anchor::Taskbar, 8, 0), Placed { pos: (1790, 960), on_bar: false, visible: true });
         assert_eq!(at(&s, Anchor::TopLeft, 3000, -50).pos, (1800, 0));
         // the taskbar has slid away
-        let hidden = Screen { work: s.rect, bar: Some(Bar { rect: (0, 1078, 1920, 1138), tray: 1199 }), ..s.clone() };
+        let hidden = Screen { work: s.rect, bar: Some(Bar { rect: (0, 1078, 1920, 1138), tray: 1199, ..Default::default() }), ..s.clone() };
         assert!(!at(&hidden, Anchor::Taskbar, 8, 0).visible);
         assert!(at(&hidden, Anchor::TopLeft, 8, 8).visible);
+    }
+
+    /// Between the buttons, as measured on a full taskbar with another program's display on its left.
+    #[test]
+    fn beside_the_buttons() {
+        let with = |taken: &[(i32, i32)]| {
+            let mut s = screen();
+            s.bar.as_mut().unwrap().taken = taken.to_vec();
+            s
+        };
+        let at = |s: &Screen, a, dx| place(s, &Spot::new(a, dx, 0), STRIP, Kind::Strip);
+        let few = with(&[(519, 1015)]);
+        assert_eq!(at(&few, Anchor::Taskbar, 8).pos, (1069, 1025), "nothing in the way");
+        assert_eq!(at(&few, Anchor::Taskbar, 200).pos, (1015, 1025), "beside the last button");
+        assert_eq!(at(&few, Anchor::TaskbarLeft, 400).pos, (399, 1025), "beside the first");
+        // 73 px are left at the tray, 122 on the other side
+        let full = with(&[(575, 1125), (2, 397), (519, 575)]);
+        assert_eq!(at(&full, Anchor::Taskbar, 8), Placed { pos: (399, 1025), on_bar: true, visible: true });
+        let none = with(&[(2, 400), (519, 1125)]);
+        assert_eq!(at(&none, Anchor::Taskbar, 8), Placed { pos: (1790, 960), on_bar: false, visible: true });
+        // buttons may lie over each other, or reach into the tray
+        let odd = with(&[(0, 900), (300, 600), (1100, 1300)]);
+        assert_eq!(at(&odd, Anchor::TaskbarLeft, 0).pos, (900, 1025));
     }
 
     #[test]
