@@ -80,7 +80,7 @@
 | Backup and merging | Saves a copy to a folder of your choice automatically, a cloud folder works too. Records of another computer can be merged in without counting anything twice |
 | Export | Saves any period as CSV (UTF-8 with BOM, opens in Excel), or copies it as a table to paste |
 | Languages | English and Simplified Chinese. New installs follow Windows, and you can change it in Settings → General |
-| Appearance | Light, dark or like Windows. Chart colors come from the icons of your apps and websites. Zoom and font can be changed |
+| Appearance | Light, dark or like Windows. Chart colors come from the icons of your apps and websites. Zoom, font and corners can be changed |
 
 ## Getting started
 

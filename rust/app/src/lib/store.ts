@@ -2,6 +2,7 @@
 import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { applyCorners } from "./corners";
 import { api, isTauri, type BackupStatus, type Category, type Config, type Live, type Release, type Status, type TitleRule, type WebCategory } from "./api";
 import { backupWarning } from "./backup";
 import { errText } from "./err";
@@ -186,6 +187,8 @@ function applyFont() {
 }
 watch(() => state.config?.General.FontFamily, applyFont);
 
+watch(() => [state.config?.General.CornerSize, state.config?.General.IsSquircle], () => applyCorners(state.config?.General));
+
 // ------------------------------------------------------------------ window shown / hidden to the tray (#335)
 
 let shown = true;
@@ -245,6 +248,7 @@ export async function boot() {
   state.config = await api.config();
   applyTheme();
   applyFont();
+  applyCorners(state.config.General);
   await loadCategories();
   state.status = await api.status();
   // Pushed on every tracker status change (incl. pause/resume from the tray); the poll below is a fallback.

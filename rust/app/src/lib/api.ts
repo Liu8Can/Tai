@@ -270,6 +270,10 @@ export interface Config {
     UiZoom: number;
     /** UI font: "" = built-in, "system-ui" = the font Windows uses, else a font family name (new in 2.0). */
     FontFamily: string;
+    /** Corner radius of a card in px, 0–16, default 8; everything else keeps its proportion to it (lib/corners). */
+    CornerSize: number;
+    /** Squircle corners instead of circular ones (default false). */
+    IsSquircle: boolean;
     /** Ask GitHub for the latest version after starting, at most once a day (new in 2.0, default false). */
     CheckUpdateOnStart: boolean;
     /** UI language: a code of `langs` (i18n), "" = the one Windows uses (new in 2.2). */

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { cornerCss } from "../../lib/corners";
 
 const props = withDefaults(
   defineProps<{ width?: number | string; height?: number | string; radius?: number | string; circle?: boolean; count?: number }>(),
@@ -10,7 +11,7 @@ const items = computed(() =>
   Array.from({ length: Math.max(1, props.count) }, (_, i) => ({
     width: props.count > 1 && i === props.count - 1 ? "60%" : px(props.circle ? props.height : props.width),
     height: px(props.height),
-    borderRadius: props.circle ? "50%" : px(props.radius),
+    borderRadius: props.circle ? "50%" : typeof props.radius === "number" ? cornerCss(props.radius) : props.radius,
   })),
 );
 </script>

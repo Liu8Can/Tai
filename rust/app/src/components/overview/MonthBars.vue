@@ -5,6 +5,7 @@
 import { computed } from "vue";
 import Chart from "../Chart.vue";
 import { ANIM, GRID_DASH, TICK_FS, alpha, cssColor, durAxis, tokens, type CalloutFn } from "../../lib/charts";
+import { corner } from "../../lib/corners";
 
 export interface MonthBar {
   key: string;
@@ -51,7 +52,7 @@ const option = computed(() => {
           value: b.avg,
           itemStyle: {
             color: b.hi ? c1 : alpha(c2, 0.85),
-            borderRadius: [3, 3, 0, 0],
+            borderRadius: [corner(3), corner(3), 0, 0],
             ...(b.partial ? { borderColor: t.avg, borderWidth: 1, borderType: [3, 2] } : {}),
           },
         })),
