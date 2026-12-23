@@ -189,6 +189,8 @@ fn desk_move(from_top: impl Iterator<Item = Layer>, raised: bool) -> Option<Desk
 
 /// Whether a window that belongs on the desktop is in the wrong place.
 pub fn desk_place(h: HWND) -> Option<DeskMove> {
+    let (l, t, r, b) = window_rect(h)?;
+    let (x, y) = ((l + r) / 2, (t + b) / 2);
     let raised = unsafe { GetWindowLongW(h, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0;
     let mut next = unsafe { GetTopWindow(None) }.ok();
     let all = std::iter::from_fn(|| {
@@ -206,7 +208,9 @@ pub fn desk_place(h: HWND) -> Option<DeskMove> {
         let mut name = [0u16; 32];
         let n = unsafe { GetClassNameW(w, &mut name) }.max(0) as usize;
         if matches!(String::from_utf16_lossy(&name[..n]).as_str(), "Progman" | "WorkerW") {
-            return Some(Layer::Desktop);
+            // Explorer has other windows of that class: only one that covers this window counts
+            let covers = window_rect(w).is_some_and(|r| r.0 <= x && x < r.2 && r.1 <= y && y < r.3);
+            return covers.then_some(Layer::Desktop);
         }
         is_normal_target(&window_traits(w)).then_some(Layer::Normal)
     };
