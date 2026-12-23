@@ -122,6 +122,8 @@ pub struct Engine {
     idle_counted_to: Option<NaiveDateTime>,
     /// Suspend gap `(last tick, this tick)` detected by the latest [`Engine::tick`].
     gap: Option<(NaiveDateTime, NaiveDateTime)>,
+    /// See [`Engine::next_is_late`].
+    late: bool,
     /// See [`Engine::take_titles`].
     titles: Vec<TitleSpan>,
 }
@@ -139,6 +141,7 @@ impl Default for Engine {
             asleep_since: None,
             idle_counted_to: None,
             gap: None,
+            late: false,
             titles: Vec::new(),
         }
     }
@@ -153,6 +156,12 @@ impl Engine {
     /// stays away until input comes back.
     pub fn set_away_ms(&mut self, ms: u64) {
         self.away_ms = ms.max(1);
+    }
+
+    /// The next tick comes long after the last one because the tracker was held up (the database was locked), not
+    /// because the computer slept: the time in between counts.
+    pub fn next_is_late(&mut self) {
+        self.late = true;
     }
 
     pub fn away_ms(&self) -> u64 {
@@ -215,8 +224,9 @@ impl Engine {
 
         // 1. Suspend/resume: the clock jumped, close at the last tick we saw.
         self.gap = None;
+        let late = std::mem::take(&mut self.late);
         if let Some(last) = self.last_tick {
-            if (o.now - last).num_seconds() > SUSPEND_GAP_SECS || o.now < last {
+            if (o.now - last).num_seconds() > SUSPEND_GAP_SECS && !late || o.now < last {
                 self.close(last.min(o.now), &mut out);
                 self.idle_counted_to = None;
                 if o.now > last {
@@ -748,6 +758,22 @@ mod tests {
         assert_eq!(e.last_gap(), Some((t("10:00:04"), t("11:00:00"))));
         e.tick(&obs("11:00:01", Some("a")));
         assert_eq!(e.last_gap(), None);
+    }
+
+    /// The tracker itself was held up for a while: nobody slept, so nothing is cut out.
+    #[test]
+    fn a_late_tick_is_not_a_suspend() {
+        let mut e = Engine::new();
+        let mut segs = run(&mut e, "10:00:00", 11, |o, _| app_a(o));
+        e.next_is_late();
+        segs.extend(e.tick(&obs("10:00:50", Some("a"))));
+        assert_eq!(e.last_gap(), None);
+        e.next_is_late();
+        segs.extend(e.tick(&obs("10:01:30", Some("b"))));
+        assert_eq!(total(&segs, "a"), 90);
+        // only that one tick
+        e.tick(&obs("10:05:00", Some("b")));
+        assert_eq!(e.last_gap(), Some((t("10:01:30"), t("10:05:00"))));
     }
 
     #[test]

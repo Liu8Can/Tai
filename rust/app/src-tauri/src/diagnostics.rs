@@ -185,6 +185,102 @@ pub fn log_frontend(level: String, message: String) {
     }
 }
 
+// ------------------------------------------------------------------ page process
+
+/// Set for the process that takes over after [`watch_page`] restarted Tai with its window hidden.
+const HIDDEN_ENV: &str = "TAI_START_HIDDEN";
+
+/// The page ended too often to be loaded again at once, see [`watch_page`].
+static PAGE_GONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The window is about to be shown: load the page again if it was given up, or the window would stay white.
+pub fn revive_page(w: &tauri::WebviewWindow) {
+    if PAGE_GONE.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        log::info!("loading the page again for the window");
+        if let Err(e) = w.reload() {
+            log::warn!("page not loaded: {e}");
+        }
+    }
+}
+
+/// Tai was started to stay in the tray: at login, or again after its window had been hidden.
+pub fn starts_hidden() -> bool {
+    let again = std::env::var_os(HIDDEN_ENV).is_some();
+    std::env::remove_var(HIDDEN_ENV);
+    again || std::env::args().any(|a| a == crate::SELF_START_ARG)
+}
+
+/// The page lives in processes of WebView2. When one of them ends on its own the window stays white and nothing says
+/// why: log it, and load the page again. Without the browser process there is no page to load: Tai starts again then.
+#[cfg(windows)]
+pub fn watch_page(app: &AppHandle) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE,
+    };
+    let Some(w) = app.get_webview_window("main") else { return };
+    let h = app.clone();
+    // A page that dies again and again is left alone after a few times.
+    let reloads = Mutex::new(Throttle::new(Duration::from_secs(600), 3));
+    let slow = Mutex::new(Throttle::new(Duration::from_secs(600), 1));
+    let count = std::sync::atomic::AtomicU32::new(0);
+    let r = w.with_webview(move |page| {
+        let failed = webview2_com::ProcessFailedEventHandler::create(Box::new(move |core, args| {
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            if let Some(a) = &args {
+                unsafe { a.ProcessFailedKind(&mut kind)? };
+            }
+            match kind {
+                COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => {
+                    let n = count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if reloads.lock().check(&n.to_string(), Instant::now()).is_none() {
+                        log::error!("the page process ended again; not loading it before the window is opened");
+                        PAGE_GONE.store(true, std::sync::atomic::Ordering::Relaxed);
+                        return Ok(());
+                    }
+                    log::error!("the page process ended on its own; loading the page again");
+                    match core {
+                        Some(c) => unsafe { c.Reload() },
+                        None => Ok(()),
+                    }
+                }
+                // the end of the session, not a crash
+                COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED if tai_core::win::shutting_down() => Ok(()),
+                COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => {
+                    log::error!("WebView2 ended on its own; starting Tai again");
+                    if !h.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false)) {
+                        std::env::set_var(HIDDEN_ENV, "1");
+                    }
+                    h.request_restart();
+                    Ok(())
+                }
+                COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => {
+                    if slow.lock().check("", Instant::now()).is_some() {
+                        log::warn!("the page does not respond");
+                    }
+                    Ok(())
+                }
+                // the GPU process and helpers: WebView2 starts them again itself
+                k => {
+                    log::warn!("a WebView2 process ended (kind {})", k.0);
+                    Ok(())
+                }
+            }
+        }));
+        let mut token = 0;
+        let added = unsafe { page.controller().CoreWebView2().and_then(|c| c.add_ProcessFailed(&failed, &mut token)) };
+        if let Err(e) = added {
+            log::warn!("page process not watched: {e}");
+        }
+    });
+    if let Err(e) = r {
+        log::warn!("page process not watched: {e}");
+    }
+}
+
+#[cfg(not(windows))]
+pub fn watch_page(_: &AppHandle) {}
+
 // ------------------------------------------------------------------ diagnostics text (L9)
 
 /// `diagnostics_text()`: version, system, WebView2, data folder, key switches (counts only, never names), tracker

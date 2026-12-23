@@ -16,6 +16,7 @@ use parking_lot::Mutex;
 use serde::Deserialize;
 use tungstenite::{Message, WebSocket};
 
+use crate::pending::Write;
 use crate::tracker::Shared;
 
 pub const PORT: u16 = 8908;
@@ -164,6 +165,7 @@ fn accept_loop(listener: TcpListener, shared: Arc<Shared>, stop: Arc<AtomicBool>
 fn handle_client(stream: TcpStream, shared: Arc<Shared>, stop: Arc<AtomicBool>, clients: Clients) {
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+    let browser = browser_at(&stream);
     let ws = match tungstenite::accept_hdr(stream, |req: &tungstenite::handshake::server::Request, resp| {
         if req.uri().path() == PATH {
             Ok(resp)
@@ -192,7 +194,11 @@ fn handle_client(stream: TcpStream, shared: Arc<Shared>, stop: Arc<AtomicBool>, 
         list.push(ws.clone());
         count = list.len();
     }
-    log::info!("browser extension connected ({count} connected){}", if asleep { ", sent sleep" } else { "" });
+    log::info!(
+        "browser extension connected: {} ({count} connected){}",
+        browser.as_deref().unwrap_or("unknown browser"),
+        if asleep { ", sent sleep" } else { "" }
+    );
     let mut reason = "server stopped".to_string();
     while !stop.load(Ordering::SeqCst) {
         let out: Vec<String> = std::mem::take(&mut *ws.outbox.lock());
@@ -205,7 +211,7 @@ fn handle_client(stream: TcpStream, shared: Arc<Shared>, stop: Arc<AtomicBool>, 
         }
         let msg = ws.ws.lock().read();
         match msg {
-            Ok(Message::Text(t)) => handle_text(&shared, t.as_str()),
+            Ok(Message::Text(t)) => handle_text(&shared, browser.as_deref(), t.as_str()),
             Ok(Message::Close(_)) => {
                 reason = "closed by the browser".into();
                 break;
@@ -227,8 +233,24 @@ fn handle_client(stream: TcpStream, shared: Arc<Shared>, stop: Arc<AtomicBool>, 
     log::info!("browser extension disconnected: {} ({left} connected)", crate::diag::clip(&reason, 160));
 }
 
-/// Handle one extension message.
-pub fn handle_text(shared: &Shared, text: &str) {
+/// The browser at the other end, as a [`crate::filter::process_key`]. None when that is no browser we know (a security
+/// program can stand in between).
+fn browser_at(stream: &TcpStream) -> Option<String> {
+    #[cfg(windows)]
+    {
+        let (ours, theirs) = (stream.local_addr().ok()?.port(), stream.peer_addr().ok()?.port());
+        let key = crate::win::local_peer(ours, theirs)?;
+        (crate::web_insights::is_browser_process(&key) || crate::win::registered_browsers().contains(&key)).then_some(key)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = stream;
+        None
+    }
+}
+
+/// Handle one message of the extension in `browser` ([`Shared::web_parts`]).
+pub fn handle_text(shared: &Shared, browser: Option<&str>, text: &str) {
     if text == "ping" {
         return;
     }
@@ -252,18 +274,17 @@ pub fn handle_text(shared: &Shared, text: &str) {
     let start = DateTime::from_timestamp(n.active_time, 0)
         .map(|t| t.with_timezone(&Local).naive_local())
         .unwrap_or_else(|| Local::now().naive_local());
-    // Paused / away / locked / asleep (#326): drop what started inside such a stretch, cut what ran into one.
-    let secs = shared.web_allowed_seconds(start, n.duration);
+    // Leave out the time paused / away / locked / asleep, and the time the browser was not in front (#326).
+    let parts = shared.web_parts(browser, start, n.duration);
+    let secs: i64 = parts.iter().map(|p| p.1).sum();
     if secs < n.duration {
-        log::debug!("web record {}: dropped {} of {} s (paused / away)", crate::url::domain(&n.url), n.duration - secs, n.duration);
+        log::debug!("web record {}: dropped {} of {} s (paused / away / not in front)", crate::url::domain(&n.url), n.duration - secs, n.duration);
     }
-    if secs <= 0 {
+    if parts.is_empty() {
         return;
     }
-    if let Err(e) = shared.db.record_web_duration(&n.url, &n.title, secs, start) {
-        log::error!("record web {}: {}", crate::url::domain(&n.url), crate::diag::scrub_urls(&format!("{e:#}")));
-        return;
-    }
+    let page = |(start, seconds)| Write::Page { url: n.url.clone(), title: n.title.clone(), start, seconds };
+    shared.write_time(parts.into_iter().map(page).collect());
     shared.check_reminders();
     if !n.icon.is_empty() && n.icon.starts_with("http") {
         let (db, dir, url, icon) = (shared.db.clone(), shared.data_dir.join("WebFavicons"), n.url, n.icon);
@@ -317,9 +338,9 @@ mod tests {
         let shared = Shared::new(db.clone(), std::env::temp_dir(), Config::default());
         let ts = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap().and_hms_opt(10, 0, 0).unwrap()
             .and_local_timezone(Local).unwrap().timestamp();
-        handle_text(&shared, &format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":42,"ActiveTime":{ts}}}"#));
-        handle_text(&shared, "ping");
-        handle_text(&shared, r#"{"Url":"chrome://settings","Title":"","Icon":"","Duration":5,"ActiveTime":0}"#);
+        handle_text(&shared, None, &format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":42,"ActiveTime":{ts}}}"#));
+        handle_text(&shared, None, "ping");
+        handle_text(&shared, None, r#"{"Url":"chrome://settings","Title":"","Icon":"","Duration":5,"ActiveTime":0}"#);
         let d = chrono::NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
         let (total, sites, _) = db.web_totals(d, d).unwrap();
         assert_eq!((total, sites), (42, 1));
@@ -341,8 +362,8 @@ mod tests {
         let today = Local::now().date_naive();
         let now_ts = Local::now().timestamp();
         shared.set_paused(true);
-        handle_text(&shared, &msg(now_ts + 5, 60)); // starts after the pause -> dropped
-        handle_text(&shared, &msg(now_ts - 600, 30)); // read before the pause, flushed while paused -> kept
+        handle_text(&shared, None, &msg(now_ts + 5, 60)); // starts after the pause -> dropped
+        handle_text(&shared, None, &msg(now_ts - 600, 30)); // read before the pause, flushed while paused -> kept
         // (the 30 s record may cross midnight only if the test runs at 00:00; count it on both days)
         let kept = db.web_totals(today, today).unwrap().0 + db.web_totals(today.pred_opt().unwrap(), today.pred_opt().unwrap()).unwrap().0;
         assert_eq!(kept, 30);
@@ -350,10 +371,28 @@ mod tests {
         // away 10:05 .. 10:20
         shared.update_web_gate(ts(10, 10).0, Some(ts(10, 5).0), None);
         shared.update_web_gate(ts(10, 20).0, None, None);
-        handle_text(&shared, &msg(ts(10, 0).1, 1200)); // 10:00 + 20 min -> cut to 5 min
-        handle_text(&shared, &msg(ts(10, 7).1, 60)); // inside -> dropped
-        handle_text(&shared, &msg(ts(10, 30).1, 60)); // after -> kept
+        handle_text(&shared, None, &msg(ts(10, 0).1, 1200)); // 10:00 + 20 min -> cut to 5 min
+        handle_text(&shared, None, &msg(ts(10, 7).1, 60)); // inside -> dropped
+        handle_text(&shared, None, &msg(ts(10, 30).1, 60)); // after -> kept
         assert_eq!(db.web_totals(d, d).unwrap().0, 360);
+    }
+
+    /// #326: the extensions up to 0.1.2 count a page that loads while the browser is in the background.
+    #[test]
+    fn a_page_in_the_background_does_not_count() {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        let shared = Shared::new(db.clone(), std::env::temp_dir(), Config::default());
+        for i in 0..2100 {
+            shared.saw_in_front(ts(9, 0).0 + chrono::Duration::seconds(i), if (30..2070).contains(&i) { "code" } else { "chrome" });
+        }
+        let msg = format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":2065,"ActiveTime":{}}}"#, ts(9, 0).1 + 35);
+        let secs = |b: Option<&str>| {
+            let before = db.web_totals(ts(9, 0).0.date(), ts(9, 0).0.date()).unwrap().0;
+            super::handle_text(&shared, b, &msg);
+            db.web_totals(ts(9, 0).0.date(), ts(9, 0).0.date()).unwrap().0 - before
+        };
+        assert_eq!(secs(Some("chrome")), 31);
+        assert_eq!(secs(None), 2065);
     }
 
     /// Dropped records are logged with the domain only, never the full URL or title.
@@ -364,9 +403,9 @@ mod tests {
         shared.set_paused(true);
         let logs = crate::diag::testlog::capture(|| {
             // starts in 2100, after the pause: dropped
-            handle_text(&shared, r#"{"Url":"https://mail.example.com/inbox/secret?id=1","Title":"Secret mail","Icon":"","Duration":30,"ActiveTime":4102444800}"#);
-            handle_text(&shared, r#"{"Url":"https://mail.example.com/inbox/secret?id=1","Title":"T","Icon":"","Duration":0,"ActiveTime":1}"#);
-            handle_text(&shared, r#"not json https://mail.example.com/inbox/secret"#);
+            handle_text(&shared, None, r#"{"Url":"https://mail.example.com/inbox/secret?id=1","Title":"Secret mail","Icon":"","Duration":30,"ActiveTime":4102444800}"#);
+            handle_text(&shared, None, r#"{"Url":"https://mail.example.com/inbox/secret?id=1","Title":"T","Icon":"","Duration":0,"ActiveTime":1}"#);
+            handle_text(&shared, None, r#"not json https://mail.example.com/inbox/secret"#);
         });
         assert_eq!(logs.len(), 3, "{logs:?}");
         assert!(logs[0].contains("mail.example.com") && logs[0].contains("dropped"));
@@ -382,8 +421,8 @@ mod tests {
         let shared = Shared::new(db.clone(), std::env::temp_dir(), config);
         let (day, at) = ts(10, 0);
         let logs = crate::diag::testlog::capture(|| {
-            handle_text(&shared, &format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":42,"ActiveTime":{at}}}"#));
-            handle_text(&shared, &format!(r#"{{"Url":"https://reddit.com/r/secret","Title":"secret","Icon":"","Duration":30,"ActiveTime":{at}}}"#));
+            handle_text(&shared, None, &format!(r#"{{"Url":"https://github.com/x","Title":"X","Icon":"","Duration":42,"ActiveTime":{at}}}"#));
+            handle_text(&shared, None, &format!(r#"{{"Url":"https://reddit.com/r/secret","Title":"secret","Icon":"","Duration":30,"ActiveTime":{at}}}"#));
         });
         let (total, sites, _) = db.web_totals(day.date(), day.date()).unwrap();
         assert_eq!((total, sites), (42, 1));

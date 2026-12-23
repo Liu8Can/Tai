@@ -239,6 +239,7 @@ fn root_dir() -> PathBuf {
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
+        diagnostics::revive_page(&w);
         // Before the window, so it does not open empty; and again after it, in case a resize on the way hid the page.
         set_page_shown(app, true);
         let _ = w.unminimize();
@@ -420,7 +421,7 @@ pub fn run() {
     // Before the database: a failure to open it is shown to the user.
     tai_core::i18n::set_lang(lang::pick(&config.general.language));
     diagnostics::apply_level(&config);
-    let self_start = std::env::args().any(|a| a == SELF_START_ARG);
+    let self_start = diagnostics::starts_hidden();
     diagnostics::log_startup(&config, self_start);
     let db_path = root.join("Data").join("data.db");
     let db = match Db::open(&db_path) {
@@ -494,6 +495,7 @@ pub fn run() {
                 log::warn!("autostart: settings were not loaded; not checked");
             }
             diagnostics::start_tracker_watchdog(handle.clone());
+            diagnostics::watch_page(&handle);
 
             // Tray.
             let paused = shared.is_paused();

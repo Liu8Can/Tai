@@ -24,6 +24,7 @@ pub mod live_paint;
 pub mod live_panel;
 pub mod live_place;
 mod merge;
+pub(crate) mod pending;
 pub mod web_insights;
 pub mod models;
 pub mod reminders;

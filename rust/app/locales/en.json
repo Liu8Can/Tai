@@ -1944,7 +1944,7 @@
   "set.foot.links": "While one app in a group is counted, the other running apps in it are counted too, for example a terminal while you write code. That time shows only in the app’s details, not in totals. A group needs at least two process names.",
   "set.foot.live": "Drag to move, right-click for options.",
   "set.foot.overview": "Sets how many items the frequent apps strip and the top apps on the overview show.",
-  "set.foot.reminders": "Each reminder shows once a day at most. A reminder for a main domain includes its subdomains, like the website’s page in Tai. Website time is saved when you leave the page or switch windows, so website reminders can come a little late.",
+  "set.foot.reminders": "Each reminder shows once a day at most. A reminder for a main domain includes its subdomains, like the website’s page in Tai. Website time is saved about once a minute, with an older browser extension only when you leave the page, so website reminders can come a little late.",
   "set.foot.startup": "Tai keeps running in the background after you close the window.",
   "set.foot.web": "The extension talks to Tai through port 8908 on this PC. Data stays on this PC.",
   "set.frequent": "Frequent apps",

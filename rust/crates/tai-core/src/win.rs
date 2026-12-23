@@ -247,6 +247,30 @@ pub fn registered_browsers() -> std::collections::HashSet<String> {
     out
 }
 
+/// The program that is connected from its port `theirs` to the port `ours` on this PC (IPv4), as a
+/// [`crate::filter::process_key`].
+pub fn local_peer(ours: u16, theirs: u16) -> Option<String> {
+    use windows::Win32::NetworkManagement::IpHelper::{GetExtendedTcpTable, TCP_TABLE_OWNER_PID_CONNECTIONS};
+    const AF_INET: u32 = 2;
+    // The number of rows, then six numbers for each: state, local address and port, remote address and port, process.
+    let mut table = vec![0u32; 4096];
+    let mut filled = false;
+    for _ in 0..4 {
+        let mut size = std::mem::size_of_val(&table[..]) as u32;
+        let r = unsafe { GetExtendedTcpTable(Some(table.as_mut_ptr().cast()), &mut size, false, AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) };
+        filled = r == 0;
+        if filled {
+            break;
+        }
+        // Too small: with some room for connections made meanwhile.
+        table = vec![0; size as usize / 4 + 600];
+    }
+    let port = |v: u32| u16::from_be(v as u16);
+    let (rows, table) = table.split_first().filter(|_| filled)?;
+    let row = table.chunks_exact(6).take(*rows as usize).find(|r| port(r[2]) == theirs && port(r[4]) == ours && r[1] == r[3])?;
+    Some(crate::filter::process_key(&process_identity(row[5])?.0))
+}
+
 /// The program a command line starts, as a [`crate::filter::process_key`].
 fn program_of(command: &str) -> Option<String> {
     let c = command.trim();
@@ -653,6 +677,12 @@ pub fn register_restart(args: &str) -> windows::core::Result<()> {
     unsafe { RegisterApplicationRestart(&windows::core::HSTRING::from(args), RESTART_NO_PATCH | RESTART_NO_REBOOT) }
 }
 
+/// Windows is shutting down, or the user is signing out.
+pub fn shutting_down() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
+    unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
+}
+
 /// Undo [`register_restart`] before a deliberate exit.
 pub fn unregister_restart() {
     let _ = unsafe { windows::Win32::System::Recovery::UnregisterApplicationRestart() };
@@ -854,6 +884,17 @@ fn _assert_handle_send(_: HANDLE) {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_program_at_the_other_end() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let c = std::net::TcpStream::connect(l.local_addr().unwrap()).unwrap();
+        let (ours, theirs) = (l.local_addr().unwrap().port(), c.local_addr().unwrap().port());
+        let me = crate::filter::process_key(&stem(&process_path(std::process::id()).unwrap()));
+        assert_eq!(local_peer(ours, theirs), Some(me));
+        drop((c, l));
+        assert_eq!(local_peer(1, 1), None);
+    }
 
     #[test]
     fn reads_own_exe_info() {

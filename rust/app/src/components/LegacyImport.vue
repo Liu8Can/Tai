@@ -13,6 +13,7 @@ import { dateText } from "../i18n/fmt";
 import { api, isTauri, type ImportMode, type LegacyCandidate, type MergeReport } from "../lib/api";
 import { fileSize } from "../lib/backup";
 import { errText } from "../lib/err";
+import { logError } from "../lib/errlog";
 import { legacyDialog } from "../lib/legacy";
 import { fail, toast } from "../lib/store";
 import { dur } from "../lib/time";
@@ -124,6 +125,7 @@ async function autoCheck() {
     open.value = true;
   } catch (e) {
     console.error("legacy check failed", e);
+    logError("legacy check", e);
   }
 }
 
