@@ -1,4 +1,6 @@
 > [!IMPORTANT]
+> **投票：Tai 的 logo 用哪个？** 有人提了一个新 logo，来[讨论 #439](https://github.com/woijfwefw/Tai/discussions/439) 选一个你喜欢的。
+>
 > **征求意见：极简模式应该保留哪些内容？** 有用户觉得现在的面板内容太多，我们打算加一个只留基本内容的极简模式。想留下什么、怎么切换，欢迎到 [#432](https://github.com/woijfwefw/Tai/issues/432) 里说说。
 
 <div align="center">

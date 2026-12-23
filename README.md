@@ -1,4 +1,6 @@
 > [!IMPORTANT]
+> **Vote: which logo for Tai?** Someone proposed a new one. Pick your favourite in [discussion #439](https://github.com/woijfwefw/Tai/discussions/439).
+>
 > **What should a minimal mode show?** Some users find the pages too crowded, so we plan a mode that shows only the basics. Tell us what you would keep and how you want to switch in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
 
 <div align="center">
