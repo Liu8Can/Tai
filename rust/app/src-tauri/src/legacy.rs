@@ -27,7 +27,8 @@ pub struct Importing(());
 
 impl Importing {
     pub fn begin() -> Option<Self> {
-        (!IMPORTING.swap(true, Ordering::SeqCst)).then_some(Self(()))
+        // Not `then_some`: it makes the value in any case, and dropping it would end the one that is running.
+        (!IMPORTING.swap(true, Ordering::SeqCst)).then(|| Self(()))
     }
 }
 
