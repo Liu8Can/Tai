@@ -64,7 +64,7 @@
 
 ## Simple layout
 
-If you do not want that many charts on one screen, use “Simple”. It has the pages of Tai 1.x with the same content and arrangement, in the flat style of today.
+If you do not want that many charts on one screen, use “Simple”. It is modelled on Tai 1.x: the same pages, arrangement, colors and controls, on top of the new tracking and data.
 
 <table>
   <tr>
@@ -87,15 +87,15 @@ If you do not want that many charts on one screen, use “Simple”. It has the 
 
 | Page | What is on it |
 | --- | --- |
-| Overview | The apps and websites you used most, and more of them below. Settings → Overview sets how many |
+| Overview | The apps and websites you used most, and more of them below. Settings → General → Overview page sets how many |
 | Statistics | Total time, number of apps and the longest used one. The bars have three views: stacked by category, in total, and the categories side by side. Click a bar to list what you used then. Below are the categories and what you used most |
 | Details | Every app or website you used in the period, with a search |
-| Categories | A card for each category. Click it to see its members, and tick what belongs to it with “Choose apps” |
+| Categories | A card for each category. Click it to see its members, and tick what belongs to it with “Choose” |
 | App and website details | The time as bars and a calendar of the month. For a website also every page you viewed |
 
-**How to switch**: Tai asks once whether you want “Simple” or “Full”, when you first open version 2.7.0 or later. Change it at any time in Settings → Appearance → Layout. Both use the same data, so nothing gets lost.
+**How to switch**: Tai asks once whether you want “Simple” or “Full”, when you first open version 2.7.0 or later. Change it at any time: in “Full” under Settings → Appearance → Layout, in “Simple” under Settings → More → Layout. Both use the same data, so nothing gets lost.
 
-**What only “Full” has**: insights, the hours heat map and the windows of an app. Tracking, reminders, backups, color themes and dark mode are the same in both.
+**What only “Full” has**: insights, the hours heat map, the windows of an app and the color themes. “Simple” lets you pick one accent color, as Tai 1.x did. Tracking, reminders, backups and dark mode are in both. Settings that Tai 1.x did not have are under Settings → More in “Simple”.
 
 ## Features
 
