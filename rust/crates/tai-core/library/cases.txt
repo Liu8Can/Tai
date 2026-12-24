@@ -108,6 +108,23 @@ site	minecraft.fandom.com	apply	game.info
 site	starwars.fandom.com	apply	media.video
 site	something.fandom.com	suggest	game.info
 site	family.microsoft.com	apply	system.util
+# Public bodies and schools
+site	x.gov.in	apply	life.gov
+site	some.school.edu.cn	suggest	learn.course
+site	www.some.ac.uk	suggest	learn.course
+# Sport, betting, homes, cars, health
+site	nba.com	apply	social.sport
+site	bet365.com	apply	game.bet
+site	lianjia.com	apply	life.home
+site	m.autohome.com.cn	apply	life.auto
+site	dxy.com	apply	life.health
+# Adult sites and programs; sites with adult pages among many others
+site	pornhub.com	apply	adult.video
+site	cn.pornhub.com	apply	adult.video
+site	e-hentai.org	apply	adult.comic
+site	dlsite.com	apply	adult.game
+site	pixiv.net	apply	media.read
+app	JMComic					apply	adult.comic
 # Hosting: only the start page
 site	lofter.com	apply	social.feed
 site	www.lofter.com	apply	social.feed
@@ -117,7 +134,8 @@ site	somebody.lofter.com	none
 site	somebody.github.io	none	
 site	somebody.blogspot.com	none	
 # First words of a host
-site	jobs.bytedance.com	suggest	life.job
+site	jobs.bytedance.com	apply	life.job
+site	jobs.example.com	suggest	life.job
 site	seller.example.com	suggest	office.shop
 site	jobs.github.com	suggest	life.job
 site	mail.example.com	suggest	comm.mail
@@ -142,5 +160,10 @@ category	finance.market	general		finance
 category	finance.market	simple		life
 category	finance.market	simple	finance.market	finance.market
 category	finance.bank	simple	finance.market	life
+category	adult.video	general		adult
+category	adult.video	simple		leisure
+category	social.sport	simple		life
+category	social.sport	general	life.shop social.sport	social.sport
+category	life.shop	simple	life.shop	life.shop
 category	design.live	general	dev.ops make.av	make.av
 category	design.av	simple	make.av design.image	make.av

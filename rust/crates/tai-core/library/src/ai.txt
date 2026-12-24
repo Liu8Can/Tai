@@ -17,6 +17,10 @@ DeepChat; BetterGPT; OpenCat; SillyTavern; koboldcpp; KoboldAI; ima.copilot
 | CherryStudio; LobeHub; NextChat; ChatGPT Next Web; Open WebUI; GPT4All; HyperChat; RikkaHub; Backyard AI; ima知识库; ima copilot; 腾讯ima; AI助手
 BoltAI | Msty; Witsy; AionUi; 5ire
 chat; Kobold; Faraday; aichat | Jan; 酒馆; ima | need cherry/chatbox/lobe/next/chat/llm/jan/web/msty/gpt/witsy/bolt/typing/deep/aion/5ire/hyper/better/opencat/rikka/tavern/kobold/酒馆/backyard/faraday/ima/腾讯/tencent
+aictionary; ai 0x0; binggpt; go-proxy-bingai; chatbox ce; chatmcp; chatwise; gptbox; grok bot; jan-desktop; kelivo; llmbox; strata-desktop
+workbuddyai-app; picoclaw-launcher
+| chatgpt desktop; microsoft copilot; 紫东太初; trae solo; 扣子空间; lobsterai; 有道龙虾; ChatWise; Kelivo; GPT Box; WorkBuddyAI
+noi | | ask
 
 [ai.chat sites]
 chatgpt.com chat.openai.com claude.ai gemini.google.com bard.google.com copilot.microsoft.com copilot.cloud.microsoft perplexity.ai grok.com x.ai
@@ -28,6 +32,12 @@ chat.qwen.ai qwen.ai yiyan.baidu.com chat.baidu.com wenxin.baidu.com ernie.baidu
 tiangong.kunlun.com skywork.ai hailuoai.com! chat.minimaxi.com agent.minimax.io agent.minimaxi.com ying.baichuan-ai.com metaso.cn n.cn bot.n.cn
 so.360.com wenxiaobai.com yuewen.cn stepfun.com chat.sensetime.com chat.sensenova.cn xiaohuanxiong.com coze.cn coze.com space.coze.cn devv.ai
 ima.qq.com chat360.cn ai.quark.cn quark.sm.cn zhida.zhihu.com thinkany.ai mita.cn xiaoyi.huawei.com cici.com dola.com minimax.io minimaxi.com
+claude.com! gemini.google janitorai.com spicychat.ai crushon.ai chub.ai polybuzz.ai talkie-ai.com candy.ai venice.ai replika.com my.replika.com
+nomi.ai kindroid.ai c.ai joyland.ai hiwaifu.com sakura.fm aidungeon.com play.aidungeon.com workbuddy.ai workbuddy.cn chatbotapp.ai chat.com chatgot.io
+getmerlin.in forefront.ai hix.ai decopy.ai deepai.org zerogpt.com gptzero.me undetectable.ai justdone.com humanizeai.pro stealthwriter.ai wrtn.ai
+clova-x.naver.com cue.search.naver.com liner.com lilys.ai gab.ai chatpdf.com humata.ai askyourpdf.com mammouth.ai alice.yandex.ru giga.chat
+xingchen.aliyun.com xingyeai.com maoxiangai.com chat.ecnu.edu.cn chat.stepfun.com notebook.google emochi.com zeta-ai.io jannyai.com
+aistudio.xiaomimimo.com xiaoyunque.com rubii.ai mufy.ai
 
 [ai.model apps]
 # Local models and generators
@@ -37,6 +47,10 @@ FastGPT; Xinference; llama-server; ChatRTX; PaddleX; LabelImg; labelme; X-AnyLab
 | NMKD Stable Diffusion GUI; Pinokio; Krita AI; 即梦AI; 可灵AI; 哩布哩布; 触手AI; llama.cpp; Nvidia ChatRTX; NVIDIA AI Workbench; Teachable Machine
 ollama; Jimeng; Liblib; MaxKB
 Kling; Whisk; Suno; Udio; Dify; CVAT | 即梦; 可灵; 堆友 | need lm studio/element/ollama/comfy/stab/绘世/秋葉/fooocus/invoke/diffusion/draw/nmkd/pinokio/krita/midjourney/即梦/jimeng/可灵/kling/kuaishou/lib/哩布/堆友/触手/whisk/suno/udio/dify/gpt/kb/infer/llama/nvidia/paddle/label/cvat/roboflow/teachable/openai/langgenius
+artcraft; artcraft-launcher; sd prompt reader; llama-cli; llamafile; ainiee; vott
+| stable diffusion prompt reader; textgen; text-generation-webui; lemonade-server; ballonstranslator; 哩布哩布ai; AiNiee; Visual Object Tagging Tool
+| Artcraft
+lemonade; whisper; koharu | | ask
 
 [ai.model sites]
 openai.com platform.openai.com anthropic.com console.anthropic.com platform.claude.com ai.google.dev deepmind.google ai.google mistral.ai cohere.com
@@ -51,4 +65,16 @@ firefly.adobe.com lexica.art prompthero.com openart.ai nightcafe.studio dreamstu
 klingai.com klingai.kuaishou.com app.klingai.com hailuoai.video runwayml.com app.runwayml.com pika.art lumalabs.ai sora.com sora.chatgpt.com
 heygen.com synthesia.io d-id.com viggle.ai pixverse.ai vidu.cn vidu.com suno.com suno.ai udio.com mureka.ai duiyou.taobao.com d.design wanx.aliyun.com
 wan.video yige.baidu.com whee.com qingyan.com meshy.ai tripo3d.ai hyper3d.ai hunyuan.tencent.com 3d.hunyuan.tencent.com ai-bot.cn aibase.com aibase.cn
-toolify.ai futurepedia.io theresanaiforthat.com futuretools.io novelai.net
+toolify.ai futurepedia.io theresanaiforthat.com futuretools.io novelai.net labs.google labs.google.com flow.google runninghub.ai runninghub.cn
+higgsfield.ai pixai.art artificialanalysis.ai fish.audio comfy.org tensor.art docs.anthropic.com docs.claude.com platform.kimi.com platform.kimi.ai
+api-docs.deepseek.com platform.minimax.io developers.openai.com help.openai.com status.openai.com cookbook.openai.com ai.meta.com llama.com
+nousresearch.com deepinfra.com novita.ai hyperbolic.xyz cerebras.ai sambanova.ai baseten.co modal.com fal.ai wavespeed.ai segmind.com getimg.ai
+mage.space perchance.org craiyon.com hotpot.ai starryai.com dezgo.com stablediffusionweb.com recraft.ai reve.com bfl.ai blackforestlabs.ai hedra.com
+domoai.app haiper.ai genmo.ai kaiber.ai pollo.ai vidnoz.com flowgpt.com promptbase.com agentrouter.org aihubmix.com dmxapi.cn console.xfyun.cn
+xfyun.cn intern-ai.org.cn internlm.intern-ai.org.cn opencompass.org.cn openxlab.org.cn datawhale.cn ai.gitee.com ppio.com yodayo.com moescape.ai
+openmodeldb.info riffusion.com producer.ai aiva.ai soundraw.io beatoven.ai boomy.com loudly.com aimlapi.com unsloth.ai vllm.ai docs.vllm.ai
+docs.langchain.com python.langchain.com smith.langchain.com jan.ai gpt4all.io cherry-ai.com lobehub.com openwebui.com docs.openwebui.com librechat.ai
+anythingllm.com sillytavern.app docs.sillytavern.app mcp.so smithery.ai glama.ai modelcontextprotocol.io livebench.ai swebench.com lmsys.org
+support.claude.com support.anthropic.com portal.anthropic.com platform.xiaomimimo.com platform.qianwenai.com anyrouter.top packyapi.ai magnific.com
+tapnow.ai app.tapnow.ai app.tapnow.media skillsmp.com compshare.cn console.compshare.cn swanlab.cn chichi-pui.com studio.tripo3d.ai build.nvidia.com
+xiangongyun.com aihot.news

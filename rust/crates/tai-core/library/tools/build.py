@@ -41,7 +41,7 @@ if '--block' in sys.argv or '--filter' in sys.argv:
                 elif not l[0].startswith(('keyword:', 'regexp:')): out.add(re.sub(r'^(domain|full):', '', l[0]).lower())
             return out
         listed = set()
-        for f in 'category-porn category-pt category-public-tracker piratebay rutracker libgen sci-hub copymanga manhuagui'.split():
+        for f in 'category-pt category-public-tracker piratebay rutracker libgen sci-hub copymanga manhuagui'.split():
             d = read(f); print(f, len(d)); listed |= {short(x) for x in d}
     rows = lambda hs: ''.join(' '.join(hs[i:i + 14]) + '\n' for i in range(0, len(hs), 14))
     own, listed = (rows(sorted(set(x.split() if isinstance(x, str) else x))) for x in (own, listed))
@@ -167,13 +167,12 @@ for d in hosting:
     for k in sites:
         if k.endswith('.' + d) and sites[k][1] != '!': notes.append(f'{k} lies below the hosting domain {d}')
 blocked = set(words('blocked.txt')); allowed = set(words('allowed.txt')); hit = set()
-BAD = re.compile(r'porn|hentai|booru|xvideos|xnxx')
 for k, (c, _, w) in sites.items():
     for i in range(k.count('.')):
         d = '.'.join(k.split('.')[i:])
-        if short(d) in blocked or BAD.search(d):
+        if short(d) in blocked:
             if d in allowed: hit.add(d); break
-            errors.append(f'{w}: {k} is on the list of adult and unlicensed sites')
+            errors.append(f'{w}: {k} is on the list of torrent sites and sites with unlicensed books, comics, films or music')
 for d in allowed - hit: errors.append(f'allowed.txt: {d} is not needed')
 for c in leaf:
     if not any(e.cls == c for t in (files, products) for es in t.values() for e in es) and not any(v[0] == c for v in sites.values()): errors.append(f'{c} has no entries')

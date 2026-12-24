@@ -12,7 +12,7 @@ wikipedia.org wiktionary.org wikimedia.org wikisource.org wikibooks.org wikiquot
 # journals, publishers and their submission systems
 cnki.net wanfangdata.com.cn cqvip.com nature.com springernature.com springer.com sciencedirect.com elsevier.com wiley.com tandfonline.com mdpi.com frontiersin.org ncbi.nlm.nih.gov nih.gov editorialmanager.com manuscriptcentral.com acs.org aps.org rsc.org ieee.org
 # public bodies; tax offices have entries of their own
-gov.cn gov.uk gov.tw gov.hk gov.sg go.jp chinatax.gov.cn cnipa.gov.cn court.gov.cn gosuslugi.ru
+gov.cn gov.uk gov.tw gov.hk gov.sg go.jp gov.in gov.br gob.mx gob.pe gob.ar gov.co gob.cl gob.ec gouv.fr gob.es gov.it gov.pt gov.pl gov.tr gov.ua gov.il gov.gr gov.hu gov.cz gov.ie gov.ro gov.au govt.nz go.kr gov.kr gov.my gov.vn go.id go.th gov.ph gov.pk gov.bd gov.sa gov.ae gov.eg gov.za gov.ng go.ke gov.kz gov.ru gov.mo gc.ca chinatax.gov.cn cnipa.gov.cn court.gov.cn gosuslugi.ru
 # one service with a page per region, author, room or server
 battle.net nexusmods.com
 pixiv.net qidian.com jjwxc.net fanfiction.net archiveofourown.org sfacg.com

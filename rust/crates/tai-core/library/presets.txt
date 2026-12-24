@@ -8,7 +8,7 @@ set | simple | 简单 | Simple
 join | work | 工作 | Work | #5886f2 | 33 | dev office design ai
 join | talk | 沟通 | Chat | #37a643 | 7 | comm
 join | study | 学习 | Learning | #00a388 | 10 | learn
-join | leisure | 影音阅读 | Video, music & books | #e15955 | 28 | media
+join | leisure | 影音阅读 | Video, music & books | #e15955 | 28 | media adult
 join | play | 游戏 | Games | #d36d00 | 25 | game
 join | life | 生活资讯 | Life & news | #b08400 | 20 | social life finance
 join | tools | 系统与浏览 | System & browsing | #7d8590 | 8 | system web
@@ -24,3 +24,8 @@ single | learn.pro | 专业资料 | Law, medicine & business records | #00c899 |
 single | design.image | 图像设计 | Images & interfaces | #64337f | 34 | design.image
 single | design.3d | 三维与动画 | 3D, animation & engines | #c9b3e2 | 24 | design.3d
 single | design.cad | 工程制图 | Engineering & CAD | #80521e | 9 | design.cad
+single | life.shop | 购物 | Shopping | #eed04c | 1 | life.shop
+single | life.travel | 出行地图 | Travel & maps | #1e4953 | 3 | life.travel
+single | life.health | 健康健身 | Health & fitness | #163990 | 41 | life.health
+single | media.music | 音乐电台 | Music & radio | #845a9d | 12 | media.music
+single | social.sport | 体育赛事 | Sport news & results | #4d7d3b | 23 | social.sport

@@ -31,6 +31,11 @@ TWS; ntws; Broker; ORPlat; winros; TIPro; Starter; ATAS; Jigsaw; Optuma; Exodus;
 Goldminer | | need 掘金/myquant/quant
 Robinhood | | need robinhood markets/trad/stock/crypto
 StockApp; MyTrader | | need 证券/股票/期货/trading/stock/quant/sinotrade
+aofv; cakewallet; chartgeany; dogecoin-qt; electron-cash; ethereum wallet; fishing funds; ineedmymoneyback; mycrypto; openbb-platform; openbbterminal
+raccoin; stack_wallet; wealthfolio; wassabee; xmrig
+| onekey wallet; bitboxapp; choice金融终端; 同花顺ifind; 韭研公社; 淘股吧; 天天基金; 蚂蚁财富; 蛋卷基金; 미래에셋; 楽天証券; xq全球贏家; 元大點金靈; 新富邦e01; bloomberg terminal; Chia Blockchain
+| Feather Wallet; Stack Wallet; Wealthfolio
+chia; feather | salad | ask
 
 [finance.market sites]
 eastmoney.com quote.eastmoney.com fund.eastmoney.com guba.eastmoney.com 1234567.com.cn 10jqka.com.cn 10jqka.com q.10jqka.com.cn xueqiu.com
@@ -61,7 +66,60 @@ vzkoo.com djyanbao.com yanbaoke.cn sgpjbg.com 767stock.com robo.datayes.com micr
 qianzhan.com bg.qianzhan.com askci.com chyxx.com reportrc.com baogao.com chinabgao.com leadleo.com analysis.cn grandviewresearch.com
 marketsandmarkets.com mckinsey.com? bain.com? bcg.com? cbinsights.com pitchbook.com simplywall.st dividend.com wisesheets.io p2p.binance.com
 c2c.binance.com web3.binance.com demo.binance.com web3.okx.com alpha.tradingview.com iresearch.cn iresearch.com.cn questmobile.com.cn analysys.cn
-iimedia.cn
+iimedia.cn sahamyab.com tgju.org tsetmc.com nobitex.ir wallex.ir bitpin.ir screener.in chartink.com trendlyne.com tickertape.in zerodha.com
+kite.zerodha.com console.zerodha.com groww.in upstox.com angelone.in dhan.co web.dhan.co 5paisa.com sharekhan.com icicidirect.com hdfcsec.com
+kotaksecurities.com goodreturns.in etmoney.com valueresearchonline.com de.investing.com es.investing.com it.investing.com fr.investing.com
+br.investing.com ru.investing.com jp.investing.com kr.investing.com tr.investing.com in.investing.com pl.investing.com mx.investing.com
+hk.investing.com de.tradingview.com es.tradingview.com fr.tradingview.com it.tradingview.com br.tradingview.com ru.tradingview.com jp.tradingview.com
+kr.tradingview.com tr.tradingview.com in.tradingview.com pl.tradingview.com vn.tradingview.com id.tradingview.com th.tradingview.com
+tw.tradingview.com il.tradingview.com boerse.de boerse-frankfurt.de finanzen.net finanzen.ch onvista.de wallstreet-online.de ariva.de comdirect.de
+traderepublic.com app.traderepublic.com scalable.capital justetf.com extraetf.com flatex.de consorsbank.de finanznachrichten.de boursorama.com
+zonebourse.com marketscreener.com boursier.com abcbourse.com boursedirect.fr fortuneo.fr tradingsat.com borsaitaliana.it milanofinanza.it teleborsa.it
+finanzaonline.com directa.it expansion.com eleconomista.es cincodias.elpais.com bolsamania.com rankia.com iex.nl beursduivel.be avanza.se nordnet.se
+nordnet.no nordnet.dk nordnet.fi di.se placera.se euroinvestor.dk finansavisen.no kauppalehti.fi bankier.pl stooq.pl stooq.com money.pl biznesradar.pl
+parkiet.com stockwatch.pl gpw.pl kurzy.cz patria.cz akcie.cz bet.hu bvb.ro capital.gr naftemporiki.gr bigpara.hurriyet.com.tr foreks.com
+bloomberght.com borsaistanbul.com kap.org.tr doviz.com paribu.com btcturk.com bitci.com getmidas.com smart-lab.ru moex.com finam.ru bcs.ru
+bcs-express.ru cbr.ru banki.ru investfunds.ru infomoney.com.br valor.globo.com b3.com.br statusinvest.com.br fundamentus.com.br investidor10.com.br
+fundsexplorer.com.br xpi.com.br rico.com.vc clear.com.br btgpactual.com avenue.us moneytimes.com.br mercadobitcoin.com.br foxbit.com.br bitso.com
+dolarhoy.com rava.com invertironline.com iol.invertironline.com balanz.com cocos.capital ripio.com lemon.me buda.com questrade.com wealthsimple.com
+my.wealthsimple.com tmxmoney.com money.tmx.com tsx.com asx.com.au commsec.com.au selfwealth.com.au marketindex.com.au hotcopper.com.au afr.com
+coinspot.com.au swyftx.com nzx.com hl.co.uk ajbell.co.uk ii.co.uk lse.co.uk sharesmagazine.co.uk thisismoney.co.uk moneysavingexpert.com citywire.com
+trustnet.com cityindex.com cmcmarkets.com spreadex.com pepperstone.com icmarkets.com fbs.com octafx.com xm.com roboforex.com hfm.com justmarkets.com
+vantagemarkets.com tickmill.com fxpro.com olymptrade.com iqoption.com pocketoption.com quotex.com qxbroker.com binomo.com deriv.com app.deriv.com
+myfxbook.com forexlive.com investinglive.com fxempire.com tradingeconomics.com dailyforex.com fxleaders.com earnforex.com ftmo.com topstep.com
+apextraderfunding.com tradovate.com thinkorswim.com tastytrade.com my.tastytrade.com optionstrat.com unusualwhales.com marketchameleon.com
+optionsprofitcalculator.com earningswhispers.com briefing.com tikr.com fiscal.ai finchat.io quiverquant.com capitoltrades.com whalewisdom.com
+dataroma.com etf.com etfdb.com portfoliovisualizer.com multpl.com fred.stlouisfed.org stlouisfed.org federalreserve.gov bls.gov bea.gov treasury.gov
+treasurydirect.gov finra.org investor.gov brokercheck.finra.org public.com acorns.com wealthfront.com betterment.com empower.com
+participant.empower-retirement.com netbenefits.com nb.fidelity.com digital.fidelity.com client.schwab.com us.etrade.com merrilledge.com ml.com
+troweprice.com principal.com tiaa.org voya.com computershare.com shareworks.com carta.com app.carta.com fundrise.com trendspider.com kabu.com
+shikiho.toyokeizai.net irbank.net buffett-code.com nikkei225jp.com traders.co.jp matsui.co.jp okasan-online.co.jp nomura.co.jp hometrade.nomura.co.jp
+daiwa.jp smbcnikko.co.jp member.rakuten-sec.co.jp site0.sbisec.co.jp site1.sbisec.co.jp site2.sbisec.co.jp site3.sbisec.co.jp gaitame.com min-fx.jp
+click-sec.com zai.diamond.jp bitflyer.com coincheck.com bitbank.cc coin.z.com finance.naver.com stock.naver.com m.stock.naver.com
+securities.miraeasset.com kiwoom.com truefriend.com samsungpop.com nhqv.com tossinvest.com upbit.com bithumb.com coinone.co.kr korbit.co.kr krx.co.kr
+dart.fss.or.kr fnguide.com comp.fnguide.com paxnet.co.kr thinkpool.com twse.com.tw mis.twse.com.tw tpex.org.tw mops.twse.com.tw goodinfo.tw cmoney.tw
+statementdog.com wantgoo.com histock.tw cnyes.com news.cnyes.com invest.cnyes.com moneydj.com sinotrade.com.tw kgi.com.tw tdcc.com.tw macromicro.me
+stockq.org tw.stock.yahoo.com aastocks.com etnet.com.hk sgx.com bursamalaysia.com klse.i3investor.com i3investor.com klsescreener.com settrade.com
+set.or.th efinancethai.com idx.co.id stockbit.com indopremier.com indodax.com tokocrypto.com vietstock.vn fireant.vn ssi.com.vn vndirect.com.vn
+dstock.vndirect.com.vn tcbs.com.vn tcinvest.tcbs.com.vn edge.pse.com.ph vip.stock.finance.sina.com.cn stock.finance.sina.com.cn gu.sina.cn
+money.finance.sina.com.cn stock.eastmoney.com finance.eastmoney.com so.eastmoney.com caifuhao.eastmoney.com emcreative.eastmoney.com
+kuaixun.eastmoney.com global.eastmoney.com passport2.eastmoney.com trade.1234567.com.cn fundf10.eastmoney.com stock.10jqka.com.cn
+stockpage.10jqka.com.cn basic.10jqka.com.cn data.10jqka.com.cn t.10jqka.com.cn upass.10jqka.com.cn news.10jqka.com.cn fund.10jqka.com.cn
+eq.10jqka.com.cn dq.10jqka.com.cn stock.hexun.com quote.cfi.cn cfi.cn cfi.net.cn stock.jrj.com.cn stock.stockstar.com jiuyangongshe.com kaipanla.com
+gushitong.baidu.com finance.baidu.com finance.pae.baidu.com stockapp.finance.qq.com zhitongcaijing.com laohu8.com news.futunn.com q.futunn.com
+webapi.cninfo.com.cn sns.sseinfo.com irm.cninfo.com.cn query.sse.com.cn etf.sse.com.cn kcb.sse.com.cn fund.szse.cn gtjaqh.com cngold.org gold.org
+goldprice.org gold.cngold.org kitco.com jijinhao.com quote.cngold.org 100ppi.com sci99.com mysteel.com smm.cn news.smm.cn oilchem.net jiaoyikecha.com
+shinnytech.com cfmmc.com investorservice.cfmmc.com qieman.com jiucaishuo.com funddb.cn tushare.pro trustwallet.com rabby.io ledger.com trezor.io
+exodus.com bitpay.com moonpay.com changenow.io changelly.com simpleswap.io sideshift.ai jup.ag raydium.io orca.so 1inch.io app.1inch.io lido.fi
+stake.lido.fi app.aave.com compound.finance morpho.org app.morpho.org ethena.fi pendle.finance app.pendle.finance zerion.io layer3.xyz galxe.com
+app.galxe.com zealy.io cryptorank.io icodrops.com cryptoslate.com cryptopanic.com beincrypto.com bitcoin.org bitcoin.com bitcointalk.org ethereum.org
+solana.com blockchain.info oklink.com tokenview.io polygonscan.com arbiscan.io basescan.org optimistic.etherscan.io snowtrace.io suiscan.xyz
+suivision.xyz tonviewer.com tonscan.org photon-sol.tinyastro.io axiom.trade lighter.xyz app.lighter.xyz backpack.exchange asterdex.com phemex.com
+weex.com bingx.com coinex.com lbank.com xt.com whitebit.com bitmart.com poloniex.com bitvavo.com bitpanda.com luno.com valr.com coindcx.com wazirx.com
+coinswitch.co mudrex.com coins.ph pdax.ph exmo.me cryptobubbles.net alternative.me coinank.com coinalyze.net velo.xyz cryptoquant.com
+lookintobitcoin.com bitcoinmagazinepro.com tradingster.com manifold.markets predictit.org metaculus.com easytrader.ir arzdigital.com
+invest.firstrade.com firstrade.com debot.ai predict.fun alpha123.uk taostats.io haremaltin.com canlidoviz.com worldquantbrain.com
+platform.worldquantbrain.com livepriceofgold.com trader.tradovate.com
 
 [finance.bank apps]
 # Banks and payment
@@ -90,7 +148,81 @@ zellepay.com visa.com visa.com.cn mastercard.com mastercard.com.cn creditkarma.c
 cpic.com.cn picc.com picc.com.cn epicc.com.cn chinalife.com.cn e-chinalife.com cntaiping.com taikang.com taikanglife.com newchinalife.com zhongan.com
 huize.com xiaoyusan.com shenlanbao.com iachina.cn aia.com aia.com.cn prudential.com prudential.co.uk manulife.com manulife.com.hk
 manulife-sinochem.com axa.com allianz.com metlife.com geico.com progressive.com statefarm.com allstate.com libertymutual.com lemonade.com 51credit.com
-rong360.com lufax.com jr.jd.com
+rong360.com lufax.com jr.jd.com cashier.95516.com online.unionpay.com user.95516.com excashier.alipay.com auth.alipay.com consumeprod.alipay.com
+my.alipay.com perbank.abchina.com pbank.psbc.com ebank.spdbccc.com.cn e.bank.ecitic.com sbi.co.in onlinesbi.sbi onlinesbi.com retail.onlinesbi.sbi
+sbicard.com hdfcbank.com netbanking.hdfcbank.com icicibank.com infinity.icicibank.com axisbank.com kotak.com pnbindia.in bankofbaroda.in
+canarabank.com unionbankofindia.co.in idfcfirstbank.com yesbank.in indusind.com cred.club phonepe.com paytm.com razorpay.com cashfree.com npci.org.in
+rbi.org.in policybazaar.com licindia.in bajajfinserv.in cibil.com itau.com.br bradesco.com.br banco.bradesco bb.com.br santander.com.br nubank.com.br
+inter.co bancointer.com.br c6bank.com.br picpay.com mercadopago.com.br mercadopago.com pagseguro.uol.com.br pagbank.com.br serasa.com.br
+sicredi.com.br sicoob.com.br banrisul.com.br internetbanking.caixa.gov.br mercadopago.com.ar mercadopago.com.mx bbva.mx bbva.com bbva.es bbva.com.ar
+bbva.com.co bbva.pe banamex.com citibanamex.com banorte.com santander.com.mx santander.com.ar santander.cl hsbc.com.mx bancoazteca.com.mx galicia.ar
+macro.com.ar bna.com.ar brubank.com uala.com.ar naranjax.com bancoprovincia.com.ar bancolombia.com davivienda.com nequi.com.co bancodebogota.com
+viabcp.com interbank.pe scotiabank.com.pe scotiabank.com.mx bancoestado.cl bancochile.cl portalpersonas.bancochile.cl bci.cl caixabank.es
+bancosantander.es bankinter.com bancsabadell.com unicajabanco.es ing.es openbank.es myinvestor.es kutxabank.es abanca.com ibercaja.es laboralkutxa.com
+grupocajarural.es bizum.es mapfre.es lineadirecta.com mutua.es axa.es allianz.es rastreator.com acierto.com intesasanpaolo.com unicredit.it mps.it
+bancobpm.it ing.it fineco.it finecobank.com bper.it credem.it bnl.it widiba.it mediolanum.it hype.it nexi.it satispay.com bancaditalia.it facile.it
+unipol.it unipolsai.it generali.it allianz.it verti.it posteitaliane.it postepay.poste.it bancoposta.poste.it credit-agricole.fr banquepopulaire.fr
+caisse-epargne.fr societegenerale.fr particuliers.sg.fr sg.fr mabanque.bnpparibas labanquepostale.fr creditmutuel.fr cic.fr lcl.fr boursobank.com
+clients.boursobank.com hellobank.fr monabanq.com lydia-app.com cetelem.fr cofidis.fr sofinco.fr oney.fr maif.fr macif.fr maaf.fr matmut.fr axa.fr
+groupama.fr gmf.fr allianz.fr lelynx.fr lesfurets.com meilleurtaux.com alan.com harmonie-mutuelle.fr mgen.fr dkb.de banking.dkb.de vr.de postbank.de
+meine.postbank.de santander.de targobank.de hypovereinsbank.de norisbank.de c24.de sparda.de bw-bank.de haspa.de berliner-sparkasse.de sskm.de lbb.de
+advanzia.com barclays.de hanseaticbank.de verivox.de huk.de huk24.de allianz.de axa.de devk.de ergo.de cosmosdirekt.de signal-iduna.de sparkasse.at
+george.sparkasse.at raiffeisen.at mein.elba.raiffeisen.at elba.raiffeisen.at bawag.at easybank.at bankaustria.at volksbank.at ubs.com
+credit-suisse.com postfinance.ch raiffeisen.ch zkb.ch twint.ch neon-free.ch comparis.ch rabobank.nl bankieren.rabobank.nl abnamro.nl ing.nl
+mijn.ing.nl asnbank.nl snsbank.nl bunq.com independer.nl ideal.nl tikkie.me kbc.be belfius.be bnpparibasfortis.be ing.be argenta.be crelan.be
+swedbank.se internetbank.swedbank.se seb.se handelsbanken.se nordea.se nordea.fi nordea.dk nordea.no nordea.com lansforsakringar.se icabanken.se
+skandia.se bankid.com swish.nu dnb.no sparebank1.no sbanken.no storebrand.no vipps.no danskebank.dk danskebank.se danskebank.fi jyskebank.dk
+sydbank.dk op.fi s-pankki.fi alandsbanken.fi if.se if.no if.fi gjensidige.no tryg.no tryg.dk trygghansa.se folksam.se pkobp.pl ipko.pl inteligo.pl
+pekao.com.pl pekao24.pl mbank.pl online.mbank.pl santander.pl centrum24.pl ing.pl mojeing.pl login.ingbank.pl aliorbank.pl bankmillennium.pl
+bnpparibas.pl credit-agricole.pl velobank.pl nestbank.pl blik.com payu.pl przelewy24.pl tpay.com bik.pl pzu.pl moje.pzu.pl warta.pl csob.cz csas.cz
+george.csas.cz kb.cz moneta.cz fio.cz airbank.cz rb.cz csob.sk tatrabanka.sk slsp.sk vub.sk otpbank.hu raiffeisen.hu erstebank.hu kh.hu mbhbank.hu
+unicreditbank.hu bancatransilvania.ro bcr.ro george.bcr.ro brd.ro ing.ro raiffeisen.ro nbg.gr ibank.nbg.gr alpha.gr eurobank.gr ebanking.eurobank.gr
+piraeusbank.gr winbank.gr dskbank.bg ubb.bg fibank.bg postbank.bg zaba.hr pbz.hr erstebank.hr otpbanka.hr nlb.si otpbanka.rs raiffeisenbank.rs
+bancaintesa.rs swedbank.lt swedbank.lv swedbank.ee seb.lt seb.lv seb.ee lhv.ee privatbank.ua next.privat24.ua privat24.ua monobank.ua oschadbank.ua
+raiffeisen.ua pumb.ua ukrsibbank.com minfin.com.ua finance.ua online.sberbank.ru sberbank.com gazprombank.ru online.vtb.ru rshb.ru raiffeisen.ru
+sovcombank.ru halvacard.ru mtsbank.ru psbank.ru pochtabank.ru rosbank.ru uralsib.ru tochka.com modulbank.ru yoomoney.ru qiwi.com webmoney.ru web.money
+robokassa.ru sravni.ru nbki.ru halykbank.kz homebank.kz forte.kz jusan.kz bcc.kz garantibbva.com.tr isbank.com.tr akbank.com yapikredi.com.tr
+ziraatbank.com.tr bireysel.ziraatbank.com.tr vakifbank.com.tr halkbank.com.tr denizbank.com qnbfinansbank.com qnb.com.tr enpara.com teb.com.tr
+ing.com.tr kuveytturk.com.tr papara.com hangikredi.com sigortam.net tcmb.gov.tr findeks.com fnb.co.za standardbank.co.za absa.co.za nedbank.co.za
+capitecbank.co.za discovery.co.za tymebank.co.za payfast.co.za gtbank.com accessbankplc.com zenithbank.com firstbanknigeria.com ubagroup.com
+moniepoint.com kuda.com paystack.com flutterwave.com equitybankgroup.com kcbgroup.com safaricom.co.ke nbe.com.eg cibeg.com banquemisr.com fawry.com
+alrajhibank.com.sa alahli.com stcpay.com.sa riyadbank.com emiratesnbd.com adcb.com bankfab.com mashreq.com dib.ae qnb.com kfh.com nbk.com leumi.co.il
+bankhapoalim.co.il login.bankhapoalim.co.il discountbank.co.il mizrahi-tefahot.co.il isracard.co.il max.co.il cal-online.co.il bmi.ir bsi.ir bpi.ir
+shaparak.ir zarinpal.com kbstar.com obank.kbstar.com shinhan.com bank.shinhan.com shinhancard.com wooribank.com kebhana.com nonghyup.com
+banking.nonghyup.com ibk.co.kr mybank.ibk.co.kr kakaobank.com kbanknow.com toss.im tossbank.com samsungcard.com hyundaicard.com lottecard.co.kr
+kbcard.com bccard.com hanacard.co.kr kfcc.co.kr epostbank.go.kr samsunglife.com hi.co.kr directdb.co.kr samsungfire.com kakaopay.com payco.com
+pay.naver.com direct.smbc.co.jp smbc-card.com vpass.jp directg.s.bk.mufg.jp cr.mufg.jp web.ib.mizuhobank.co.jp resonabank.co.jp ib.resonabank.co.jp
+direct.jp-bank.japanpost.jp sonybank.jp netbk.co.jp shinseibank.com sbishinseibank.co.jp paypay-bank.co.jp paypay.ne.jp aeonbank.co.jp sevenbank.co.jp
+jibunbank.co.jp rakuten-card.co.jp eposcard.co.jp saisoncard.co.jp jcb.co.jp jcb.jp orico.co.jp jaccs.co.jp aeon.co.jp diners.co.jp viewcard.co.jp
+sonysonpo.co.jp axa-direct.co.jp tokiomarine-nichido.co.jp sompo-japan.co.jp ms-ins.com aioinissaydowa.co.jp nissay.co.jp dai-ichi-life.co.jp
+meijiyasuda.co.jp sumitomolife.co.jp kyoukaikenpo.or.jp zenrosai.coop taishinbank.com.tw richart.tw sinopac.com bank.sinopac.com fubon.com
+ebank.taipeifubon.com.tw firstbank.com.tw bot.com.tw rate.bot.com.tw landbank.com.tw tcb-bank.com.tw hncb.com.tw megabank.com.tw ipost.post.gov.tw
+linebank.com.tw nextbank.com.tw rakuten-bank.com.tw jkopay.com findrate.tw twrates.com money101.com.tw hkbea.com citibank.com.hk hsbc.com.sg mox.com
+octopus.com.hk moneyhero.com.hk hkma.gov.hk posb.com.sg internet-banking.dbs.com.sg uobgroup.com pib.uob.com.sg trustbank.sg moneysmart.sg
+singsaver.com.sg maybank2u.com.my maybank.com cimbclicks.com.my cimb.com.my publicbank.com.my pbebank.com hlb.com.my rhbgroup.com bankislam.com
+bsn.com.my touchngo.com.my bca.co.id klikbca.com ibank.klikbca.com bri.co.id bankmandiri.co.id bni.co.id btn.co.id cimbniaga.co.id jago.com dana.id
+ovo.id midtrans.com xendit.co ojk.go.id bi.go.id kasikornbank.com scb.co.th bangkokbank.com krungsri.com krungthai.com ttbbank.com gsb.or.th
+truemoney.com bot.or.th vietcombank.com.vn vcbdigibank.vietcombank.com.vn vietinbank.vn bidv.com.vn techcombank.com mbbank.com.vn online.mbbank.com.vn
+acb.com.vn vpbank.com.vn tpb.vn sacombank.com.vn agribank.com.vn momo.vn zalopay.vn vnpay.vn sbv.gov.vn bdo.com.ph online.bdo.com.ph bpi.com.ph
+metrobank.com.ph landbank.com unionbankph.com gcash.com maya.ph hbl.com easypaisa.com.pk jazzcash.com.pk bkash.com nagad.com.bd esewa.com.np
+khalti.com truist.com regions.com 53.com citizensbank.com key.com mtb.com huntington.com synchronybank.com synchrony.com mysynchrony.com
+navyfederal.org usaa.com penfed.org becu.org schoolsfirstfcu.org alliantcreditunion.org marcus.com varomoney.com dave.com greendot.com netspend.com
+comenity.net d.comenity.net barclaycardus.com cards.barclaycardus.com santanderbank.com firstcitizens.com svb.com mercury.com app.mercury.com
+relayfi.com bluevine.com lendingclub.com prosper.com upstart.com salliemae.com nelnet.com nelnet.studentaid.gov mohela.studentaid.gov
+aidvantage.studentaid.gov edfinancial.studentaid.gov rocketmortgage.com loandepot.com mrcooper.com pennymac.com annualcreditreport.com myfico.com
+identityiq.com farmers.com travelers.com thehartford.com aflac.com newyorklife.com northwesternmutual.com massmutual.com guardianlife.com unum.com
+mutualofomaha.com policygenius.com thezebra.com asurion.com secure.chase.com connect.secure.wellsfargo.com online.citi.com myaccounts.capitalone.com
+verified.capitalone.com www1.royalbank.com easyweb.td.com authentication.td.com tangerine.ca desjardins.com accweb.mouv.desjardins.com nbc.ca
+simplii.com eqbank.ca pcfinancial.ca interac.ca borrowell.com ratehub.ca sunlife.ca canadalife.com my.commbank.com.au online.westpac.com.au ing.com.au
+macquarie.com.au bendigobank.com.au suncorp.com.au bankwest.com.au stgeorge.com.au ubank.com.au anz.co.nz asb.co.nz bnz.co.nz westpac.co.nz
+kiwibank.co.nz canstar.com.au finder.com.au comparethemarket.com.au comparethemarket.com moneysupermarket.com confused.com gocompare.com uswitch.com
+clearscore.com experian.co.uk hsbc.co.uk co-operativebank.co.uk tescobank.com firstdirect.com metrobankonline.co.uk virginmoney.com tsb.co.uk
+rbs.co.uk ulsterbank.co.uk chase.co.uk nsandi.com aviva.co.uk admiral.com directline.com churchill.com legalandgeneral.com bankofscotland.co.uk aib.ie
+bankofireland.com permanenttsb.ie bankofengland.co.uk ecb.europa.eu bundesbank.de paysera.com viva.com vivawallet.com sumup.com mollie.com
+my.mollie.com izettle.com zettle.com worldpay.com authorize.net fastspring.com braintreepayments.com checkout.com gocardless.com pay.google.com
+wallet.google.com payments.google.com pay.amazon.com ofx.com xoom.com worldremit.com taptapsend.com sendwave.com lemfi.com riamoneytransfer.com
+volet.com payeer.com perfectmoney.com airtm.com bancodevenezuela.com banesconline.com sucursalelectronica.com navi.com bankbazaar.com bcv.org.ve
+secure.lloydsbank.co.uk online.lloydsbank.co.uk banvenez.com bdvenlinea.banvenez.com secure.bankofamerica.com help.gcash.com
 
 [finance.books apps]
 # Accounting programs
@@ -110,6 +242,10 @@ Aisino.Fwkp; NISEC_SKSC; baiwang; dingxinnuo; CaseWare
 Aisino; nuonuo
 T3; T6; KIS; Grasp; JSSW; ACL | 速达; 账王; 智点; 挖财; 钱迹; 航信; 百旺; 诺诺; 擎天; 个税; 审计; 铭太; 审易 | need 速达/superdata/用友/ufida/yonyou/畅捷/chanjet/会计/生意/金蝶/kingdee/精斗/柠檬/亿企/代账/算账/账/金算盘/浪潮/新中大/管家婆/grasp/财/记/挖财/鲨鱼/钱迹/税/aisino/航天/航信/百旺/baiwang/诺诺/nuonuo/诺/票/擎天/审/鼎信诺/caseware/galvanize/acl/idea
 Sage | | need sage group/sage uk/sage software/accounts
+jameica-win64; eqonomize
+| jameica; irpf2026; 弥生会計; やよいの青色申告; やよいの青色申告 26; やよいの青色申告 25; 会計王; 勘定奉行; ジョブカン会計; 이카운트; 用友畅捷通; 云星空; 增值税发票开票软件; 增值税发票税控开票软件(金税盘版); 增值税发票税控开票软件(税控盘版)
+| 自然人税收管理系统扣缴客户端
+buckets | Buckets | ask
 
 [finance.books sites]
 chinatax.gov.cn etax.chinatax.gov.cn etax.beijing.chinatax.gov.cn etax.shanghai.chinatax.gov.cn etax.guangdong.chinatax.gov.cn
@@ -124,4 +260,31 @@ monarchmoney.com app.monarchmoney.com copilot.money splitwise.com everydollar.co
 turbotax.com hrblock.com taxact.com taxslayer.com freetaxusa.com irs.gov hmrc.gov.uk tax.service.gov.uk ato.gov.au cra-arc.gc.ca accountingtools.com
 accountingcoach.com accountingtoday.com accaglobal.com cimaglobal.com aicpa.org aicpa-cima.com ifrs.org fasb.org freee.co.jp secure.freee.co.jp
 moneyforward.com biz.moneyforward.com yayoi-kk.co.jp e-tax.nta.go.jp datev.de elster.de lexoffice.de mytax.iras.gov.sg iras.gov.sg ird.gov.hk
-einvoice.nat.gov.tw etax.nat.gov.tw
+einvoice.nat.gov.tw etax.nat.gov.tw steuertipps.de smartsteuer.de taxfix.de lohnsteuer-kompakt.de impots.gouv.fr cfspart.impots.gouv.fr
+cfspro.impots.gouv.fr agenziaentrate.gov.it ivaservizi.agenziaentrate.gov.it fattureincloud.it secure.fattureincloud.it
+fatturazioneelettronica.aruba.it agenciatributaria.es agenciatributaria.gob.es sede.agenciatributaria.gob.es www1.agenciatributaria.gob.es
+contasimple.com sage.es portaldasfinancas.gov.pt acesso.gov.pt faturas.portaldasfinancas.gov.pt belastingdienst.nl mijn.belastingdienst.nl
+moneybird.nl exactonline.nl start.exactonline.nl exact.com snelstart.nl e-boekhouden.nl financien.belgium.be fin.belgium.be eservices.minfin.fgov.be
+bmf.gv.at finanzonline.bmf.gv.at estv.admin.ch bexio.com skatteverket.se www1.skatteverket.se fortnox.se apps.fortnox.se visma.net visma.com spiris.se
+bokio.se skatteetaten.no skatt.skatteetaten.no fiken.no tripletex.no skat.dk tastselv.skat.dk dinero.dk e-conomic.dk e-conomic.com billy.dk vero.fi
+procountor.fi netvisor.fi podatki.gov.pl ksef.podatki.gov.pl ksef.mf.gov.pl wfirma.pl ifirma.pl infakt.pl fakturownia.pl financnasprava.sk idoklad.cz
+fakturoid.cz superfaktura.sk nav.gov.hu onlineszamla.nav.gov.hu szamlazz.hu billingo.hu anaf.ro smartbill.ro oblio.eu aade.gr gsis.gr taxheaven.gr
+epsilonnet.gr gib.gov.tr ivd.gib.gov.tr earsivportal.efatura.gov.tr dijital.gib.gov.tr parasut.com logo.com.tr luca.com.tr nalog.gov.ru lkfl2.nalog.ru
+nalog.ru lknpd.nalog.ru kontur.ru sbis.ru saby.ru online.sbis.ru 1c.ru 1cfresh.com buh.ru klerk.ru glavbukh.ru e.glavbukh.ru moedelo.org
+nalog-nalog.ru cabinet.tax.gov.ua tax.gov.ua incometax.gov.in eportal.incometax.gov.in gst.gov.in services.gst.gov.in ewaybillgst.gov.in
+einvoice1.gst.gov.in tdscpc.gov.in tin-nsdl.com cleartax.in taxguru.in caclubindia.com tallysolutions.com books.zoho.in vyaparapp.in khatabook.com
+mca.gov.in fbr.gov.pk iris.fbr.gov.pk receita.fazenda.gov.br cav.receita.fazenda.gov.br nfe.fazenda.gov.br nfse.gov.br contaazul.com omie.com.br
+app.omie.com.br nibo.com.br contabilizei.com.br afip.gob.ar auth.afip.gob.ar arca.gob.ar auth.afip.gov.ar sat.gob.mx
+portalcfdi.facturaelectronica.sat.gob.mx contpaqi.com dian.gov.co muisca.dian.gov.co siigo.com alegra.com app.alegra.com sii.cl homer.sii.cl
+zeusr.sii.cl sunat.gob.pe e-menu.sunat.gob.pe sri.gob.ec srienlinea.sri.gob.ec revenue.ie ros.ie sars.gov.za sarsefiling.co.za
+secure.sarsefiling.co.za firs.gov.ng itax.kra.go.ke kra.go.ke zatca.gov.sa fatoora.zatca.gov.sa tax.gov.ae eservices.tax.gov.ae qoyod.com daftra.com
+djponline.pajak.go.id coretaxdjp.pajak.go.id pajak.go.id jurnal.id mekari.com accurate.id hasil.gov.my mytax.hasil.gov.my ez.hasil.gov.my rd.go.th
+efiling.rd.go.th flowaccount.com peakaccount.com bir.gov.ph gdt.gov.vn thuedientu.gdt.gov.vn tracuunnt.gdt.gov.vn hoadondientu.gdt.gov.vn
+canhan.gdt.gov.vn misa.vn amis.misa.vn meinvoice.vn hometax.go.kr nts.go.kr 3o3.co.kr barobill.co.kr popbill.com keisan.nta.go.jp tkc.jp obc.co.jp
+zaim.net turbotax.ca turbotax.intuit.ca ufile.ca intuit.ca wagepoint.com my.xero.com login.xero.com payroll.xero.com quickbooks.com
+accounts.intuit.com accounts-social.intuit.com myturbotax.intuit.com jacksonhewitt.com e-file.com eftps.gov ftb.ca.gov webapp.ftb.ca.gov cdtfa.ca.gov
+tax.ny.gov revenue.pa.gov dext.com hubdoc.com melio.com meliopayments.com tipalti.com bench.co navan.com app.navan.com spendesk.com pleo.io
+app.pleo.io pennylane.com app.pennylane.com indy.fr tiime.fr lexware.de sevdesk.de my.sevdesk.de billomat.com fastbill.com easybill.de papierkram.de
+buhl.de rocketmoney.com quicken.com pocketguard.com undebt.it spendee.com budgetbakers.com web.budgetbakers.com moneymanagerex.org firefly-iii.org
+drebedengi.ru zenmoney.ru my.tax.gov.ir tax.gov.ir accounting.moneyforward.com payroll.moneyforward.com expense.moneyforward.com
+attendance.moneyforward.com sageone.co.za accounting.sageone.co.za bizimhesap.com
