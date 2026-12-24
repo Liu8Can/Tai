@@ -82,6 +82,7 @@ Var PageBgr
 Var TextBgr
 Var MutedBgr
 Var BorderArgb
+Var BoxArgb     ; the empty tick box
 Var HoverArgb
 Var MainArgb
 Var MainHoverArgb
@@ -244,6 +245,7 @@ UninstPage custom un.PageDone "" " " /ENABLECANCEL
   !insertmacro Logo
 !macroend
 
+; The text has two lines at most
 !macro Heading title text
   !insertmacro Label 20 122 420 34 $FontTitle "${title}" ${SS_CENTER}
   ${InkText}
@@ -282,6 +284,7 @@ Function ${un}FlatInit
     StrCpy $TextBgr 0xFAFAFA
     StrCpy $MutedBgr 0xAAA1A1
     StrCpy $BorderArgb 0xFF27272A
+    StrCpy $BoxArgb 0xFF71717A
     StrCpy $HoverArgb 0xFF18181B
     StrCpy $MainArgb 0xFFFAFAFA
     StrCpy $MainHoverArgb 0xFFE4E4E7
@@ -294,6 +297,7 @@ Function ${un}FlatInit
     StrCpy $TextBgr 0x0B0909
     StrCpy $MutedBgr 0x7A7171
     StrCpy $BorderArgb 0xFFE4E4E7
+    StrCpy $BoxArgb 0xFFA1A1AA
     StrCpy $HoverArgb 0xFFF4F4F5
     StrCpy $MainArgb 0xFF18181B
     StrCpy $MainHoverArgb 0xFF27272A
@@ -421,7 +425,7 @@ Function ${un}OnDraw
     ${Else}
       StrCpy $4 ""
       ${IfThen} $1 <> 0 ${|} StrCpy $4 $HoverArgb ${|}
-      !insertmacro Round 0 $3 $2 $2 4 $4 $BorderArgb
+      !insertmacro Round 0 $3 $2 $2 4 $4 $BoxArgb
     ${EndIf}
     ${Px} $2 28
     !insertmacro DrawIn $2 0 $8 $9 $TextBgr 0x824 ; left, middle, one line, no prefix
@@ -466,15 +470,19 @@ Function ${un}OnDraw
   IntOp $2 $R0 & ${CDIS_SHOWKEYBOARDCUES}
   ${If} $1 <> 0
   ${AndIf} $2 <> 0
-    ${Px} $3 3
-    ${If} $EvHwnd = $Check
-      StrCpy $3 0
+    ${If} $EvHwnd = $Check ; around the box only
+      ${Px} $2 18
+      IntOp $3 $9 - $2
+      IntOp $3 $3 / 2
+      !insertmacro Round 0 $3 $2 $2 4 "" 0xFFFF6A2B
+    ${Else}
+      ${Px} $3 3
+      IntOp $4 $8 - $3
+      IntOp $4 $4 - $3
+      IntOp $6 $9 - $3
+      IntOp $6 $6 - $3
+      !insertmacro Round $3 $3 $4 $6 6 "" 0xFFFF6A2B
     ${EndIf}
-    IntOp $4 $8 - $3
-    IntOp $4 $4 - $3
-    IntOp $6 $9 - $3
-    IntOp $6 $6 - $3
-    !insertmacro Round $3 $3 $4 $6 6 "" 0xFFFF6A2B
   ${EndIf}
 
   Pop $R6
@@ -636,7 +644,8 @@ Function ${un}StartTaiAgain
   ${If} $WasRunning = 1
   ${OrIf} $FromTai = 1
     ; It may still be on its way out
-    StrCpy $1 50
+    StrCpy $1 5
+    ${IfThen} $FromTai = 1 ${|} StrCpy $1 50 ${|}
     ${Do}
       Call ${un}FindUsers
       ${If} $TaiRuns <= 0
@@ -1231,7 +1240,6 @@ FunctionEnd
 !macro NSIS_HOOK_POSTUNINSTALL
   Delete "$INSTDIR\${NEW_EXE}"
   Delete "$INSTDIR\${NEW_UNINSTALLER}"
-  Delete "$INSTDIR\${MAINBINARYNAME}.old.exe"
   ; Only what Tai has made. The folder may hold files of others: never RMDir /r on it.
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
@@ -1263,6 +1271,9 @@ Function un.PageDone
   ${EndIf}
   !insertmacro Heading "$(ui_goneTitle)" "$1"
   ${If} $Left = 1
+    ; The label of the text gets one line, it would hide the folder below it
+    ${Place} 20 160 420 22
+    System::Call 'user32::SetWindowPos(p $Ctl, p 0, i $X, i $Y, i $CX, i $CY, i 0x14)'
     !insertmacro Label 20 182 420 22 $FontBody "$INSTDIR" 0x8001 ; SS_CENTER, SS_PATHELLIPSIS
     ${InkText}
   ${EndIf}

@@ -53,7 +53,7 @@ ${Say} unchanged "The installed version was not changed." "原来的版本没有
 ${Say} closeFirst "${PRODUCTNAME} is still running. Close it first and try again." "${PRODUCTNAME} 还在运行，请先关闭 ${PRODUCTNAME} 再试。"
 ${Say} exeUsed "“$OtherName” is using ${MAINBINARYNAME}.exe. Close it first and try again." "“$OtherName”正在使用 ${MAINBINARYNAME}.exe，请先关闭它再试。"
 ${Say} diskFull "Not enough disk space, $NeedMb MB are needed." "磁盘空间不够，需要 $NeedMb MB。"
-${Say} writeFailed "The files could not be written. The disk may be full, the folder write-protected, or an antivirus program has stopped it." "文件写不进去。可能是磁盘满了、文件夹不能写入，或者被安全软件拦下了。"
+${Say} writeFailed "The files could not be written. The disk may be full, the folder write-protected, or an antivirus program has stopped it." "文件写不进去。$\r$\n可能是磁盘满了、文件夹不能写入，或被安全软件拦下。"
 
 ; uninstaller
 ${Say} removeTitle "Uninstall ${PRODUCTNAME}" "卸载 ${PRODUCTNAME}"
