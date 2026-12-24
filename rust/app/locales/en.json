@@ -1471,7 +1471,7 @@
   "menu.view": "View details",
   "menu.whiteAdd": "Add to allowlist",
   "menu.whiteRemove": "Remove from allowlist",
-  "merge.back": "A backup is saved in Data\\backup first. To go back, replace your records with it in Settings › Data › Import data. Anything recorded after it is lost.",
+  "merge.back": "A backup is saved in Data\\backup first. To go back, replace your records with it in Settings › {at} › Import data. Anything recorded after it is lost.",
   "merge.button": "Merge",
   "merge.cut": "Some of the time overlaps, so the total is {dur} less than the sum",
   "merge.note": "Only the second app stays. New time counts there too.",

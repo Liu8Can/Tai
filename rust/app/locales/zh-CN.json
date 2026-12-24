@@ -1326,7 +1326,7 @@
   "menu.view": "查看详情",
   "menu.whiteAdd": "加入白名单",
   "menu.whiteRemove": "移出白名单",
-  "merge.back": "合并前会自动备份到 Data\\backup。合错了可以在 设置 › 数据 › 导入数据 里用它替换，备份之后的记录会丢。",
+  "merge.back": "合并前会自动备份到 Data\\backup。合错了可以在 设置 › {at} › 导入数据 里用它替换，备份之后的记录会丢。",
   "merge.button": "合并",
   "merge.cut": "两边有重叠的时间，合起来比相加少 {dur}",
   "merge.note": "合并后只留下第二个应用，以后的时间也记在它名下。",
