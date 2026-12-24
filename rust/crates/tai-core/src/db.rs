@@ -146,10 +146,13 @@ pub struct Db {
     conn: Mutex<Connection>,
     /// Memo of the all-time site day rows (categories.rs), keyed by the data version; see `categories::site_days_memo`.
     pub(crate) site_days: Mutex<Option<crate::categories::SiteDaysMemo>>,
-    /// Memo of the hours with websites in app categories ([`crate::site_share`]); its key says when it is out of date.
+    /// Memo of the time that websites of days before today move ([`crate::site_share`]); its key says when it is out of
+    /// date.
     pub(crate) share_web: Mutex<Option<crate::site_share::ShareMemo>>,
     /// Bumped by every write to the browse log on this connection (the `site_days` key; app writes leave it alone).
     pub(crate) web_gen: std::sync::atomic::AtomicU64,
+    /// Bumped when records of days before today change, of apps, websites or window titles: by hand or by a late record.
+    pub(crate) past_gen: std::sync::atomic::AtomicU64,
     /// Memo of the time that windows of days before today move ([`crate::window_rules`]).
     pub(crate) title_moves: Mutex<Option<crate::window_rules::TitleMemo>>,
     /// Bumped when window titles of days before today change, by hand or by a late record, and with every change of the
@@ -253,6 +256,7 @@ impl Db {
             share_web: Mutex::new(None),
             title_moves: Mutex::new(None),
             web_gen: Default::default(),
+            past_gen: Default::default(),
             title_gen: Default::default(),
             epoch: Default::default(),
             stats_rule: Default::default(),
@@ -280,7 +284,19 @@ impl Db {
 
     /// Mark the browse log as changed (invalidates the all-time site memo of categories.rs).
     pub(crate) fn web_changed(&self) {
+        self.web_recorded(true);
+    }
+
+    /// The same for new visits. `past`: also on a day before today.
+    pub(crate) fn web_recorded(&self, past: bool) {
         self.web_gen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if past {
+            self.past_changed();
+        }
+    }
+
+    pub(crate) fn past_changed(&self) {
+        self.past_gen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Browse rows were deleted. More than [`Db::web_changed`]: some caches only look at the number of pages or

@@ -62,9 +62,7 @@ impl Db {
         let mut c = self.conn();
         let whose = Writes::Page { site: find_site(&c, &url::domain(page_url))?, url: find_url(&c, page_url)?.map(|u| u.0) };
         let parts = self.cleared.lock().keep(whose, start, seconds);
-        if parts.is_empty() {
-            return Ok(());
-        }
+        let Some(first) = parts.first().map(|p| p.0) else { return Ok(()) };
         let tx = c.transaction()?;
         let site_id = self.get_or_create_site(&tx, page_url)?;
         let url_id = get_or_create_url(&tx, page_url, title)?;
@@ -96,8 +94,7 @@ impl Db {
         }
         tx.execute("UPDATE WebSiteModels SET Duration=COALESCE(Duration,0)+?2 WHERE ID=?1", params![site_id, added])?;
         tx.commit()?;
-        drop(c);
-        self.web_changed();
+        self.web_recorded(crate::site_share::is_past(first));
         Ok(())
     }
 

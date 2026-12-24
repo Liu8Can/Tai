@@ -19,7 +19,7 @@ use crate::filter::Filter;
 use crate::ledger::{clear_slots, id_csv, rows_text, Items};
 use crate::models::*;
 use crate::rules::{category_for, RuleKind};
-use crate::site_share::moved;
+use crate::site_share::{is_past, moved};
 use crate::sort_log::{self, ItemKind};
 use crate::timeutil::{day_floor, split_days, split_hours};
 
@@ -319,6 +319,7 @@ impl Db {
             return Ok(false);
         };
         let parts = self.cleared.lock().keep(Writes::App(app.id), start, seconds);
+        let first = parts.first().map(|p| p.0);
         let tx = c.transaction()?;
         for (start, seconds) in parts {
             tx.execute("UPDATE AppModels SET TotalTime = COALESCE(TotalTime,0) + ?2 WHERE ID=?1", params![app.id, seconds])?;
@@ -330,6 +331,9 @@ impl Db {
             }
         }
         tx.commit()?;
+        if first.is_some_and(is_past) {
+            self.past_changed();
+        }
         Ok(true)
     }
 

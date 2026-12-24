@@ -552,11 +552,11 @@ fn the_background_is_taken_back_after_a_restart() {
 fn speed_with_many_websites() {
     use crate::catalog::Kind;
     use crate::site_share::ShareArgs;
-    use chrono::{Duration, NaiveDate};
+    use chrono::{Datelike, Duration, NaiveDate};
     use rusqlite::params;
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open(&dir.path().join("data.db")).unwrap();
-    let last = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    let last = chrono::Local::now().date_naive();
     let cats: Vec<i64> = (0..10).map(|i| cat(&db, &format!("own {i}"))).collect();
     {
         let mut c = db.conn();
@@ -600,15 +600,17 @@ fn speed_with_many_websites() {
     };
     let list = || drop(db.app_catalog_shared(&args, None).unwrap());
     let lines = || drop(db.category_timeline(Kind::App, last, 3600).unwrap());
-    let year = || drop(db.category_year(Kind::App, 2026, last).unwrap());
+    let year = || drop(db.category_year(Kind::App, last.year(), last).unwrap());
     let totals = || drop(db.category_totals(week, last).unwrap());
-    // A new record drops what was remembered.
-    let visit = || _ = site(&db, "site1.com");
+    let visit = |day: NaiveDate| db.record_web_duration("https://site1.com/", "", 60, day.and_hms_opt(9, 0, 0).unwrap()).unwrap();
     let pages: [(&str, &dyn Fn()); 4] = [("list", &list), ("lines", &lines), ("year", &year), ("totals of a week", &totals)];
     let show = |what: &str| {
         for (name, f) in pages {
-            visit();
-            println!("measured {what}, {name}: {:.0} ms, again {:.0} ms", ms(f), ms(f));
+            // A late record drops what was remembered, one of today does not.
+            visit(week);
+            let first = ms(f);
+            visit(last);
+            println!("measured {what}, {name}: {first:.0} ms, after a visit {:.0} ms, again {:.0} ms", ms(f), ms(f));
         }
     };
     println!();
