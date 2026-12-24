@@ -1240,6 +1240,9 @@ FunctionEnd
 !macro NSIS_HOOK_POSTUNINSTALL
   Delete "$INSTDIR\${NEW_EXE}"
   Delete "$INSTDIR\${NEW_UNINSTALLER}"
+  ; Left by an update of a portable copy (update_get.rs). Not .old.exe: that may be a copy the user keeps.
+  Delete "$INSTDIR\${MAINBINARYNAME}.update-new.exe"
+  Delete "$INSTDIR\${MAINBINARYNAME}.update-old.exe"
   ; Only what Tai has made. The folder may hold files of others: never RMDir /r on it.
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
