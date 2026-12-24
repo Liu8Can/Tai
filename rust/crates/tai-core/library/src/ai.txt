@@ -51,4 +51,4 @@ firefly.adobe.com lexica.art prompthero.com openart.ai nightcafe.studio dreamstu
 klingai.com klingai.kuaishou.com app.klingai.com hailuoai.video runwayml.com app.runwayml.com pika.art lumalabs.ai sora.com sora.chatgpt.com
 heygen.com synthesia.io d-id.com viggle.ai pixverse.ai vidu.cn vidu.com suno.com suno.ai udio.com mureka.ai duiyou.taobao.com d.design wanx.aliyun.com
 wan.video yige.baidu.com whee.com qingyan.com meshy.ai tripo3d.ai hyper3d.ai hunyuan.tencent.com 3d.hunyuan.tencent.com ai-bot.cn aibase.com aibase.cn
-toolify.ai futurepedia.io theresanaiforthat.com futuretools.io
+toolify.ai futurepedia.io theresanaiforthat.com futuretools.io novelai.net

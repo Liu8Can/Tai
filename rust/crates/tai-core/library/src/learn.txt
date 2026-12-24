@@ -197,4 +197,5 @@ merckmanuals.com clinicalkey.com clinicalkey.com.cn cochranelibrary.com cochrane
 jamanetwork.com ahajournals.org who.int cdc.gov fda.gov ema.europa.eu nice.org.uk nccn.org drugs.com rxlist.com epocrates.com dynamed.com amboss.com
 radiopaedia.org osmosis.org kenhub.com geekymedics.com teachmeanatomy.info figure1.com nmpa.gov.cn cde.org.cn nhc.gov.cn chinacdc.cn zysj.com.cn
 zhongyoo.com cmkx.com iiyi.com xsyx.com bimt.com yxj.org.cn cardiothoracicsurgery.org yaozh.com db.yaozh.com menet.com.cn yaozs.com std.samr.gov.cn
-openstd.samr.gov.cn gb688.cn csres.com bzfxw.com iso.org astm.org ansi.org ul.com spc.net.cn anquan.com.cn safehoo.com cnca.gov.cn
+openstd.samr.gov.cn gb688.cn csres.com bzfxw.com iso.org astm.org ansi.org ul.com spc.net.cn anquan.com.cn safehoo.com cnca.gov.cn findbiz.nat.gov.tw
+law.moj.gov.tw elegislation.gov.hk find-and-update.company-information.service.gov.uk j-platpat.inpit.go.jp elaws.e-gov.go.jp

@@ -123,4 +123,5 @@ myob.com freeagent.com kashflow.com bill.com expensify.com concursolutions.com c
 monarchmoney.com app.monarchmoney.com copilot.money splitwise.com everydollar.com goodbudget.com actualbudget.org gnucash.org turbotax.intuit.com
 turbotax.com hrblock.com taxact.com taxslayer.com freetaxusa.com irs.gov hmrc.gov.uk tax.service.gov.uk ato.gov.au cra-arc.gc.ca accountingtools.com
 accountingcoach.com accountingtoday.com accaglobal.com cimaglobal.com aicpa.org aicpa-cima.com ifrs.org fasb.org freee.co.jp secure.freee.co.jp
-moneyforward.com biz.moneyforward.com yayoi-kk.co.jp e-tax.nta.go.jp datev.de elster.de lexoffice.de
+moneyforward.com biz.moneyforward.com yayoi-kk.co.jp e-tax.nta.go.jp datev.de elster.de lexoffice.de mytax.iras.gov.sg iras.gov.sg ird.gov.hk
+einvoice.nat.gov.tw etax.nat.gov.tw

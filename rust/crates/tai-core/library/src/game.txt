@@ -111,29 +111,30 @@ TianTian | | need 天天/模拟器/kaopu/emulator
 [game.play sites]
 4399.com 7k7k.com 3839.com flash.17173.com 2144.cn 3366.com 4366.com 17yy.com 37.com 9377.com 51.com game2.cn 360uu.com 91wan.com youxi.baidu.com?
 wan.360.cn wan.qq.com huanle.qq.com qqgame.qq.com nes.163.com yikm.net yxjie.com xiaobawang.com zaixianwan.com poki.com poki.cn crazygames.com
-miniclip.com kongregate.com newgrounds.com armorgames.com addictinggames.com y8.com friv.com agame.com silvergames.com coolmathgames.com geoguessr.com
-chess.com lichess.org chessgames.com xiangqi.com foxwq.com 101weiqi.com online-go.com gokgs.com jj.cn doudizhu.com boardgamearena.com cardgames.io
-worldofsolitaire.com solitr.com 247solitaire.com solitaired.com minesweeper.online minesweeper.cn saolei.wang tetr.io jstris.jezevec10.com tetris.com
-wordle.com games.yahoo.com sudoku.com websudoku.com sudokuonline.cn play2048.co 2048game.com neal.fun slither.io agar.io krunker.io shellshock.io
-diep.io skribbl.io gartic.io garticphone.com jackbox.tv web.sgs.sanguosha.com majsoul.com mahjongsoul.com game.maj-soul.com game.maj-soul.net
-tenhou.net roblox.com orangegame.com 66rpg.com granbluefantasy.jp game.granbluefantasy.jp kancolle.com play.geforcenow.com cloud.gamer.com
-yuanshen.com ys.mihoyo.com cloud.mihoyo.com sr.mihoyo.com zzz.mihoyo.com genshin.hoyoverse.com hsr.hoyoverse.com hoyoverse.com hoyolab.com mihoyo.com
-lol.qq.com val.qq.com pvp.qq.com gp.qq.com dnf.qq.com cf.qq.com speed.qq.com nz.qq.com x5.qq.com df.qq.com jcc.qq.com lolm.qq.com roco.qq.com
-17roco.qq.com rocom.qq.com seer.61.com 61.com mole.61.com aobi.100bt.com 100bt.com sgs.com sanguosha.com game.163.com my.163.com yys.163.com
-nsh.163.com id5.163.com party.163.com mhxy.163.com xyq.163.com dhxy.163.com stzb.163.com yjwujian.cn wow.blizzard.cn hs.blizzard.cn ow.blizzard.cn
-wanmei.com w2i.wanmei.com jx3.xoyo.com xoyo.com tl.changyou.com changyou.com ztgame.com mir2.sdo.com sdo.com ff14.sdo.com leagueoflegends.com
-playvalorant.com riotgames.com fortnite.com minecraft.net warframe.com pathofexile.com worldofwarcraft.blizzard.com overwatch.blizzard.com
-hearthstone.blizzard.com diablo.com diablo4.blizzard.com na.finalfantasyxiv.com finalfantasyxiv.com bungie.net ea.com ubisoft.com ubi.com
-rockstargames.com pubg.com callofduty.com escapefromtarkov.com worldoftanks.com worldoftanks.cn worldofwarships.com warthunder.com eveonline.com
-wutheringwaves.kurogames.com mc.kurogames.com kurogames.com ak.hypergryph.com hypergryph.com bluearchive.nexon.com nexon.com maplestory.nexon.com
-blizzard.com bh3.mihoyo.com act.mihoyo.com webstatic.mihoyo.com mhyy.mihoyo.com zenless.hoyoverse.com act.hoyoverse.com cloudgenshin.hoyoverse.com
-endfield.hypergryph.com popucom.hypergryph.com customer-service.hypergryph.com news.blizzard.com us.support.blizzard.com tw.support.blizzard.com
-eu.support.blizzard.com us.forums.blizzard.com tw.forums.blizzard.com eu.forums.blizzard.com diablo2.blizzard.com starcraft.blizzard.com
-warcraft3.blizzard.com d2.blizzard.cn d3.blizzard.cn d4.blizzard.cn di.blizzard.cn sc2.blizzard.cn support.riotgames.com authenticate.riotgames.com
-recovery.riotgames.com status.riotgames.com teamfighttactics.leagueoflegends.com wildrift.leagueoflegends.com universe.leagueoflegends.com
-maplestoryworlds.nexon.com tfd.nexon.com fconline.nexon.com nxlogin.nexon.com playersupport.nexon.com support-maplestory.nexon.com web.sdo.com
-aion2.sdo.com yh.wanmei.com world2.wanmei.com zhuxian.wanmei.com zxsj.wanmei.com wulin2.wanmei.com p5x.wanmei.com games.wanmei.com
-signin.rockstargames.com support.rockstargames.com socialclub.rockstargames.com store.rockstargames.com user.hypergryph.com
+miniclip.com kongregate.com newgrounds.com! armorgames.com addictinggames.com y8.com friv.com agame.com silvergames.com coolmathgames.com
+geoguessr.com chess.com lichess.org chessgames.com xiangqi.com foxwq.com 101weiqi.com online-go.com gokgs.com jj.cn doudizhu.com boardgamearena.com
+cardgames.io worldofsolitaire.com solitr.com 247solitaire.com solitaired.com minesweeper.online minesweeper.cn saolei.wang tetr.io
+jstris.jezevec10.com tetris.com wordle.com games.yahoo.com sudoku.com websudoku.com sudokuonline.cn play2048.co 2048game.com neal.fun slither.io
+agar.io krunker.io shellshock.io diep.io skribbl.io gartic.io garticphone.com jackbox.tv web.sgs.sanguosha.com majsoul.com mahjongsoul.com
+game.maj-soul.com game.maj-soul.net tenhou.net roblox.com orangegame.com 66rpg.com granbluefantasy.jp game.granbluefantasy.jp kancolle.com
+play.geforcenow.com cloud.gamer.com yuanshen.com ys.mihoyo.com cloud.mihoyo.com sr.mihoyo.com zzz.mihoyo.com genshin.hoyoverse.com hsr.hoyoverse.com
+hoyoverse.com hoyolab.com mihoyo.com lol.qq.com val.qq.com pvp.qq.com gp.qq.com dnf.qq.com cf.qq.com speed.qq.com nz.qq.com x5.qq.com df.qq.com
+jcc.qq.com lolm.qq.com roco.qq.com 17roco.qq.com rocom.qq.com seer.61.com 61.com mole.61.com aobi.100bt.com 100bt.com sgs.com sanguosha.com
+game.163.com my.163.com yys.163.com nsh.163.com id5.163.com party.163.com mhxy.163.com xyq.163.com dhxy.163.com stzb.163.com yjwujian.cn
+wow.blizzard.cn hs.blizzard.cn ow.blizzard.cn wanmei.com w2i.wanmei.com jx3.xoyo.com xoyo.com tl.changyou.com changyou.com ztgame.com mir2.sdo.com
+sdo.com ff14.sdo.com leagueoflegends.com playvalorant.com riotgames.com fortnite.com minecraft.net warframe.com pathofexile.com
+worldofwarcraft.blizzard.com overwatch.blizzard.com hearthstone.blizzard.com diablo.com diablo4.blizzard.com na.finalfantasyxiv.com
+finalfantasyxiv.com bungie.net ea.com ubisoft.com ubi.com rockstargames.com pubg.com callofduty.com escapefromtarkov.com worldoftanks.com
+worldoftanks.cn worldofwarships.com warthunder.com eveonline.com wutheringwaves.kurogames.com mc.kurogames.com kurogames.com ak.hypergryph.com
+hypergryph.com bluearchive.nexon.com nexon.com maplestory.nexon.com blizzard.com bh3.mihoyo.com act.mihoyo.com webstatic.mihoyo.com mhyy.mihoyo.com
+zenless.hoyoverse.com act.hoyoverse.com cloudgenshin.hoyoverse.com endfield.hypergryph.com popucom.hypergryph.com customer-service.hypergryph.com
+news.blizzard.com us.support.blizzard.com tw.support.blizzard.com eu.support.blizzard.com us.forums.blizzard.com tw.forums.blizzard.com
+eu.forums.blizzard.com diablo2.blizzard.com starcraft.blizzard.com warcraft3.blizzard.com d2.blizzard.cn d3.blizzard.cn d4.blizzard.cn di.blizzard.cn
+sc2.blizzard.cn support.riotgames.com authenticate.riotgames.com recovery.riotgames.com status.riotgames.com teamfighttactics.leagueoflegends.com
+wildrift.leagueoflegends.com universe.leagueoflegends.com maplestoryworlds.nexon.com tfd.nexon.com fconline.nexon.com nxlogin.nexon.com
+playersupport.nexon.com support-maplestory.nexon.com web.sdo.com aion2.sdo.com yh.wanmei.com world2.wanmei.com zhuxian.wanmei.com zxsj.wanmei.com
+wulin2.wanmei.com p5x.wanmei.com games.wanmei.com signin.rockstargames.com support.rockstargames.com socialclub.rockstargames.com
+store.rockstargames.com user.hypergryph.com
 
 [game.hub apps]
 # Game launchers

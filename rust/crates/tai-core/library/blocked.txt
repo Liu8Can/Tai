@@ -1,4 +1,5 @@
-# Domains that may not get into the library: adult sites, torrent sites, shadow libraries, unlicensed comics, novels and films.
+# Domains that may not get into the library: adult sites, torrent sites, shadow libraries, unlicensed comics, novels and films, cracked
+# software.
 # Only the start of the SHA-256 of each domain is kept, so this file is no list of such sites. The build compares every entry and
 # the domains above it. allowed.txt holds the exceptions. The first part is our own (tools/build.py --block), the second one is made
 # by tools/build.py --filter from github.com/v2fly/domain-list-community, which has this licence:

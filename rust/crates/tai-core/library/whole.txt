@@ -15,7 +15,7 @@ cnki.net wanfangdata.com.cn cqvip.com nature.com springernature.com springer.com
 gov.cn gov.uk gov.tw gov.hk gov.sg go.jp chinatax.gov.cn cnipa.gov.cn court.gov.cn gosuslugi.ru
 # one service with a page per region, author, room or server
 battle.net nexusmods.com
-syosetu.com pixiv.net qidian.com jjwxc.net fanfiction.net archiveofourown.org sfacg.com
+pixiv.net qidian.com jjwxc.net fanfiction.net archiveofourown.org sfacg.com
 lanzou.com lanzoui.com lanzoux.com lanzouw.com lanzout.com lanzouo.com lanzoup.com lanzouq.com softonic.com uptodown.com
 sooplive.com music.163.com soundcloud.com bandcamp.com
 telegram.org whatsapp.com qiye.163.com

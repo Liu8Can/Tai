@@ -92,7 +92,7 @@ notion.so notion.site notion.com yuque.com wolai.com flowus.cn note.youdao.com y
 obsidian.md logseq.com roamresearch.com flomoapp.com cubox.pro cubox.cc wiz.cn b3log.org siyuan-note.b3log.org craft.do anytype.io affine.pro
 appflowy.io heptabase.com tana.inc remnote.com capacities.io simplenote.com standardnotes.com joplinapp.org bear.app upnote.com mem.ai getupnote.com
 hackmd.io stackedit.io dillinger.io typora.io typora.net typoraio.cn markdown.com.cn grammarly.com languagetool.org prowritingaid.com hemingwayapp.com
-quillbot.com xiezuocat.com 1checker.com novelai.net sudowrite.com squibler.io reedsy.com nanowrimo.org worldanvil.com campfirewriting.com write.qq.com
+quillbot.com xiezuocat.com 1checker.com sudowrite.com squibler.io reedsy.com nanowrimo.org worldanvil.com campfirewriting.com write.qq.com
 author.qq.com zuozhe.qimao.com writer.fanqienovel.com author.jjwxc.net my.jjwxc.net chenggua.com chuangzuo.com zuojiawang.com
 
 [office.manage apps]
@@ -144,6 +144,7 @@ bitrix24.com bitrix24.cn zapier.com make.com n8n.io ifttt.com jijyun.cn yingdao.
 myworkday.com successfactors.com successfactors.cn bamboohr.com gusto.com rippling.com adp.com dayforcehcm.com xinrenxinshi.com 2haohr.com
 i-renshi.com beisencloud.com hrloo.com hrbar.com hirevue.com? kaoshixing.com ihr360.com gaiaworks.cn gaiaworkforce.com oa.com ehire.51job.com
 lpt.liepin.com rd6.zhaopin.com deel.com remote.com oysterhr.com personio.com factorialhr.com culturamp.com lattice.com 15five.com zhiyin.com hroot.com
+h.liepin.com
 
 [office.trans apps]
 # Translation tools

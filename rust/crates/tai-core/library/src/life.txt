@@ -100,7 +100,8 @@ trustpilot.com bbb.org consumerreports.org which.co.uk consumerfinance.gov sitej
 internetmatters.org familyeducation.com zerotothree.org kidshealth.org parentmap.com fatherly.com raisingchildren.net.au nhs.uk nct.org.uk
 ohbaby.co.nz ertong.com jzb.com aarp.org ncoa.org ageuk.org.uk seniorplanet.org silversneakers.com cncaprc.gov.cn laoren.com 51laoren.com lnjk.com
 lnrb.com.cn caregiver.org agingcare.com aplaceformom.com senior.com cnsf99.com home-assistant.io community.home-assistant.io bbs.hassbian.com
-hassbian.com esphome.io smartthings.com home.mi.com tuya.com afb.org nfb.org visionaustralia.org rnib.org.uk blindcitizens.org
+hassbian.com esphome.io smartthings.com home.mi.com tuya.com afb.org nfb.org visionaustralia.org rnib.org.uk blindcitizens.org hko.gov.hk
+weather.gov.hk
 
 [life.gov apps]
 # Public services
@@ -141,4 +142,4 @@ bizreach.jp green-japan.com openwork.jp saramin.co.kr jobkorea.co.kr wanted.co.k
 flexjobs.com remote.co eleduck.com levels.fyi teamblind.com interviewbit.com pramp.com interviewing.io careercup.com greenhouse.io
 boards.greenhouse.io jobs.lever.co lever.co myworkdayjobs.com smartrecruiters.com jobs.ashbyhq.com moseeker.com campus.51job.com xiaoyuan.zhaopin.com
 xiaozhao.com gaoxiaojob.com qlrc.com hbrc.com jsrcsc.com upwork.com fiverr.com freelancer.com toptal.com guru.com peopleperhour.com zbj.com epwk.com
-proginn.com codemart.com yuanjisong.com
+proginn.com codemart.com yuanjisong.com mycareersfuture.gov.sg jobs.gov.hk hellowork.mhlw.go.jp

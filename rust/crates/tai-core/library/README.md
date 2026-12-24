@@ -17,7 +17,7 @@ python tools/check.py     # the cases in cases.txt, and whether every entry can 
 | `presets.txt` | the sets of categories to choose from, and the classes that can be shown as a category of their own |
 | `shared.txt` | names that belong to products of several classes, and the class to suggest |
 | `weak.txt` | file names that are plain words: the build refuses them without a required word |
-| `whole.txt` | domains whose sub-domains all do the same |
+| `whole.txt` | domains whose sub-domains all do the same. Not for companies: staff and partners have pages below them too |
 | `hosting.txt` | domains where everybody publishes under a name of their own |
 | `hostwords.txt` | first words of a host name that say what a page is for |
 | `blocked.txt`, `allowed.txt` | what may not get in, as hashes, and the exceptions |
@@ -65,7 +65,8 @@ and `notgames` (programs with a short or shared name that launchers sell too).
 An entry of the wrong kind stops the build with a message: a name that is listed twice, a plain word without a required word, a
 name in several classes that `shared.txt` does not know, a blocked domain, and more.
 
-**What does not get in**: adult sites, torrent sites, shadow libraries, and sites with unlicensed comics, novels or films. A domain
+**What does not get in**: adult sites, torrent sites, shadow libraries, sites with unlicensed comics, novels or films,
+and sites with cracked software. A domain
 that `blocked.txt` does not know yet is added with `python tools/build.py --block <domain>`.
 
 ## Order of the look-up
@@ -197,7 +198,7 @@ made for one subject goes with the subject.
 | **game** 游戏 | | |
 | `game.play` | games, browser games, emulators for games or phones | other software bought on Steam goes to its own class |
 | `game.hub` | launchers, stores, mods, trainers, accelerators, item trading | general VPN programs: `system.remote` |
-| `game.info` | news, guides, wikis and forums about games | watching game streams: `media.live` |
+| `game.info` | news, guides, wikis and forums about games | watching game streams: `media.live`. A wiki about a film or a comic goes with that: `media.video`, `media.read` |
 | **social** 社区资讯 | | |
 | `social.feed` | social networks and general forums | forums about one subject go with the subject: games, code, electronics |
 | `social.news` | news, general business news, sport results, articles, feed readers | news about markets and prices: `finance.market` |
@@ -205,7 +206,7 @@ made for one subject goes with the subject.
 | `life.shop` | shops, second hand, price comparison, makers' product sites | seller desks: `office.shop` |
 | `life.travel` | tickets, hotels, timetables, maps | GIS programs: `design.cad` |
 | `life.service` | food delivery, weather, parcels, housing, cars, smart home, health for patients, sport, advice for parents | reference for doctors: `learn.pro` |
-| `life.gov` | public offices, visas, tenders | tax: `finance.books`. Courts and patents: `learn.pro` |
+| `life.gov` | public offices, visas, tenders | tax: `finance.books`. Courts, laws and patents: `learn.pro` |
 | `life.job` | job boards, application pages, freelance marketplaces | tools of recruiters: `office.manage` |
 | **finance** 金融财务 | | |
 | `finance.market` | shares, futures, funds, crypto, market research, news about markets | banks: `finance.bank`. General business news: `social.news` |
