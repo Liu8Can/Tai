@@ -66,11 +66,14 @@ boot()
   })
   .finally(() => {
     followMode(router);
-    if (location.hash === "" || location.hash === "#/") router.replace(startPath(state.config?.General.StartPage ?? 0));
+    const fresh = location.hash === "" || location.hash === "#/";
     const app = createApp(App);
     app.config.errorHandler = (err, _vm, info) => {
       console.error(err);
       logError(`vue (${info})`, err);
     };
-    app.use(router).mount("#app");
+    app.use(router);
+    // Not before `use`: that opens the address of the window and would win over the start page.
+    if (fresh) void router.replace(startPath(state.config?.General.StartPage ?? 0));
+    app.mount("#app");
   });
