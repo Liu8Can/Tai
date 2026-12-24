@@ -9,7 +9,7 @@ import { themeName } from "../../components/settings/names";
 import { api, type AppInfo } from "../../lib/api";
 import { fail, state } from "../../lib/store";
 import { rangeOf, today, ymd } from "../../lib/time";
-import { checkNow } from "../../lib/update";
+import { checkNow, openUpdate } from "../../lib/update";
 import { accent } from "../color";
 import { useConfig } from "../config";
 import { ask, done, wrong } from "../msg";
@@ -98,7 +98,15 @@ const ISSUES = `${REPO}/issues`;
 const info = ref<AppInfo | null>(null);
 onMounted(() => void api.info(false).then((i) => (info.value = i), fail));
 const checking = ref(false);
+/** 下载并更新 is at work: its dialog has the progress and 重启并更新, so there is nothing to ask GitHub. */
+const updating = computed(() => (state.updateJob && state.updateJob.phase !== "failed" && state.update ? state.updateJob : null));
+const progress = computed(() => {
+  const j = updating.value;
+  if (!j) return "";
+  return j.phase === "downloading" ? t("set.update.getting", { v: j.version, p: Math.floor((j.done / (j.total || 1)) * 100) }) : t("update.readyBar", { v: j.version });
+});
 async function check() {
+  if (updating.value) return openUpdate(state.update!);
   checking.value = true;
   try {
     if (!(await checkNow())) done(t("set.update.latest"));
@@ -174,7 +182,8 @@ const guide = computed(() => `${REPO}/blob/master/${lang.value === "zh-CN" ? "RE
       <LogoMark :size="25" />
       <div class="o-row v">
         <span>{{ t("simple.set.version", { v: info?.version ?? "" }) }}</span>
-        <Btn v-show="!checking" class="up" icon="SetlockScreen" :width="120" @click="check">{{ t("set.update") }}</Btn>
+        <Btn v-show="!checking" class="up" icon="SetlockScreen" :width="120" @click="check">{{ t(updating ? "set.update.notes" : "set.update") }}</Btn>
+        <span v-if="progress" class="job">{{ progress }}</span>
       </div>
       <div class="p1"><a href="#" @click.prevent="go(guide)">{{ t("simple.set.guide") }}</a></div>
       <div class="p2"><T k="simple.set.source"><template #link><a href="#" @click.prevent="go(REPO)">{{ REPO }}</a></template></T></div>
@@ -220,6 +229,10 @@ const guide = computed(() => `${REPO}/blob/master/${lang.value === "zh-CN" ? "RE
 }
 .up {
   margin-left: 20px;
+}
+.job {
+  margin-left: 10px;
+  color: var(--o-sub);
 }
 .p1 {
   margin-top: 30px;

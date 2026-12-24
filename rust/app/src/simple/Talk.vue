@@ -3,7 +3,7 @@
 // lib/ui.ts and lib/store.ts; that comes out here as well, and so does its bar with a button, which stays without darkening.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { t } from "../i18n";
-import { openPopovers } from "../components/ui/dialogs";
+import { openDialogs, openPopovers } from "../components/ui/dialogs";
 import { runUndo, toasts, undoToast } from "../lib/store";
 import { dialog, resolveDialog } from "../lib/ui";
 import { asked, said, say, wrong, type Ask } from "./msg";
@@ -87,7 +87,7 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div class="t1 o-over">
       <Transition name="note">
-        <div v-if="undoToast" :key="undoToast.id" class="say info note" role="status">
+        <div v-if="undoToast" v-show="!openDialogs.length" :key="undoToast.id" class="say info note" role="status">
           <Ico n="Info" class="ic" /><span>{{ undoToast.text }}</span>
           <Btn kind="theme" @click="runUndo">{{ undoToast.label ?? t("common.undo") }}</Btn>
           <IcoBtn icon="ChromeClose" :size="10" :aria-label="t('common.close')" @click="undoToast = null" />
