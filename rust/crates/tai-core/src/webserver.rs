@@ -398,15 +398,25 @@ fn origin_of(url: &str) -> Option<String> {
 }
 
 /// Bytes the webview can render as an `<img>` when served as `image/x-icon`:
-/// PNG, JPEG, GIF, ICO, BMP, WebP. SVG and HTML error/challenge pages are
+/// PNG, JPEG, GIF, ICO, BMP, WebP, AVIF. SVG and HTML error/challenge pages are
 /// not: saving those under an `.ico` name only poisons the cache.
 fn is_supported_image(bytes: &[u8]) -> bool {
-    bytes.starts_with(&[0x89, b'P', b'N', b'G'])
-        || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
-        || bytes.starts_with(b"GIF8")
-        || bytes.starts_with(&[0x00, 0x00, 0x01, 0x00])
-        || bytes.starts_with(b"BM")
-        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
+    image_ext(bytes).is_some()
+}
+
+/// The kind of picture, by its first bytes.
+pub(crate) fn image_ext(bytes: &[u8]) -> Option<&'static str> {
+    let at = |i: usize, s: &[u8]| bytes.get(i..i + s.len()) == Some(s);
+    let kinds = [
+        ("png", at(0, b"\x89PNG")),
+        ("jpg", at(0, &[0xFF, 0xD8, 0xFF])),
+        ("gif", at(0, b"GIF8")),
+        ("ico", at(0, &[0, 0, 1, 0])),
+        ("bmp", at(0, b"BM")),
+        ("webp", at(0, b"RIFF") && at(8, b"WEBP")),
+        ("avif", at(4, b"ftypavif") || at(4, b"ftypavis")),
+    ];
+    kinds.into_iter().find_map(|(ext, is)| is.then_some(ext))
 }
 
 /// Download a favicon once per site per month (C# naming: `<SiteName><yyyyMM>.ico`). Err = why not (no URLs in it).
@@ -613,6 +623,7 @@ mod tests {
         assert!(is_supported_image(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A]));
         assert!(is_supported_image(&[0x00, 0x00, 0x01, 0x00, 0x01, 0x00]));
         assert!(is_supported_image(b"RIFF\x00\x00\x00\x00WEBP"));
+        assert!(is_supported_image(b"\x00\x00\x00\x20ftypavif"));
         assert!(!is_supported_image(b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"));
         assert!(!is_supported_image(b"<!DOCTYPE html><html>challenge</html>"));
         assert!(!is_supported_image(b""));
