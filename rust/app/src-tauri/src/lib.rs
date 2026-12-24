@@ -420,6 +420,10 @@ fn percent_decode(s: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before everything else: no log, no database, no second Tai.
+    if std::env::args().nth(1).is_some_and(|a| a == update_job::PROBE_ARG) {
+        return;
+    }
     let root = root_dir();
     diagnostics::init_log(&root);
     log::info!("Tai {} starting, root {}", env!("CARGO_PKG_VERSION"), root.display());

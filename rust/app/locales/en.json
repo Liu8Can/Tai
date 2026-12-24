@@ -1004,7 +1004,7 @@
   "err.titleRuleLong": "200 characters at most",
   "err.titleRuleWide": "This matches every window. Change the app’s category instead",
   "err.unknown": "Something went wrong ({code})",
-  "err.updateBlocked": "Windows or an antivirus program blocked the installer. You still have the old version. You can install it from the download page.",
+  "err.updateBlocked": "Windows or an antivirus program blocked the new version. You still have the old one. You can install it from the download page.",
   "err.updateDamaged": "The downloaded file does not match the published one, so it was not installed. Please try again.",
   "err.updateDownload": "The download failed. Check your connection and try again, or get it from the download page.",
   "err.updateFailed": "Check failed",

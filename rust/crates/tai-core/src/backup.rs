@@ -437,18 +437,22 @@ fn copy(from: &Path, to: &Path, cancel: &AtomicBool, need: u64) -> Result<(), Ba
     }
 }
 
-/// A virus scanner or the cloud app may have the new file open for a moment.
-fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+/// A virus scanner or the cloud app may have a new file open for a moment: try again for 2.5 s. Not when it is gone.
+pub(crate) fn patient<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
     let mut tries = 0;
     loop {
-        match std::fs::rename(from, to) {
-            Err(_) if tries < 5 => {
+        match f() {
+            Err(e) if tries < 5 && e.kind() != std::io::ErrorKind::NotFound => {
                 tries += 1;
                 std::thread::sleep(Duration::from_millis(500));
             }
             r => return r,
         }
     }
+}
+
+fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    patient(|| std::fs::rename(from, to))
 }
 
 /// Delete what [`to_delete`] names. A file that is gone, or is not the one that was written, is only forgotten; one that

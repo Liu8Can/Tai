@@ -25,8 +25,10 @@ use crate::{is_sandbox, AppState};
 
 /// Payload: the [`Job`], null = none.
 const JOB_EVENT: &str = "tai://update-job";
-/// The setup has to show within this time that it runs; antivirus programs look at it first.
+/// The setup, or the new program, has to show within this time that it runs; antivirus programs look at it first.
 const SETUP_WAIT: Duration = Duration::from_secs(30);
+/// Tai with this argument only ends, without an error: can this program be started here?
+pub const PROBE_ARG: &str = "--probe";
 
 /// The way this copy of Tai gets a new version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -56,7 +58,7 @@ fn how(app: &AppHandle) -> How {
     match tauri::utils::platform::bundle_type() {
         // A copy of an installed program is neither.
         Some(BundleType::Nsis) if get::is_installed(&app.package_info().name, &dir) => How::Setup,
-        None => How::Portable,
+        None if get::can_unpack() => How::Portable,
         _ => How::Page,
     }
 }
@@ -174,7 +176,8 @@ pub fn update_start(app: AppHandle) -> Result<(), String> {
     let h = app.clone();
     let spawned = std::thread::Builder::new().name("tai-update-get".into()).spawn(move || match download(&h, how, &cancel) {
         Ok(()) => {}
-        Err(GetError::Cancelled) => {
+        // Whatever ended it, the user did not want it any more.
+        Err(e) if matches!(e, GetError::Cancelled) || cancel.load(Ordering::Relaxed) => {
             log::info!("update: stopped by the user");
             get::clean_tmp(&root(&h));
             drop_job(&h);
@@ -183,6 +186,7 @@ pub fn update_start(app: AppHandle) -> Result<(), String> {
             let (code, args) = match &e {
                 GetError::DiskFull { need } => ("diskFull", json!({ "size": crate::backup::size_text(*need) })),
                 GetError::Damaged => ("updateDamaged", json!({})),
+                GetError::File(e) => (file_code(e), json!({})),
                 _ => ("updateDownload", json!({})),
             };
             failed(&h, code, args, &e.to_string());
@@ -194,10 +198,19 @@ pub fn update_start(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// What to say about a file or program that cannot be used.
+fn file_code(e: &std::io::Error) -> &'static str {
+    // ERROR_VIRUS_INFECTED, ERROR_VIRUS_DELETED, ERROR_ACCESS_DISABLED_BY_POLICY, ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION
+    if matches!(e.raw_os_error(), Some(225 | 226 | 1260 | 4551)) { "updateBlocked" } else { "updateInstall" }
+}
+
 fn download(app: &AppHandle, how: How, cancel: &AtomicBool) -> Result<(), GetError> {
     let source = Source::of_build();
     // Asked again: the file comes from this answer, never from what was kept on the disk.
     let release = fetch_latest(&source).map_err(|e| GetError::Net(tai_core::diag::scrub_urls(&format!("{e:#}"))))?;
+    if cancel.load(Ordering::Relaxed) {
+        return Err(GetError::Cancelled);
+    }
     let now = current(app);
     let asset = if how == How::Setup { release.setup.clone() } else { release.zip.clone() };
     let asset = asset.filter(|_| is_newer(&release.version, &now)).ok_or_else(|| GetError::Net(format!("no file in release {}", release.version)))?;
@@ -254,6 +267,10 @@ pub fn update_cancel(app: AppHandle) {
 pub fn update_install(app: AppHandle) -> Result<(), String> {
     const CMD: &str = "update_install";
     let how = how(&app);
+    // A second click, or a button that was left over.
+    if JOB.lock().as_ref().is_none_or(|r| r.job.phase != Phase::Ready) {
+        return Ok(());
+    }
     // An import or a merge would be cut off. A backup can be: the exit stops it.
     let Some(one) = Importing::begin() else { return Err(coded(CMD, "busy", json!({}))) };
     let (mut file, mut version) = (None, String::new());
@@ -269,9 +286,10 @@ pub fn update_install(app: AppHandle) -> Result<(), String> {
     let spawned = std::thread::Builder::new().name("tai-update-put".into()).spawn(move || {
         let from = current(&h);
         change(&h, |s| s.installing = Some(Installing { from, to: version }));
-        let r = get::hold(&path, &asset).map_err(|e| ("updateDamaged", e.to_string())).and_then(|held| {
+        let unusable = |e: GetError| (if let GetError::File(e) = &e { file_code(e) } else { "updateDamaged" }, e.to_string());
+        let r = get::hold(&path, &asset).map_err(unusable).and_then(|held| {
             if how == How::Portable {
-                put_portable(&path, held).map_err(|e| ("updateInstall", e.to_string()))
+                put_portable(&path, held).map_err(|e| (file_code(&e), e.to_string()))
             } else {
                 start_setup(&h, &path, held)
             }
@@ -304,6 +322,7 @@ fn put_portable(zip: &Path, held: File) -> std::io::Result<()> {
     {
         let new = get::unpack(zip)?;
         drop(held);
+        probe(&new)?;
         let exe = exe().ok_or(std::io::ErrorKind::NotFound)?;
         get::swap(&new, &exe)
     }
@@ -314,17 +333,33 @@ fn put_portable(zip: &Path, held: File) -> std::io::Result<()> {
     }
 }
 
+/// Start the new program once while the old one still runs. What Windows or a virus scanner does not let start must not
+/// take its place: nobody would be there to say so.
+#[cfg(windows)]
+fn probe(exe: &Path) -> std::io::Result<()> {
+    let mut p = std::process::Command::new(exe).arg(PROBE_ARG).spawn()?;
+    let begun = Instant::now();
+    loop {
+        match p.try_wait()? {
+            Some(s) if s.success() => return Ok(()),
+            Some(s) => return Err(std::io::Error::other(format!("the new program does not run: {s}"))),
+            None if begun.elapsed() > SETUP_WAIT => {
+                let _ = p.kill();
+                let _ = p.wait();
+                return Err(std::io::Error::other("the new program does not answer"));
+            }
+            None => std::thread::sleep(Duration::from_millis(50)),
+        }
+    }
+}
+
 /// Start the setup and wait until its script runs: a setup that Windows lets start may still be stopped or broken, and
 /// then nobody would start Tai again.
 fn start_setup(app: &AppHandle, setup: &Path, held: File) -> Result<(), (&'static str, String)> {
     let mark = get::tmp_dir(&root(app)).join(SETUP_STARTED);
     let _ = std::fs::remove_file(&mark);
     // /P only a progress window, /UPDATE keep shortcuts and settings, /R start Tai afterwards
-    let mut setup = std::process::Command::new(setup).args(["/P", "/UPDATE", "/R"]).spawn().map_err(|e| {
-        // ERROR_VIRUS_INFECTED, ERROR_ACCESS_DISABLED_BY_POLICY, ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION
-        let blocked = matches!(e.raw_os_error(), Some(225 | 1260 | 4551));
-        (if blocked { "updateBlocked" } else { "updateInstall" }, e.to_string())
-    })?;
+    let mut setup = std::process::Command::new(setup).args(["/P", "/UPDATE", "/R"]).spawn().map_err(|e| (file_code(&e), e.to_string()))?;
     let begun = Instant::now();
     while !mark.exists() {
         if let Ok(Some(status)) = setup.try_wait() {

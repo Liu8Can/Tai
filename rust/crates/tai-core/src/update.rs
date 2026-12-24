@@ -48,14 +48,9 @@ impl Source {
         }
     }
 
-    /// The ways to ask, best first. A proxy set in Windows may be one that does not run any more: then without it.
+    /// The ways to ask, best first (see [`crate::proxy::ways`]).
     pub(crate) fn agents(&self, set: impl Fn(Builder) -> Builder) -> Vec<ureq::Agent> {
-        let env = ureq::Proxy::try_from_env();
-        let ways = match self.https.then(crate::proxy::windows).flatten() {
-            _ if !self.https => vec![None],
-            Some(p) if env.is_none() => vec![Some(p), None],
-            _ => vec![env],
-        };
+        let ways = if self.https { crate::proxy::ways() } else { vec![None] };
         let agent = |proxy| {
             let b = ureq::Agent::config_builder().user_agent("Tai").https_only(self.https).proxy(proxy);
             ureq::Agent::new_with_config(set(b).build())

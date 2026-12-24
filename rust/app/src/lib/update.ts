@@ -79,6 +79,7 @@ export function watchUpdates() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The bar about the downloaded version was there. */
   let offered = false;
+  let bar = 0;
   watch(
     () => free() && (wanted.value || unread()),
     (due) => {
@@ -96,6 +97,7 @@ export function watchUpdates() {
       if (due && !offered) {
         offered = true;
         toastAction(t("update.readyBar", { v: state.updateJob!.version }), t("update.restart"), installUpdate, true);
+        bar = undoToast.value!.id;
       }
     },
     { immediate: true },
@@ -104,6 +106,7 @@ export function watchUpdates() {
     () => state.updateJob?.phase,
     (phase) => {
       if (phase === "downloading") offered = false;
+      if (phase !== "ready" && bar && undoToast.value?.id === bar) undoToast.value = null;
       // Nobody would see why: the dialog tells it.
       if (phase === "failed" && !updateReq.value) wanted.value = true;
     },

@@ -44,6 +44,13 @@ function openPage() {
 }
 const start = () => api.updateStart().catch(fail);
 const cancel = () => api.updateCancel().catch(fail);
+/** 取消 was clicked; the download ends with its next answer from the network. */
+const stopping = ref(false);
+watch(phase, () => (stopping.value = false));
+function stop() {
+  stopping.value = true;
+  cancel();
+}
 async function copy() {
   try {
     await copyText(SCOOP.join("\n"));
@@ -111,7 +118,7 @@ function onClosed() {
     <template #footer>
       <Button v-if="done" variant="primary" @click="open = false">{{ t("common.close") }}</Button>
       <template v-else-if="phase === 'downloading'">
-        <Button @click="cancel">{{ t("common.cancel") }}</Button>
+        <Button :loading="stopping" @click="stop">{{ t("common.cancel") }}</Button>
       </template>
       <template v-else-if="phase === 'ready' || phase === 'installing'">
         <Button variant="primary" :loading="phase === 'installing'" @click="installUpdate">{{ t("update.restart") }}</Button>

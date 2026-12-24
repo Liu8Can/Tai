@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
+use crate::backup::patient;
 use crate::update::{Asset, Source};
 
 /// In the folder of [`tmp_dir`]: the new setup makes this empty file as soon as it runs. Tai closes only then.
@@ -64,9 +65,9 @@ pub fn download(source: &Source, asset: &Asset, dir: &Path, cancel: &AtomicBool,
     let agents = source.agents(|b| b.timeout_connect(Some(Duration::from_secs(10))).timeout_per_read(Some(source.read)));
     for _ in 0..2 {
         match fetch(source, &agents, asset, &part, cancel, progress) {
-            Ok(()) if is_asset(&mut File::open(&part)?, asset)? => {
+            Ok(()) if is_asset(&mut patient(|| File::open(&part))?, asset)? => {
                 let done = dir.join(&asset.name);
-                fs::rename(&part, &done)?;
+                patient(|| fs::rename(&part, &done))?;
                 return Ok(done);
             }
             Ok(()) | Err(GetError::Damaged) => log::warn!("update: the downloaded file is not the published one"),
@@ -135,6 +136,9 @@ fn piece(agent: &ureq::Agent, asset: &Asset, file: &mut File, have: &mut u64, ca
         *have = 0;
         file.set_len(0).and_then(|()| file.rewind()).map_err(disk)
     };
+    if cancel.load(Ordering::Relaxed) {
+        return Err(Break::Stop(GetError::Cancelled));
+    }
 
     let mut req = agent.get(&asset.url).header("Accept-Encoding", "identity");
     if *have > 0 {
@@ -213,7 +217,7 @@ pub fn hold(path: &Path, asset: &Asset) -> Result<File, GetError> {
         use std::os::windows::fs::OpenOptionsExt;
         open.share_mode(windows::Win32::Storage::FileSystem::FILE_SHARE_READ.0);
     }
-    let mut file = open.open(path)?;
+    let mut file = patient(|| open.open(path))?;
     if !is_asset(&mut file, asset)? {
         return Err(GetError::Damaged);
     }
@@ -244,15 +248,17 @@ pub fn is_installed(product: &str, dir: &Path) -> bool {
 
 // ------------------------------------------------------------------ portable copies
 
-/// The names of the new program before, and of the old one after it was replaced.
+/// The names of the new program before, and of the old one after it was replaced. No names that somebody would choose for
+/// a copy of their own: these files get deleted.
 fn beside(exe: &Path) -> [PathBuf; 2] {
-    [exe.with_extension("new.exe"), exe.with_extension("old.exe")]
+    [exe.with_extension("update-new.exe"), exe.with_extension("update-old.exe")]
 }
 
-/// Remove what [`swap`] or the setup left beside the program. Not at once after a start: until the new version has
-/// proved that it runs, the old one stays.
+/// Remove what [`swap`] or the setup (`new.exe`) left beside the program. Not at once after a start: until the new
+/// version has proved that it runs, the old one stays.
 pub fn clean_beside(exe: &Path) {
-    for p in beside(exe) {
+    let [new, old] = beside(exe);
+    for p in [new, old, exe.with_extension("new.exe")] {
         match fs::remove_file(&p) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => log::info!("old program: {e}"),
             _ => {}
@@ -260,18 +266,26 @@ pub fn clean_beside(exe: &Path) {
     }
 }
 
-/// Unpack the portable zip `zip` in its folder with the `tar` of Windows; gives the program in it.
+/// The `tar` of Windows, which reads zip files. Windows 10 has it since version 1803.
+fn tar() -> PathBuf {
+    PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\tar.exe")
+}
+
+pub fn can_unpack() -> bool {
+    tar().is_file()
+}
+
+/// Unpack the portable zip `zip` in its folder; gives the program in it.
 #[cfg(windows)]
 pub fn unpack(zip: &Path) -> io::Result<PathBuf> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let (Some(dir), Some(name)) = (zip.parent(), zip.file_name()) else { return Err(io::ErrorKind::InvalidInput.into()) };
-    let tar = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\tar.exe");
     // Names without a folder: tar reads others in the code page of the system.
-    let out = std::process::Command::new(tar).arg("-xf").arg(name).current_dir(dir).creation_flags(CREATE_NO_WINDOW).output()?;
+    let out = std::process::Command::new(tar()).arg("-xf").arg(name).current_dir(dir).creation_flags(CREATE_NO_WINDOW).output()?;
     let exe = dir.join("Tai").join("tai-app.exe");
     let mut head = [0; 2];
-    if !out.status.success() || File::open(&exe)?.read(&mut head)? != 2 || &head != b"MZ" {
+    if !out.status.success() || patient(|| File::open(&exe))?.read(&mut head)? != 2 || &head != b"MZ" {
         return Err(io::Error::other(format!("tar: {}, {}", out.status, String::from_utf8_lossy(&out.stderr).trim())));
     }
     Ok(exe)
@@ -283,25 +297,26 @@ pub fn swap(new: &Path, exe: &Path) -> io::Result<()> {
     use crate::win::move_file;
     let [next, old] = beside(exe);
     for p in [&next, &old] {
-        match fs::remove_file(p) {
+        match patient(|| fs::remove_file(p)) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
             _ => {}
         }
     }
     // Data can be on another drive.
     if fs::rename(new, &next).is_err() {
-        fs::copy(new, &next)?;
+        patient(|| fs::copy(new, &next))?;
     }
-    OpenOptions::new().write(true).open(&next)?.sync_all()?;
-    // Windows lets a running program be renamed, but not replaced.
-    let r = move_file(exe, &old).and_then(|()| {
-        move_file(&next, exe).inspect_err(|_| {
-            if let Err(e) = move_file(&old, exe) {
+    patient(|| OpenOptions::new().write(true).open(&next))?.sync_all()?;
+    // Windows lets a running program be renamed, but not replaced. Only the second step waits for the disk, so that there
+    // is next to no time without a program; the first one gets there with it.
+    let r = patient(|| fs::rename(exe, &old)).and_then(|()| {
+        patient(|| move_file(&next, exe)).inspect_err(|_| {
+            if let Err(e) = patient(|| move_file(&old, exe)) {
                 log::error!("the old program is at {}: {e}", old.display());
             }
         })
     });
-    if r.is_err() {
+    if r.is_err() && exe.exists() {
         let _ = fs::remove_file(&next);
     }
     r
@@ -514,12 +529,13 @@ mod tests {
         clean_tmp(root);
         assert!(!tmp_dir(root).exists() && root.join("Data").exists());
         let exe = root.join("tai-app.exe");
-        for f in ["tai-app.exe", "tai-app.old.exe", "tai-app.new.exe"] {
+        for f in ["tai-app.exe", "tai-app.update-old.exe", "tai-app.update-new.exe", "tai-app.new.exe", "tai-app.old.exe"] {
             fs::write(root.join(f), f).unwrap();
         }
         clean_beside(&exe);
-        assert_eq!(files(root).iter().filter(|f| f.ends_with(".exe")).count(), 1);
-        assert!(exe.exists());
+        // The last one is somebody's own copy.
+        let left: Vec<_> = files(root).into_iter().filter(|f| f.ends_with(".exe")).collect();
+        assert_eq!(left, ["tai-app.exe", "tai-app.old.exe"]);
     }
 
     #[test]
@@ -530,7 +546,7 @@ mod tests {
         fs::copy(r"C:\Windows\System32\PING.EXE", &exe).unwrap();
         let mut runs = std::process::Command::new(&exe).args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
         fs::write(&new, "new version").unwrap();
-        fs::write(dir.path().join("tai-app.old.exe"), "left over").unwrap();
+        fs::write(dir.path().join("tai-app.update-old.exe"), "left over").unwrap();
         let r = swap(&new, &exe);
         let after = fs::read(&exe).unwrap();
         // Without the new program nothing is touched.
@@ -542,6 +558,33 @@ mod tests {
         assert!(again.is_err());
         assert_eq!(fs::read(&exe).unwrap(), b"new version");
         clean_beside(&exe);
+        assert_eq!(files(dir.path()), ["tai-app.exe"]);
+    }
+
+    /// A virus scanner has the new program open while it is put in place.
+    #[test]
+    #[cfg(windows)]
+    fn waits_for_a_scanner() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (exe, new) = (dir.path().join("tai-app.exe"), dir.path().join("fresh.bin"));
+        fs::write(&exe, "old version").unwrap();
+        fs::write(&new, "new version").unwrap();
+        // Others may only read it.
+        let scan = OpenOptions::new().read(true).share_mode(1).open(&exe).unwrap();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(700));
+            drop(scan);
+        });
+        swap(&new, &exe).unwrap();
+        t.join().unwrap();
+        assert_eq!(fs::read(&exe).unwrap(), b"new version");
+        // One that never lets go: the old program stays, and nothing else.
+        clean_beside(&exe);
+        fs::write(&new, "newer version").unwrap();
+        let _scan = OpenOptions::new().read(true).share_mode(1).open(&exe).unwrap();
+        assert!(swap(&new, &exe).is_err());
+        assert_eq!(fs::read(&exe).unwrap(), b"new version");
         assert_eq!(files(dir.path()), ["tai-app.exe"]);
     }
 

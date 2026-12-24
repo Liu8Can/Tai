@@ -911,7 +911,7 @@
   "err.titleRuleLong": "最多 200 个字",
   "err.titleRuleWide": "这样会包含所有窗口，直接改应用的分类就行",
   "err.unknown": "出错了（{code}）",
-  "err.updateBlocked": "安装程序被 Windows 或杀毒软件拦住了，现在用的还是原来的版本。可以打开下载页手动安装。",
+  "err.updateBlocked": "新版本被 Windows 或杀毒软件拦住了，现在用的还是原来的版本。可以打开下载页手动安装。",
   "err.updateDamaged": "下载的文件和发布的不一致，没有安装。请重试。",
   "err.updateDownload": "下载没成功。请检查网络后重试，也可以打开下载页手动下载。",
   "err.updateFailed": "检查失败",
