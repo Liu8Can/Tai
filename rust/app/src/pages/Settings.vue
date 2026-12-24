@@ -15,6 +15,7 @@ import { langs, t, tn } from "../i18n";
 import T from "../i18n/T";
 import { dateText } from "../i18n/fmt";
 import { api, type AppInfo, type CategoryImport, type Config } from "../lib/api";
+import { UI_MODES, simple } from "../lib/mode";
 import { state, applySkin, fail, loadCategories, saveConfig, setLive, SYSTEM_FONT, toast } from "../lib/store";
 import { applyCorners, canSquircle, CORNER } from "../lib/corners";
 import { effectiveSkin, skinFullName } from "../lib/skins";
@@ -40,7 +41,7 @@ import RuleStats from "../components/settings/RuleStats.vue";
 import UsageHistory from "../components/settings/UsageHistory.vue";
 import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
-import { START_PAGES, statusName, themeName } from "../components/settings/names";
+import { startPages, statusName, themeName } from "../components/settings/names";
 import { reloadUsage, sliceDays, useUsage } from "../components/settings/usage";
 import { checkNow, openUpdate, setUpdateCheck, updateNews } from "../lib/update";
 import { QUERY_KEY, VIS_KEY } from "../components/settings/context";
@@ -90,11 +91,12 @@ watch(
   cfg,
   (c, old) => {
     if (!c || !old || syncing) return;
-    // Theme and language should feel instant.
+    // The mode, the theme and the language should feel instant.
     const g = state.config?.General;
     const instant =
       !!g &&
-      (g.Theme !== c.General.Theme ||
+      (g.UiMode !== c.General.UiMode ||
+        g.Theme !== c.General.Theme ||
         g.ThemeSkin !== c.General.ThemeSkin ||
         g.DarkThemeSkin !== c.General.DarkThemeSkin ||
         g.Language !== c.General.Language);
@@ -146,7 +148,7 @@ async function refreshInfo(manual = false) {
 }
 
 // ------------------------------------------------------------------ options
-const pages = computed<SelectOption<number>[]>(() => START_PAGES.map((p, i) => ({ value: i, label: t(p.label), icon: p.icon })));
+const pages = computed<SelectOption<number>[]>(() => startPages().map((p, i) => ({ value: i, label: t(p.label), icon: p.icon })));
 const languages = computed<SelectOption<string>[]>(() => [
   { value: "", label: t("set.lang.system") },
   ...langs.value.map((l) => ({ value: l.code, label: l.name })),
@@ -162,6 +164,11 @@ const MORE = range(30);
 const awayMinutes = computed<SelectOption<number>[]>(() => [1, 3, 5, 10, 15, 30].map((n) => ({ value: n, label: t("common.nMin", { n }) })));
 
 const ZOOMS: SegOption<number>[] = [100, 110, 125].map((v) => ({ value: v, label: `${v}%` }));
+const uiModes = computed<SegOption[]>(() => UI_MODES.map((v) => ({ value: v, label: t(`mode.${v}`) })));
+const uiMode = computed({
+  get: () => (cfg.value?.General.UiMode === "simple" ? "simple" : "full"),
+  set: (v) => (cfg.value!.General.UiMode = v),
+});
 const themes = computed<SegOption<number>[]>(() => [0, 1, 2].map((v) => ({ value: v, label: themeName(v) })));
 /** Dark flag from cfg.Theme (not lagging state.dark) so a card click right after a theme click hits the right slot. */
 const pickerDark = computed(() => {
@@ -257,8 +264,8 @@ const idxSearch = computed(() => ww.value >= 900);
 provide(QUERY_KEY, query);
 const vis = reactive(new Map<string, boolean>());
 provide(VIS_KEY, vis);
-const hidden = computed(() => new Set(SECTIONS.filter((s) => vis.get(s.id) === false).map((s) => s.id as string)));
-const noMatch = computed(() => !!query.value.trim() && hidden.value.size === SECTIONS.length);
+const hidden = computed(() => new Set(sections.value.filter((s) => vis.get(s.id) === false).map((s) => s.id as string)));
+const noMatch = computed(() => !!query.value.trim() && hidden.value.size === sections.value.length);
 
 // ------------------------------------------------------------------ index (left)
 const SECTIONS = [
@@ -275,6 +282,8 @@ const SECTIONS = [
   { id: "about", icon: "info" },
 ] as const satisfies readonly { id: string; icon: string }[];
 type SectionId = (typeof SECTIONS)[number]["id"];
+/** 概览: how many items the one of 极简 shows. */
+const sections = computed(() => SECTIONS.filter((s) => s.id !== "overview" || simple.value));
 /** Section accent colours (palette vars → live re-theme). */
 const SECTION_ACCENT: Record<SectionId, string> = {
   general: "var(--chart-7)",
@@ -329,7 +338,7 @@ function sectionEl(id: string) {
   return document.getElementById(`s-${id}`);
 }
 function go(id: string, smooth = true) {
-  if (!SECTIONS.some((s) => s.id === id)) return;
+  if (!sections.value.some((s) => s.id === id)) return;
   if (hidden.value.has(id)) query.value = "";
   nextTick(() => {
     const el = sectionEl(id);
@@ -347,12 +356,12 @@ function onScroll() {
     raf = 0;
     if (!scroller || Date.now() < lockUntil) return;
     const top = scroller.getBoundingClientRect().top + 60;
-    let cur: SectionId = SECTIONS[0].id;
-    for (const s of SECTIONS) {
+    let cur: SectionId = sections.value[0].id;
+    for (const s of sections.value) {
       const el = sectionEl(s.id);
       if (el && !hidden.value.has(s.id) && el.getBoundingClientRect().top <= top) cur = s.id;
     }
-    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) cur = SECTIONS[SECTIONS.length - 1].id;
+    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) cur = sections.value[sections.value.length - 1].id;
     active.value = cur;
   });
 }
@@ -376,7 +385,7 @@ async function jumpToHash() {
     await nextTick();
     return void requestAnimationFrame(() => pickRule("titles", "auto"));
   }
-  if (!h || !SECTIONS.some((s) => s.id === h)) return;
+  if (!h || !sections.value.some((s) => s.id === h)) return;
   await nextTick();
   requestAnimationFrame(() => go(h, false));
 }
@@ -740,7 +749,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
         <SearchInput v-if="idxSearch" v-model="query" class="idx-search" width="100%" :placeholder="t('set.search')" hotkey />
         <div class="ilist">
           <button
-            v-for="s in SECTIONS"
+            v-for="s in sections"
             :key="s.id"
             type="button"
             class="ni"
@@ -801,6 +810,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           :description="t('set.desc.appearance')"
           :footer="t(defaultSkinActive ? 'set.foot.appearance' : 'set.foot.appearanceSkin')"
         >
+          <SettingRow icon="grid" :label="t('set.mode')" :description="t('set.mode.d')" :keywords="t('set.mode.kw')">
+            <template #control><Segmented v-model="uiMode" :options="uiModes" size="sm" /></template>
+          </SettingRow>
           <SettingRow
             icon="moon"
             :label="t('set.theme')"
@@ -878,7 +890,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
         </SettingSection>
 
         <!-- 概览 -->
-        <SettingSection id="overview" :accent="SECTION_ACCENT.overview" :title="t('set.sec.overview')" :description="t('set.desc.overview')" :footer="t('set.foot.overview')">
+        <SettingSection v-if="simple" id="overview" :accent="SECTION_ACCENT.overview" :title="t('set.sec.overview')" :description="t('set.desc.overview')" :footer="t('set.foot.overview')">
           <SettingRow icon="grid" :label="t('set.frequent')" :description="t('set.frequent.d')" :keywords="t('set.frequent.kw')">
             <template #control>
               <Select v-model="cfg.General.IndexPageFrequentUseNum" :options="FREQ" size="sm" :width="64" placement="bottom-end" />

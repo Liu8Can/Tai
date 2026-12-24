@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > **Vote: which logo for Tai?** Someone proposed a new one. Pick your favourite in [discussion #439](https://github.com/woijfwefw/Tai/discussions/439).
 >
-> **What should a minimal mode show?** Some users find the pages too crowded, so we plan a mode that shows only the basics. Tell us what you would keep and how you want to switch in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
+> **The simple layout is here.** Too much on one page? Choose “Simple” in Settings → Appearance → Layout to get the pages of Tai 1.x back. Tell us what is missing in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
 
 <div align="center">
     <p>English | <a href="README.zh-CN.md">简体中文</a></p>
@@ -19,6 +19,13 @@
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="docs/screenshots/en/overview.png" alt="Overview" width="800"/></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><b>Simple layout</b>: the pages of Tai 1.x with only a few things on each. Tai asks once which layout you want, and you can change it in the settings</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/en/simple_overview.png" alt="Simple layout, overview" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_stats.png" alt="Simple layout, statistics" width="400"/></td>
   </tr>
   <tr>
     <td align="center" colspan="2"><b>Dark mode</b>: follows Windows, or switch it yourself</td>
@@ -80,7 +87,8 @@
 | Backup and merging | Saves a copy to a folder of your choice automatically, a cloud folder works too. Records of another computer can be merged in without counting anything twice |
 | Export | Saves any period as CSV (UTF-8 with BOM, opens in Excel), or copies it as a table to paste |
 | Languages | English and Simplified Chinese. New installs follow Windows, and you can change it in Settings → General |
-| Appearance | Light, dark or like Windows. Chart colors come from the icons of your apps and websites. Zoom, font and corners can be changed |
+| Two layouts | “Full” shows many charts on one screen, “Simple” has the pages of Tai 1.x. Both use the same data |
+| Appearance | Light, dark or like Windows, with several color themes. Chart colors come from the icons of your apps and websites. Zoom, font and corners can be changed |
 
 ## Getting started
 

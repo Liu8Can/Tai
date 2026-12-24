@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > **投票：Tai 的 logo 用哪个？** 有人提了一个新 logo，来[讨论 #439](https://github.com/woijfwefw/Tai/discussions/439) 选一个你喜欢的。
 >
-> **征求意见：极简模式应该保留哪些内容？** 有用户觉得现在的面板内容太多，我们打算加一个只留基本内容的极简模式。想留下什么、怎么切换，欢迎到 [#432](https://github.com/woijfwefw/Tai/issues/432) 里说说。
+> **极简界面来了。** 觉得一页东西太多，可以在 设置 → 外观 → 界面 里选「极简」，换回 1.x 的那几页。还缺什么，欢迎到 [#432](https://github.com/woijfwefw/Tai/issues/432) 里说说。
 
 <div align="center">
     <p><a href="README.md">English</a> | 简体中文</p>
@@ -19,6 +19,13 @@
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="docs/screenshots/overview.png" alt="概览" width="800"/></td>
+  </tr>
+  <tr>
+    <td align="center" colspan="2"><b>极简界面</b>：1.x 的那几页，一页只放几样东西；第一次打开时会问用哪种，以后在设置里随时能换</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/simple_overview.png" alt="极简界面 · 概览" width="400"/></td>
+    <td><img src="docs/screenshots/simple_stats.png" alt="极简界面 · 统计" width="400"/></td>
   </tr>
   <tr>
     <td align="center" colspan="2"><b>深色模式</b>：跟随系统，也可以手动切换</td>
@@ -80,7 +87,8 @@
 | 备份与合并 | 自动备份到你选的文件夹（可以放在网盘里）；另一台电脑的记录可以合并进来，不会重复计算 |
 | 数据导出 | 把指定时间段的数据导出为 CSV（UTF-8 带 BOM，Excel 可直接打开），也可以复制成表格直接粘贴 |
 | 语言 | 简体中文和英文。新安装时跟随 Windows，可以在 设置 → 常规 里切换 |
-| 外观 | 浅色 / 深色 / 跟随系统，图表颜色取自各应用和网站的图标；可以调界面缩放、字体和圆角 |
+| 两种界面 | 「完整」一屏放很多图表，「极简」是 1.x 的那几页；两种用的是同一份数据 |
+| 外观 | 浅色 / 深色 / 跟随系统，有多套配色，图表颜色取自各应用和网站的图标；可以调界面缩放、字体和圆角 |
 
 ## 快速开始
 
