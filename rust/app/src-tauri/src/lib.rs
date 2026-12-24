@@ -254,6 +254,15 @@ pub fn show_main_window(app: &AppHandle) {
         page::revive(&w);
         // Before the window, so it does not open empty; and again after it, in case a resize on the way hid the page.
         set_page_shown(app, true);
+        // The window of 1.x was closed for good: it opens again in its own size in the middle of the screen.
+        let size = app.state::<AppState>().shared.config.read().general.opening_size();
+        if let Some((width, height)) = size.filter(|_| !w.is_visible().unwrap_or(true)) {
+            if w.is_maximized().unwrap_or(false) {
+                let _ = w.unmaximize();
+            }
+            let _ = w.set_size(tauri::LogicalSize::new(width, height));
+            let _ = w.center();
+        }
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
@@ -598,7 +607,7 @@ pub fn run() {
 
             if let Some(w) = app.get_webview_window("main") {
                 // Before the size is restored: the minimum applies to it.
-                if cfg.general.zoom_percent() != 100 {
+                if cfg.general.zoom_percent() != 100 || cfg.general.is_simple() {
                     zoom::apply(&handle);
                 }
                 if let Some((size, maximized)) = cfg.general.window_to_restore() {
@@ -720,6 +729,7 @@ pub fn run() {
             commands::read_text_file,
             commands::write_text_file,
             commands::open_path,
+            commands::file_exists,
             commands::reveal_in_folder,
             commands::open_url,
             commands::show_main,

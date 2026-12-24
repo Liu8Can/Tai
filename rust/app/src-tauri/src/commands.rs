@@ -84,7 +84,7 @@ pub fn save_config(app: AppHandle, st: State<AppState>, mut config: Config) -> R
     if old.general.show_tray_icon != config.general.show_tray_icon {
         crate::tray::set_visible(&app, config.general.show_tray_icon);
     }
-    if old.general.zoom_percent() != config.general.zoom_percent() {
+    if old.general.zoom_percent() != config.general.zoom_percent() || old.general.is_simple() != config.general.is_simple() {
         crate::zoom::apply(&app);
     }
     if old.backup != config.backup {
@@ -761,6 +761,11 @@ pub fn write_text_file(path: String, content: String) -> R<()> {
 #[tauri::command]
 pub fn open_path(path: String) -> R<()> {
     std::process::Command::new("explorer").arg(&path).spawn().map(|_| ()).map_err(e("open_path"))
+}
+
+#[tauri::command(async)]
+pub fn file_exists(path: String) -> bool {
+    std::path::Path::new(&path).is_file()
 }
 
 #[tauri::command]

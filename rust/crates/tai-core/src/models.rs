@@ -228,6 +228,7 @@ pub struct CategoryTotal {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PageVisit {
+    pub id: i64,
     pub url: String,
     pub title: String,
     pub log_time: String,

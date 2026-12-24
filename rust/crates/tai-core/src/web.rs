@@ -328,13 +328,14 @@ impl Db {
     pub fn page_visits(&self, start: NaiveDate, end: NaiveDate, site_id: i64) -> Result<Vec<PageVisit>> {
         let c = self.conn();
         let mut s = c.prepare(
-            "SELECT u.Url, u.Title, l.LogTime, l.Duration FROM WebBrowseLogModels l
+            "SELECT u.Url, u.Title, l.LogTime, l.Duration, l.ID FROM WebBrowseLogModels l
              JOIN WebUrlModels u ON u.ID=l.UrlId
              WHERE l.SiteId=?1 AND l.LogTime>=?2 AND l.LogTime<=?3 ORDER BY l.LogTime DESC, l.Duration DESC",
         )?;
         let v = s
             .query_map(params![site_id, ds(start), de(end)], |r| {
                 Ok(PageVisit {
+                    id: r.get(4)?,
                     url: r.get::<_, Option<String>>(0)?.unwrap_or_default(),
                     title: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
                     log_time: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
