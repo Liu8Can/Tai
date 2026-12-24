@@ -1,0 +1,65 @@
+# 社区资讯 / Social & news. How a line is read: README.md in the folder above.
+
+[social.feed apps]
+# Social networks
+xiaohongshu; coolapk; CoolapkUWP; Twitter; Facebook; Instagram; LinkedIn; Mastodon; Whalebird; TweetDeck; Snapchat; VKontakte; Misskey; Discourse
+| 微博; 小红书; 百度贴吧; 酷安UWP
+weibo; tieba; X; Threads; Reddit; Tumblr; Bluesky; BeReal; VK; Ferry; Hoo | 知乎; zhihu; 豆瓣; 贴吧; 即刻; 酷安 | need 微博/weibo/sina/小红书/知乎/豆瓣/贴吧/baidu/即刻/酷安/cool/x corp/twitter/facebook/meta/instagram/threads/reddit/tumblr/linkedin/mastodon/bluesky/whale/snap/vk/misskey/discourse
+
+[social.feed sites]
+weibo.com weibo.cn m.weibo.cn s.weibo.com xiaohongshu.com xhslink.com zhihu.com zhuanlan.zhihu.com? tieba.baidu.com douban.com okjike.com
+web.okjike.com coolapk.com hupu.com bbs.hupu.com tianya.cn bbs.tianya.cn mop.com kdslife.com 19lou.com 55bbs.com newsmth.net bbs.newsmth.net
+bbs.byr.cn maimai.cn lofter.com meipian.cn jianshu.com qzone.qq.com user.qzone.qq.com qzone.com 52pojie.cn chiphell.com nodeloc.com saraba1st.com
+bbs.saraba1st.com stage1st.com s1.sb tgfcer.com nmbxd1.com nmbxd.com adnmb3.com zhibo.renren.com renren.com kaixin001.com lkong.cn lkong.com
+hi-pda.com 4d4y.com mobile01.com ptt.cc dcard.tw lihkg.com discuss.com.hk babykingdom.com ck101.com plurk.com zsxq.com wx.zsxq.com twitter.com x.com
+facebook.com fb.com instagram.com threads.net threads.com reddit.com old.reddit.com linkedin.com cn.linkedin.com tumblr.com quora.com snapchat.com
+bsky.app mastodon.social mstdn.jp pawoo.net misskey.io vk.com ok.ru dzen.ru pikabu.ru clubhouse.com nextdoor.com meetup.com peatix.com ask.fm 9gag.com
+imgur.com boards.4chan.org 4chan.org 4channel.org 5ch.net 2ch.sc ameblo.jp ameba.jp note.com hatenablog.com hatena.ne.jp livejournal.com blogger.com
+blogspot.com lemmy.world lemmy.ml kbin.social mixi.jp fc2.com blog.fc2.com blog.naver.com cafe.naver.com dcinside.com fmkorea.com theqoo.net clien.net
+ruliweb.com band.us everytime.kr patreon.com afdian.com afdian.net ko-fi.com buymeacoffee.com tinder.com okcupid.com bumble.com badoo.com baihe.com
+jiayuan.com zhenai.com tuchong.com 500px.com.cn 500px.com flickr.com poco.cn cnu.cc fengniao.com xitek.com forum.xitek.com nphoto.net dpreview.com
+fotomen.cn vsco.co 1x.com viewbug.com photo.net lomography.com gurushots.com glass.photo deviantart.com banciyuan.com bcy.net
+
+[social.news apps]
+# News and feeds
+Toutiao; mininews; Inoreader; Fluent Reader; QuiteRSS; RSSGuard; NewsFlash; NetNewsWire; Readwise; Instapaper; Flipboard; Newsify; RSSOwlnix
+Raven Reader; ZenReader; Omnivore; SmartNews; Newsboat
+| 今日头条; 腾讯新闻; 网易新闻; 搜狐新闻; 凤凰新闻; 澎湃新闻; 一点资讯; 迷你资讯; 新闻弹窗; Microsoft News; fluent-reader; RSS Guard; FeedDemon; Readwise Reader; raven-reader; Google News
+| Nextgen Reader; 即时热榜; 摸鱼神器; ReadMe News
+QQNews; ZAKER; News; Feedly; Folo; Follow; Reeder; Pocket; RSSOwl; MoFish; Thief | 摸鱼 | need 头条/toutiao/bytedance/新闻/news/资讯/zaker/feed/reader/rss/folo/follow/reeder/readwise/pocket/instapaper/flip/omnivore/热榜/摸鱼/fish/thief
+
+[social.news sites]
+qstheory.cn theorychina.cn dangjian.com 71.cn wenming.cn legaldaily.com.cn legalweekly.cn farmer.com.cn workercn.cn mzyfz.com stdaily.com kepu.net.cn
+cnii.com.cn cpnn.com.cn chinanews.net studytimes.cn qizhiwang.org.cn rmlt.com.cn banyuetan.org jfdaily.com shobserver.com thecover.cn hubpd.com
+ycwb.com southcn.com nfnews.com xhby.net zjol.com.cn dzwww.com iqilu.com voc.com.cn rednet.cn scol.com.cn jxnews.com.cn hebnews.cn hinews.cn
+gxnews.com.cn cqnews.net sznews.com dahe.cn hnr.cn 81.cn producthunt.com betalist.com indiehackers.com crunchbase.com betakit.com sifted.eu itjuzi.com
+pedaily.cn cyzone.cn iyiou.com lieyunwang.com jingdaily.com woshipm.com pmcaff.com chanpin100.com qdaily.com jiemodui.com duozhi.com vcbeat.top
+iresearch.cn iresearch.com.cn questmobile.com.cn 199it.com analysys.cn iimedia.cn mp.weixin.qq.com toutiao.com news.qq.com new.qq.com
+view.inews.qq.com news.163.com! 163.com! sina.com.cn! news.sina.com.cn sohu.com! news.sohu.com ifeng.com news.ifeng.com thepaper.cn huanqiu.com
+people.com.cn people.cn xinhuanet.com news.cn chinanews.com.cn chinanews.com cnr.cn cri.cn china.com.cn china.com youth.cn gmw.cn ce.cn cyol.com
+zqb.cyol.com bjnews.com.cn infzm.com caixin.com yicai.com jiemian.com 21jingji.com nbd.com.cn eeo.com.cn cankaoxiaoxi.com guancha.cn takungpao.com
+wenweipo.com hket.com scmp.com zaobao.com zaobao.com.sg dw.com rfi.fr voachinese.com rfa.org ntdtv.com epochtimes.com bbc.com bbc.co.uk cnn.com
+nytimes.com cn.nytimes.com washingtonpost.com wsj.com cn.wsj.com theguardian.com reuters.com cn.reuters.com apnews.com afp.com npr.org usatoday.com
+foxnews.com nbcnews.com abcnews.go.com cbsnews.com msnbc.com politico.com axios.com thehill.com time.com newsweek.com theatlantic.com newyorker.com
+vox.com economist.com ft.com ftchinese.com bloomberg.com cnbc.com forbes.com fortune.com businessinsider.com hbr.org hbrchina.org huffpost.com
+independent.co.uk telegraph.co.uk dailymail.co.uk thetimes.co.uk thetimes.com thesun.co.uk mirror.co.uk metro.co.uk news.google.com news.yahoo.com
+msn.com msn.cn news.yahoo.co.jp nhk.or.jp asahi.com mainichi.jp yomiuri.co.jp nikkei.com cn.nikkei.com sankei.com jiji.com kyodonews.net
+japantimes.co.jp koreaherald.com chosun.com joongang.co.kr donga.com hani.co.kr news.naver.com news.daum.net aljazeera.com rt.com sputniknews.com
+tass.com lenta.ru ria.ru lemonde.fr lefigaro.fr spiegel.de faz.net zeit.de bild.de elpais.com repubblica.it corriere.it straitstimes.com
+channelnewsasia.com ltn.com.tw udn.com chinatimes.com cna.com.tw ettoday.net setn.com storm.mg twreporter.org mingpao.com hk01.com rthk.hk
+stheadline.com theinitium.com 36kr.com huxiu.com tmtpost.com geekpark.net ifanr.com sspai.com ithome.com cnbeta.com.tw cnbeta.com mydrivers.com
+news.mydrivers.com expreview.com pconline.com.cn zol.com.cn yesky.com pcpop.com it168.com ccidnet.com donews.com leiphone.com pingwest.com qbitai.com
+jiqizhixin.com synced.com ithome.com.tw techweb.com.cn techorange.com inside.com.tw landiannews.com appinn.com iplaysoft.com playpcesor.com dgtle.com
+guokr.com kepuchina.cn baijiahao.baidu.com mbd.baidu.com theverge.com techcrunch.com wired.com arstechnica.com engadget.com gizmodo.com cnet.com
+zdnet.com tomshardware.com tomsguide.com anandtech.com techradar.com pcmag.com pcworld.com windowscentral.com neowin.net xda-developers.com
+androidauthority.com androidpolice.com 9to5mac.com 9to5google.com macrumors.com appleinsider.com digitaltrends.com howtogeek.com makeuseof.com
+lifehacker.com mashable.com venturebeat.com theinformation.com restofworld.org thenextweb.com technologyreview.com mittrchina.com newscientist.com
+scientificamerican.com livescience.com space.com phys.org sciencedaily.com quantamagazine.org nationalgeographic.com medium.com substack.com
+theconversation.com getpocket.com instapaper.com raindrop.io feedly.com inoreader.com theoldreader.com newsblur.com flipboard.com folo.is app.folo.is
+readwise.io matter.co readhub.cn tophub.today rebang.today momoyu.cc hot.imsyy.top anyknew.com allsides.com ground.news sports.qq.com
+sports.sina.com.cn sports.sohu.com sports.163.com dongqiudi.com nba.com china.nba.cn nba.cn espn.com skysports.com bleacherreport.com goal.com
+fifa.com uefa.com premierleague.com sofascore.com flashscore.com livescore.com transfermarkt.com formula1.com olympics.com the-athletic.com
+theathletic.com cbssports.com sports.yahoo.com marca.com as.com lequipe.fr titan007.com 7m.com.cn 500.com? lottery.gov.cn? cwl.gov.cn? ent.sina.com.cn
+ent.qq.com ent.163.com yule.sohu.com eonline.com tmz.com people.com variety.com hollywoodreporter.com deadline.com billboard.com rollingstone.com
+pitchfork.com popsugar.com vogue.com vogue.com.cn elle.com ellechina.com gq.com gq.com.cn cosmopolitan.com esquire.com esquire.com.cn bazaar.com
+harpersbazaar.com trends.com.cn hypebeast.com kknews.cc
