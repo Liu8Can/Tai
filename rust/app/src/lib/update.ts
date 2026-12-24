@@ -8,6 +8,7 @@ import { api, type Update } from "./api";
 import { logError } from "./errlog";
 import { legacyDialog } from "./legacy";
 import { modeOpen } from "./mode";
+import { untold } from "./notice";
 import { fail, onScreen, state, toast, toastAction, undoToast } from "./store";
 import { menu } from "./ui";
 
@@ -118,9 +119,8 @@ export function watchUpdates() {
     () => {
       const c = state.config;
       if (!c || c.General.CheckUpdateOnStart) return false;
-      // The notice about window titles comes first; the shell then keeps this question for the next start.
-      const notice = c.Behavior.IsWindowTitleEnabled && !c.Behavior.IsTitleNoticeShown;
-      return !notice && !undoToast.value && free();
+      // The notice about what is recorded comes first; the shell then keeps this question for the next start.
+      return !untold(c.Behavior).length && !undoToast.value && free();
     },
     async (due) => {
       if (!due || asked) return;

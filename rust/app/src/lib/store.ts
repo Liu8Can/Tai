@@ -107,8 +107,9 @@ export async function saveConfig(c: Config) {
   const before = state.config;
   await api.saveConfig(c);
   const saved: Config = JSON.parse(JSON.stringify(c));
-  // `c` can be older than the notice about window titles; the shell keeps it as well.
+  // `c` can be older than the notice about what is recorded; the shell keeps it as well.
   if (before?.Behavior.IsTitleNoticeShown) saved.Behavior.IsTitleNoticeShown = true;
+  if (before?.Behavior.IsTimelineNoticeShown) saved.Behavior.IsTimelineNoticeShown = true;
   // the shell takes these from `setLive` and `setUpdateCheck` only
   if (state.config) {
     saved.Live = state.config.Live;

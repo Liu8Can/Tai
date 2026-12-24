@@ -10,7 +10,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t as tx, tn } from "../i18n";
 import { dateText } from "../i18n/fmt";
-import { api, isTauri, type ImportMode, type LegacyCandidate, type MergeReport } from "../lib/api";
+import { api, isTauri, type ImportMode, type LegacyCandidate, type LegacyDetail, type MergeReport } from "../lib/api";
 import { fileSize } from "../lib/backup";
 import { errText } from "../lib/err";
 import { logError } from "../lib/errlog";
@@ -36,8 +36,8 @@ const importError = ref("");
 const hasRows = ref(false);
 /** Those are of the last week only: a merge takes the old settings too. */
 const fresh = ref(false);
-/** Window titles are recorded here. */
-const hasTitles = ref(false);
+/** What is recorded here beyond the time. */
+const details = ref<LegacyDetail[]>([]);
 const picked = ref<ImportMode>("merge");
 /** Nothing to merge with: the content is simply taken over. */
 const mode = computed<ImportMode>(() => (hasRows.value ? picked.value : "replace"));
@@ -48,6 +48,8 @@ const autostartMsg = ref<"" | "off" | "declined" | "failed">("");
 const disabling = ref(false);
 
 const current = computed(() => list.value.find((c) => c.dir === selected.value) ?? null);
+/** What a replacement removes and does not bring. */
+const lost = computed(() => (current.value ? details.value.filter((d) => !current.value!.details.includes(d)) : []));
 /** Readable and not empty: importing an empty 1.x would only wipe 2.0's records. */
 const usable = (c: LegacyCandidate) => !c.error && c.days > 0;
 const canImport = computed(() => !!current.value && !current.value.running && usable(current.value) && !busy.value);
@@ -120,7 +122,7 @@ async function autoCheck() {
     if (!cs.some(usable) || open.value) return;
     reset();
     manual.value = false;
-    [hasRows.value, fresh.value, hasTitles.value] = [st.hasRows, st.fresh, st.hasTitles];
+    [hasRows.value, fresh.value, details.value] = [st.hasRows, st.fresh, st.details];
     setList(cs);
     open.value = true;
   } catch (e) {
@@ -136,7 +138,7 @@ async function openManual() {
   scanning.value = true;
   try {
     const [st, cs] = await Promise.all([api.legacyStatus(), api.legacyScan()]);
-    [hasRows.value, fresh.value, hasTitles.value] = [st.hasRows, st.fresh, st.hasTitles];
+    [hasRows.value, fresh.value, details.value] = [st.hasRows, st.fresh, st.details];
     setList(cs);
   } catch (e) {
     fail(e);
@@ -309,7 +311,7 @@ function onClosed() {
       </div>
       <div v-if="hasRows && list.length && mode === 'replace'" class="note warn">
         <Icon name="alert" :size="13" />
-        <span>{{ tx('legacy.replaces') }}<template v-if="hasTitles && current && !current.hasTitles"><br />{{ tx('legacy.replaces.titles') }}</template></span>
+        <span>{{ tx('legacy.replaces') }}<template v-for="d in lost" :key="d"><br />{{ tx(`legacy.replaces.${d}`) }}</template></span>
       </div>
       <p v-else-if="mode === 'merge'" class="hint">{{ tx(busy ? 'legacy.merging.note' : 'legacy.merge.note') }}</p>
       <div v-if="pickError" class="note err"><Icon name="alert" :size="13" /><span>{{ pickError }}</span></div>

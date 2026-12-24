@@ -202,6 +202,11 @@ pub struct Behavior {
     pub title_ignore_process_list: Vec<String>,
     /// The user has been told that titles are recorded.
     pub is_title_notice_shown: bool,
+    /// Record from when to when each app is used. New in the Rust version, like the one below; see
+    /// [`Behavior::records_timeline`].
+    pub is_timeline_enabled: bool,
+    /// The user has been told that the timeline is recorded.
+    pub is_timeline_notice_shown: bool,
 }
 
 /// Default and allowed range of `Behavior.AwayMinutes`.
@@ -220,13 +225,17 @@ impl Behavior {
         self.is_window_title_enabled && self.is_title_notice_shown
     }
 
-    /// For the log.
-    fn titles_text(&self) -> &'static str {
-        match (self.is_window_title_enabled, self.is_title_notice_shown) {
-            (false, _) => "off",
-            (true, false) => "on (notice pending)",
-            (true, true) => "on",
-        }
+    /// The timeline, like the titles, is recorded only once the user knows about it.
+    pub fn records_timeline(&self) -> bool {
+        self.is_timeline_enabled && self.is_timeline_notice_shown
+    }
+
+    /// The user was told about everything that is on. False = nothing was new.
+    pub fn mark_told(&mut self) -> bool {
+        let told = (self.is_title_notice_shown, self.is_timeline_notice_shown);
+        self.is_title_notice_shown |= self.is_window_title_enabled;
+        self.is_timeline_notice_shown |= self.is_timeline_enabled;
+        told != (self.is_title_notice_shown, self.is_timeline_notice_shown)
     }
 }
 
@@ -245,6 +254,8 @@ impl Default for Behavior {
             is_window_title_enabled: true,
             title_ignore_process_list: vec![],
             is_title_notice_shown: false,
+            is_timeline_enabled: true,
+            is_timeline_notice_shown: false,
         }
     }
 }
@@ -451,8 +462,9 @@ impl Config {
     pub fn summary(&self) -> String {
         let (g, b, l) = (&self.general, &self.behavior, &self.live);
         let on = |v: bool| if v { "on" } else { "off" };
+        let told = |v: bool, told: bool| if v && !told { "on (notice pending)" } else { on(v) };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -463,8 +475,9 @@ impl Config {
             b.ignore_process_list.len(),
             b.ignore_url_list.len(),
             b.overlay_process_list.len(),
-            b.titles_text(),
+            told(b.is_window_title_enabled, b.is_title_notice_shown),
             b.title_ignore_process_list.len(),
+            told(b.is_timeline_enabled, b.is_timeline_notice_shown),
             on(g.hide_ignored_in_stats),
             self.links.len(),
             self.links.iter().filter(|l| l.process_list.len() >= 2).count(),
@@ -492,6 +505,7 @@ impl Config {
     /// one an import began with).
     pub fn keep_switches(&mut self, now: &Config) {
         self.behavior.is_title_notice_shown |= now.behavior.is_title_notice_shown;
+        self.behavior.is_timeline_notice_shown |= now.behavior.is_timeline_notice_shown;
         self.general.check_update_on_start = now.general.check_update_on_start;
         self.live = now.live.clone();
     }
@@ -512,6 +526,7 @@ impl Config {
         flag("whitelist", ob.is_white_list, nb.is_white_list);
         flag("url whitelist", ob.is_url_white_list, nb.is_url_white_list);
         flag("window titles", ob.is_window_title_enabled, nb.is_window_title_enabled);
+        flag("timeline", ob.is_timeline_enabled, nb.is_timeline_enabled);
         flag("hide ignored in stats", og.hide_ignored_in_stats, ng.hide_ignored_in_stats);
         flag("show window at startup", og.is_startup_show_main_window, ng.is_startup_show_main_window);
         flag("tray icon", og.show_tray_icon, ng.show_tray_icon);
@@ -658,7 +673,7 @@ mod tests {
     fn an_older_copy_keeps_the_switches() {
         let mut now = Config::default();
         now.general.check_update_on_start = true;
-        now.behavior.is_title_notice_shown = true;
+        assert!(now.behavior.mark_told());
         now.live.strip = !now.live.strip;
         let mut old = Config::default();
         old.general.theme = 1;
@@ -667,7 +682,27 @@ mod tests {
         old.general.theme = now.general.theme;
         assert_eq!(old, now);
         old.keep_switches(&Config::default());
-        assert!(!old.general.check_update_on_start && old.behavior.is_title_notice_shown, "the user stays told");
+        assert!(!old.general.check_update_on_start && old.behavior.is_title_notice_shown && old.behavior.is_timeline_notice_shown, "the user stays told");
+    }
+
+    #[test]
+    fn the_timeline_waits_for_the_notice() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsTitleNoticeShown":true}}"#).unwrap();
+        assert!(old.behavior.is_timeline_enabled && !old.behavior.records_timeline());
+        assert!(old.summary().contains("window titles on (0 apps excluded), timeline on (notice pending), hide"), "{}", old.summary());
+        let mut new = old.clone();
+        assert!(new.behavior.mark_told() && new.behavior.records_timeline());
+        assert!(!new.behavior.mark_told(), "told once");
+        let text = serde_json::to_string(&new).unwrap();
+        assert!(text.contains(r#""IsTitleNoticeShown":true,"IsTimelineEnabled":true,"IsTimelineNoticeShown":true"#), "{text}");
+        assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), new);
+        assert!(new.switch_diff(&old).is_empty());
+        // what is off is not told, and what was told stays so
+        let mut off = old.clone();
+        off.behavior.is_timeline_enabled = false;
+        assert!(!off.behavior.mark_told() && !off.behavior.is_timeline_notice_shown);
+        assert_eq!(off.switch_diff(&old), ["timeline on -> off"]);
+        assert!(off.summary().contains("timeline off, hide"));
     }
 
     #[test]

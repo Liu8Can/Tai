@@ -95,6 +95,7 @@ pub(crate) fn merge_into(work: &mut Connection, src: &Connection) -> Result<Merg
     }
     m.write_gains(&ids, &mut rep)?;
     crate::title_store::merge_titles(&tx, src, &ids.apps, &m.gains[hours()])?;
+    crate::timeline::merge_rows(&tx, src, &ids.apps, &m.gains[hours()])?;
     rep.written = tx.total_changes() > before;
     tx.commit()?;
     Ok(rep)

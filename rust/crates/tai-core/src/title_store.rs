@@ -20,7 +20,7 @@ use crate::ledger::{day_slot, slot_text, Items, SlotItem, Slots};
 use crate::models::DateRange;
 use crate::session::TitleSpan;
 use crate::store::{merged_hours, HOUR_CAP};
-use crate::timeutil::split_hours;
+use crate::timeutil::{clock_bounds, split_hours};
 use crate::web_insights::is_browser_process;
 use crate::window_rules::TitleRules;
 
@@ -107,7 +107,7 @@ pub(crate) fn drop_unused(c: &Connection, cond: &str) -> Result<usize> {
 /// apps.
 pub(crate) fn clear_title_rows(tx: &Connection, items: Items, r: DateRange) -> Result<Option<usize>> {
     let Some(cond) = items.sql(SlotItem::App, "AppModelID") else { return Ok(None) };
-    let hours = r.map(|(a, b)| format!(" AND Hour>={} AND Hour<={}", day_slot(a), day_slot(b) + 99)).unwrap_or_default();
+    let hours = r.map(|(a, b)| clock_bounds(a, b)).map(|(lo, hi)| format!(" AND Hour>={} AND Hour<={}", hour_key(lo), hour_key(hi))).unwrap_or_default();
     // Overwrite what is deleted. Copies in free pages of the past can stay, so no text of the app promises more.
     tx.execute_batch("PRAGMA secure_delete=ON")?;
     let out = (|| {
@@ -443,19 +443,6 @@ impl Db {
         }
         Ok(out)
     }
-
-    /// [`repair`] of this database. Returns the deleted hour rows.
-    pub fn repair_titles(&self) -> Result<usize> {
-        let mut c = self.conn();
-        let tx = c.transaction()?;
-        let (n, texts) = repair(&tx)?;
-        tx.commit()?;
-        drop(c);
-        if n + texts > 0 {
-            self.titles_changed();
-        }
-        Ok(n)
-    }
 }
 
 #[cfg(test)]
@@ -640,10 +627,10 @@ mod tests {
                  INSERT INTO TitleHourLogModels VALUES (1,2026010510,1,400),(1,2026010510,2,200),(1,2026010511,3,150),(2,2026010510,4,5);",
             )
             .unwrap();
-        assert_eq!(db.repair_titles().unwrap(), 2);
+        assert_eq!(db.repair_details().unwrap(), (2, 0));
         assert_eq!(rows(&db), ["word 05 10 a 400", "word 05 10 b 200"]);
         assert_eq!(texts(&db), ["a", "b"]);
-        assert_eq!(db.repair_titles().unwrap(), 0);
+        assert_eq!(db.repair_details().unwrap(), (0, 0));
     }
 
     #[test]

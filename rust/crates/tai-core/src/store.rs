@@ -302,7 +302,8 @@ impl Db {
     /// Record `seconds` of use of `process` starting at `start`.
     ///
     /// Splits across hour and day boundaries; caps each hour at 3600 s and each
-    /// day at 86400 s. Leaves out what was cleared since ([`crate::cleared`]). Returns false if the app is unknown.
+    /// day at 86400 s. Leaves out what was cleared since ([`crate::cleared`]). Also writes the timeline, when it is
+    /// kept. Returns false if the app is unknown.
     pub fn record_app_duration(&self, process: &str, seconds: i64, start: NaiveDateTime) -> Result<bool> {
         if process.is_empty() || seconds <= 0 {
             return Ok(false);
@@ -311,8 +312,15 @@ impl Db {
         let Some(app) = app_by_name(&c, process)? else {
             return Ok(false);
         };
-        let parts = self.cleared.lock().keep(Writes::App(app.id), start, seconds);
+        let (parts, times) = {
+            let m = self.cleared.lock();
+            let times = if self.timeline.load(Ordering::Relaxed) { m.keep(Writes::Timeline(app.id), start, seconds) } else { vec![] };
+            (m.keep(Writes::App(app.id), start, seconds), times)
+        };
         let tx = c.transaction()?;
+        for (start, seconds) in times {
+            crate::timeline::add_piece(&tx, app.id, start, seconds)?;
+        }
         for (start, seconds) in parts {
             tx.execute("UPDATE AppModels SET TotalTime = COALESCE(TotalTime,0) + ?2 WHERE ID=?1", params![app.id, seconds])?;
             for (day, secs) in split_days(start, seconds) {

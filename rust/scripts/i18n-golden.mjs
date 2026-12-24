@@ -333,6 +333,19 @@ async function actions(ui, back) {
   state.config = null;
 }
 
+/** The notice about what Tai has begun to record, for every state of the settings. */
+async function notices(ui) {
+  const { untold, notice } = await ui.load('lib/notice.ts');
+  const { t } = await ui.load('i18n/index.ts');
+  const states = [['off', false, false], ['told', true, true], ['new', true, false]];
+  for (const [a, IsWindowTitleEnabled, IsTitleNoticeShown] of states)
+    for (const [b, IsTimelineEnabled, IsTimelineNoticeShown] of states) {
+      const topics = untold({ IsWindowTitleEnabled, IsTitleNoticeShown, IsTimelineEnabled, IsTimelineNoticeShown });
+      const n = topics.length ? notice(topics) : null;
+      put(`notice/titles-${a}/timeline-${b}`, n && [t(n.text), n.hash]);
+    }
+}
+
 async function overview(ui) {
   const w = await ui.load('components/overview/words.ts');
   const f = await ui.load('components/overview/fmt.ts');
@@ -445,7 +458,7 @@ async function collect() {
   const ui = await openUi({ invoke: back.invoke });
   if (mode === 'print') await ui.setLang(process.argv[3] ?? 'en');
   try {
-    for (const f of [time, catalog, detail, categories, charts, actions, overview, insights]) await f(ui, back);
+    for (const f of [time, catalog, detail, categories, charts, actions, notices, overview, insights]) await f(ui, back);
     if (mode === 'compare') await checkEnglish(ui, back);
   } finally {
     await ui.close();

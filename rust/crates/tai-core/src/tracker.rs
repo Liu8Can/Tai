@@ -83,6 +83,7 @@ impl Shared {
     pub fn new(db: Arc<Db>, data_dir: PathBuf, config: Config) -> Arc<Self> {
         let filter = Filter::new(&config.behavior);
         db.set_stats_filter(config.stats_filter());
+        db.set_timeline(config.behavior.records_timeline());
         Arc::new(Self {
             db,
             data_dir,
@@ -163,6 +164,7 @@ impl Shared {
         if stats_changed {
             self.db.set_stats_filter(c.stats_filter());
         }
+        self.db.set_timeline(c.behavior.records_timeline());
         *self.filter.write() = Filter::new(&c.behavior);
         *self.config.write() = c;
     }
@@ -374,11 +376,13 @@ fn run(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
     #[cfg(windows)]
     crate::win::com_init();
     log::info!("tracker started");
-    match shared.db.repair_titles() {
-        Ok(0) => {}
-        Ok(n) => log::info!("{n} window title row(s) without app time removed"),
-        Err(e) => log::error!("repair window titles: {e:#}"),
+    let t0 = std::time::Instant::now();
+    match shared.db.repair_details() {
+        Ok((0, 0)) => {}
+        Ok((titles, times)) => log::info!("without app time, removed: {titles} window title row(s), {times} timeline row(s)"),
+        Err(e) => log::error!("repair window titles and timeline: {e:#}"),
     }
+    log::debug!("window titles and timeline checked in {} ms", t0.elapsed().as_millis());
     let mut probe = OsProbe::new();
     run_loop(&shared, &stop, Duration::from_secs(1), |sh, t, paused, sleep_watch| probe.observe(sh, t, paused, sleep_watch));
     log::info!("tracker stopped");

@@ -1,6 +1,6 @@
 //! Splitting a usage session into hour and day buckets.
 
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike};
+use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, Timelike};
 
 use crate::i18n::trf;
 
@@ -42,6 +42,18 @@ fn split(
         cur = seg_end;
     }
     out
+}
+
+/// First and last second of the days `a..=b`. A typed range can end in 9999: the last day there is left out, so that the
+/// second after the range still has a year of four digits like every stored date.
+pub fn clock_bounds(a: NaiveDate, b: NaiveDate) -> (NaiveDateTime, NaiveDateTime) {
+    let last = NaiveDate::from_ymd_opt(9999, 12, 30).expect("a date");
+    (a.and_hms_opt(0, 0, 0).expect("midnight"), b.min(last).and_hms_opt(23, 59, 59).expect("end of day"))
+}
+
+/// The day that is "today" in the records.
+pub fn usage_today() -> NaiveDate {
+    Local::now().date_naive()
 }
 
 /// Monday..Sunday week containing `d`.
@@ -114,6 +126,15 @@ mod tests {
         assert_eq!(v, vec![(dt("2026-01-05 00:00:00"), 1800), (dt("2026-01-06 00:00:00"), 1800)]);
         let h = split_hours(dt("2026-01-05 23:59:59"), 2);
         assert_eq!(h, vec![(dt("2026-01-05 23:00:00"), 1), (dt("2026-01-06 00:00:00"), 1)]);
+    }
+
+    #[test]
+    fn bounds_of_days() {
+        let d = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        assert_eq!(clock_bounds(d(2026, 1, 5), d(2026, 1, 6)), (dt("2026-01-05 00:00:00"), dt("2026-01-06 23:59:59")));
+        let (_, hi) = clock_bounds(d(2026, 1, 5), d(9999, 12, 31));
+        assert_eq!(hi, dt("9999-12-30 23:59:59"));
+        assert!(clock_bounds(NaiveDate::MIN, NaiveDate::MAX).0 < hi);
     }
 
     #[test]

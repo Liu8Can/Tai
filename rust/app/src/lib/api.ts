@@ -117,6 +117,8 @@ export interface AppInfo {
 export interface IgnoredData { apps: number; appSeconds: number; sites: number; siteSeconds: number; urlRules: boolean }
 
 /** A Tai 1.x folder found on this machine (从 1.x 导入). Days are yyyy-MM-dd. */
+/** What a database can hold beyond time per hour and day. */
+export type LegacyDetail = "titles" | "timeline";
 export interface LegacyCandidate {
   dir: string;
   /** `dir` is a database file (a backup), not a folder. */
@@ -129,8 +131,7 @@ export interface LegacyCandidate {
   hasIcons: boolean;
   hasFavicons: boolean;
   hasConfig: boolean;
-  /** Window titles are recorded in it. */
-  hasTitles: boolean;
+  details: LegacyDetail[];
   /** A Tai.exe from this folder is running (import is refused until it exits). */
   running: boolean;
   /** The enabled 1.x autostart task starts this folder. */
@@ -139,8 +140,8 @@ export interface LegacyCandidate {
   error: string | null;
 }
 /** `state`: marker of an earlier decision; `fresh`: 2.0 has no records older than 7 days; `hasRows`: 2.0 has any
- *  records (then an import merges or replaces them); `hasTitles`: it has window titles, or rules made of them. */
-export interface LegacyStatus { state: "imported" | "dismissed" | null; fresh: boolean; hasRows: boolean; hasTitles: boolean }
+ *  records (then an import merges or replaces them); `details`: what it has, rules made of window titles count too. */
+export interface LegacyStatus { state: "imported" | "dismissed" | null; fresh: boolean; hasRows: boolean; details: LegacyDetail[] }
 export type ImportMode = "merge" | "replace";
 /** What a category file added, or would add. */
 export interface CategoryImport {
@@ -312,6 +313,10 @@ export interface Config {
     TitleIgnoreProcessList: string[];
     /** The user was told that window titles are recorded. Never goes back to false. */
     IsTitleNoticeShown: boolean;
+    /** Record from when to when each app is used (default true), but only once IsTimelineNoticeShown is set. */
+    IsTimelineEnabled: boolean;
+    /** The user was told about it. Never goes back to false. */
+    IsTimelineNoticeShown: boolean;
   };
 }
 
@@ -853,14 +858,16 @@ export const api = {
   clearRange: (start: string, end: string) => change<void>("clear_range", { start, end }),
   ignoredData: () => call<IgnoredData>("ignored_data"),
   clearIgnored: () => change<IgnoredData>("clear_ignored"),
-  /** The notice is on the screen: window titles are recorded from now on. Resolves with the settings. */
-  titleNoticeShown: () => call<Config>("title_notice_shown"),
+  /** The notice is on the screen: what it is about is recorded from now on. Resolves with the settings. */
+  noticeShown: () => call<Config>("notice_shown"),
   titleCount: () => call<number>("title_count"),
   appWindows: (appId: number, start: string, end: string) => call<AppWindows>("app_windows", { appId, start, end }),
   /** Its title and what belongs to it; the time of the app stays. */
   deleteWindow: (appId: number, name: string) => change<void>("delete_window", { appId, name }),
   /** Of one app, or of all. */
   clearTitles: (appId?: number) => change<void>("clear_titles", { appId }),
+  hasTimeline: () => call<boolean>("has_timeline"),
+  clearTimeline: () => change<void>("clear_timeline"),
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),
   /** Tab-separated text for the clipboard: a header line, then one row per app / site (`daily`: per day too). */
   usageTable: (start: string, end: string, daily: boolean) => call<string>("usage_table", { start, end, daily }),

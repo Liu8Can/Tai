@@ -379,11 +379,11 @@ function attachScroll() {
 }
 async function jumpToHash() {
   const h = (route.hash || "").replace(/^#/, "");
-  // One row, not a section: from the notice about window titles.
-  if (h === "titles") {
+  // One row, not a section: from the notice about what is recorded.
+  if (h === "titles" || h === "timeline") {
     query.value = "";
     await nextTick();
-    return void requestAnimationFrame(() => pickRule("titles", "auto"));
+    return void requestAnimationFrame(() => pickRule(h, "auto"));
   }
   if (!h || !sections.value.some((s) => s.id === h)) return;
   await nextTick();
@@ -396,6 +396,7 @@ onMounted(async () => {
   attachScroll();
   refreshInfo();
   countTitles();
+  findTimeline();
   if (!cfg.value) {
     try {
       const c = await api.config();
@@ -509,6 +510,29 @@ function setTitles(on: boolean) {
   const b = cfg.value!.Behavior;
   b.IsWindowTitleEnabled = on;
   if (on) b.IsTitleNoticeShown = true;
+}
+/** From when to when each app was used: deleting all of it. */
+const hasTimeline = ref(false);
+const clearingTimeline = ref(false);
+const findTimeline = () => api.hasTimeline().then((v) => (hasTimeline.value = v), fail);
+async function clearTimeline() {
+  if (!(await confirm(t("set.clearTimeline"), t("set.clearTimeline.ask"), { ok: t("common.clear"), danger: true }))) return;
+  clearingTimeline.value = true;
+  try {
+    await api.clearTimeline();
+    await findTimeline();
+    state.tick++;
+    toast(t("common.cleared"));
+  } catch (e) {
+    fail(e);
+  } finally {
+    clearingTimeline.value = false;
+  }
+}
+function setTimeline(on: boolean) {
+  const b = cfg.value!.Behavior;
+  b.IsTimelineEnabled = on;
+  if (on) b.IsTimelineNoticeShown = true;
 }
 /** Category files (#207). */
 const JSON_FILES = [{ name: "JSON", extensions: ["json"] }];
@@ -1031,6 +1055,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               io
             />
           </SettingRow>
+          <SettingRow data-rule="timeline" icon="timeline" :label="t('set.timeline')" :description="t('set.timeline.d')" :keywords="t('set.timeline.kw')">
+            <template #control><Switch :model-value="cfg.Behavior.IsTimelineEnabled" size="sm" @update:model-value="setTimeline" /></template>
+          </SettingRow>
           <SettingRow
             data-rule="whitelist"
             icon="shield"
@@ -1140,6 +1167,11 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           <SettingRow v-if="titles" icon="app" tone="danger" :label="t('set.clearTitles')" :description="t('set.clearTitles.d')" :keywords="t('set.titles.kw')">
             <template #control>
               <Button size="sm" variant="destructive" icon="trash" :loading="clearingTitles" @click="clearTitles">{{ t("common.clear") }}</Button>
+            </template>
+          </SettingRow>
+          <SettingRow v-if="hasTimeline" icon="timeline" tone="danger" :label="t('set.clearTimeline')" :description="t('set.clearTimeline.d')" :keywords="t('set.timeline.kw')">
+            <template #control>
+              <Button size="sm" variant="destructive" icon="trash" :loading="clearingTimeline" @click="clearTimeline">{{ t("common.clear") }}</Button>
             </template>
           </SettingRow>
           <SettingRow icon="history" :label="t('set.backup')" :keywords="t('set.backup.kw')">

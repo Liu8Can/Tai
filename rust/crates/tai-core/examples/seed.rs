@@ -8,7 +8,8 @@
 //! late-night (0–3 点) sessions, a vacation gap, an app that faded out (Visual Studio), an app that
 //! first appears 4 days ago (Cursor), an app used every single day (微信), risers (Figma, Steam) and
 //! browser sessions where the extension records only part of the browser time (Firefox only for the
-//! last 20 days). Web visits range from a few seconds to 40 minutes. Window titles exist for the last 45 days.
+//! last 20 days). Web visits range from a few seconds to 40 minutes. Window titles exist for the last 45 days, exact
+//! times ([`tai_core::timeline`]) for the last 30, with short looks at other apps in between.
 
 use std::collections::HashSet;
 
@@ -23,6 +24,9 @@ const SEED: u64 = 0x7a1_5eed_2026;
 
 /// Window titles were recorded from this many days ago on.
 const TITLE_DAYS: i64 = 45;
+
+/// Exact times were recorded from this many days ago on.
+const TIMELINE_DAYS: i64 = 30;
 
 /// The windows of an app, most used first. An empty name = a window without one.
 fn titles(app: &str, en: bool) -> &'static [&'static str] {
@@ -643,6 +647,8 @@ struct Sim<'a> {
     rng: Rng,
     /// Its own numbers: the timeline stays the same with and without titles.
     title_rng: Rng,
+    /// For the short looks at other apps.
+    look_rng: Rng,
     now: NaiveDateTime,
     stats: Stats,
     /// (site, page, hour) already visited: the store merges same-URL visits within one hour,
@@ -688,9 +694,13 @@ impl Sim<'_> {
             if len < 20 {
                 break;
             }
-            self.db.record_app_duration(app.name, len, t)?;
-            if days_ago < TITLE_DAYS {
-                self.windows(app.name, t, len)?;
+            if days_ago < TIMELINE_DAYS {
+                self.with_looks(app.name, t, len)?;
+            } else {
+                self.db.record_app_duration(app.name, len, t)?;
+                if days_ago < TITLE_DAYS {
+                    self.windows(app.name, t, len)?;
+                }
             }
             forced.retain(|n| *n != app.name);
             self.stats.app_sessions += 1;
@@ -706,6 +716,27 @@ impl Sim<'_> {
             }
         }
         Ok(true)
+    }
+
+    /// A session with short looks at a chat, a folder or a terminal: nobody stays in one app for an hour.
+    fn with_looks(&mut self, app: &str, start: NaiveDateTime, len: i64) -> anyhow::Result<()> {
+        let others: &[&str] = if self.en { &["Discord", "explorer", "slack", "WindowsTerminal"] } else { &["WeChat", "explorer", "Feishu", "WindowsTerminal"] };
+        let mut t = 0;
+        while t < len {
+            let stay = if self.look_rng.chance(0.25) { self.look_rng.range(15, 120) } else { self.look_rng.range(120, 1100) };
+            let n = stay.min(len - t);
+            let look = if t + n < len { self.look_rng.range(4, 75).min(len - t - n) } else { 0 };
+            let other = others[self.look_rng.range(0, others.len() as i64 - 1) as usize];
+            for (name, from, secs) in [(app, t, n), (other, t + n, look)] {
+                if secs > 0 {
+                    let at = start + Duration::seconds(from);
+                    self.db.record_app_duration(name, secs, at)?;
+                    self.windows(name, at, secs)?;
+                }
+            }
+            t += n + look;
+        }
+        Ok(())
     }
 
     /// Split a session over the windows of the app.
@@ -853,8 +884,9 @@ fn main() -> anyhow::Result<()> {
     // ---- timeline
     let now = Local::now().naive_local().with_nanosecond(0).expect("now");
     let today = now.date();
-    let mut sim = Sim { db: &db, en, apps: &apps, sites: &sites, rng: Rng(SEED), title_rng: Rng(SEED + 1), now, stats: Stats::default(), seen: HashSet::new() };
+    let mut sim = Sim { db: &db, en, apps: &apps, sites: &sites, rng: Rng(SEED), title_rng: Rng(SEED + 1), look_rng: Rng(SEED + 2), now, stats: Stats::default(), seen: HashSet::new() };
     'days: for days_ago in (0..days).rev() {
+        db.set_timeline(days_ago < TIMELINE_DAYS);
         let date = today - Duration::days(days_ago);
         let wd = date.weekday();
         let weekend = matches!(wd, Weekday::Sat | Weekday::Sun);
@@ -943,8 +975,8 @@ fn main() -> anyhow::Result<()> {
     let cfg_path = root.join("Data").join("AppConfig.json");
     let mut cfg = tai_core::Config::load(&cfg_path)?;
     cfg.general.is_web_enabled = true;
-    // the seed has window titles: the notice about them has been seen
-    cfg.behavior.is_title_notice_shown = true;
+    // the seed has window titles and a timeline: the notice about them has been seen
+    cfg.behavior.mark_told();
     // so that the window does not ask
     cfg.general.ui_mode = "full".into();
     cfg.general.language = if en { "en" } else { "zh-CN" }.into();

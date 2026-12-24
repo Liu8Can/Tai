@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvar
 /// `ImportSourceModels`, `ImportSlotModels`: where recorded time comes from, see `ledger.rs`.
 /// `WindowTitleModels`, `TitleHourLogModels`: window titles and their share of an app's hour, see `title_store.rs`.
 /// `AppAliasModels`: process names of apps that were merged into another one, see `app_names.rs`.
+/// `SessionLogModels`: from when to when each app was used, see `timeline.rs`.
 ///
 /// The names end in `s` like all others: 1.x derives table names from its class names that way.
 const RUST_SCHEMA: &str = r#"
@@ -72,6 +73,7 @@ CREATE TABLE IF NOT EXISTS "ImportSlotModels" ([Kind] INTEGER NOT NULL,[ItemID] 
 CREATE TABLE IF NOT EXISTS "WindowTitleModels" ([ID] INTEGER PRIMARY KEY,[AppModelID] INTEGER NOT NULL,[Title] nvarchar NOT NULL,UNIQUE (AppModelID,Title));
 CREATE TABLE IF NOT EXISTS "TitleHourLogModels" ([AppModelID] INTEGER NOT NULL,[Hour] INTEGER NOT NULL,[TitleID] INTEGER NOT NULL,[Time] INTEGER NOT NULL,PRIMARY KEY (AppModelID,Hour,TitleID)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS "AppAliasModels" ([ID] INTEGER PRIMARY KEY,[Name] nvarchar NOT NULL UNIQUE,[AppID] INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS "SessionLogModels" ([Start] INTEGER NOT NULL,[AppModelID] INTEGER NOT NULL,[Seconds] INTEGER NOT NULL,[Used] INTEGER NOT NULL,PRIMARY KEY (Start,AppModelID)) WITHOUT ROWID;
 "#;
 
 /// The tables of [`RUST_SCHEMA`].
@@ -84,6 +86,7 @@ pub const RUST_TABLES: &[&str] = &[
     "WindowTitleModels",
     "TitleHourLogModels",
     "AppAliasModels",
+    "SessionLogModels",
 ];
 
 /// Columns added to [`RUST_SCHEMA`] later.
@@ -161,6 +164,8 @@ pub struct Db {
     pub(crate) names: Mutex<crate::app_names::NamesMemo>,
     /// What was cleared since the start ([`crate::cleared`]). Locked after the connection.
     pub(crate) cleared: Mutex<crate::cleared::Marks>,
+    /// See [`Db::set_timeline`].
+    pub(crate) timeline: AtomicBool,
     /// See [`Db::set_host`].
     pub(crate) host: std::sync::OnceLock<String>,
     /// An import is running ([`Db::begin_import`]). Only changed while the connection is locked.
@@ -248,6 +253,7 @@ impl Db {
             stats_memo: Mutex::new(None),
             names: Default::default(),
             cleared: Default::default(),
+            timeline: Default::default(),
             host: Default::default(),
             importing: Default::default(),
             snapshot: Default::default(),

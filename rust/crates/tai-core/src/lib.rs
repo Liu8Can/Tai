@@ -36,6 +36,7 @@ pub mod rules;
 pub mod session;
 pub mod site_share;
 pub mod store;
+pub mod timeline;
 pub mod timeutil;
 pub mod title_store;
 pub mod titles;

@@ -19,6 +19,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::models::DateRange;
 use crate::store::{DAY_CAP, HOUR_CAP};
+use crate::timeutil::clock_bounds;
 
 /// Tells this installation from others: a hash (FNV-1a, 64 bit) of the Windows installation, the computer's name and
 /// the data folder `root`. A copied folder and a cloned disk with a new name get another one.
@@ -83,9 +84,8 @@ pub(crate) fn slot_of(text: &str) -> Option<u32> {
 
 /// ` AND <time> between the first and last second of the range`, or nothing for all time.
 pub(crate) fn range_sql(time: &str, r: DateRange) -> String {
-    let Some((a, b)) = r else { return String::new() };
-    let at = |d: NaiveDate, h, m, s| fmt_dt(d.and_hms_opt(h, m, s).expect("time of day"));
-    format!(" AND {time}>='{}' AND {time}<='{}'", at(a, 0, 0, 0), at(b, 23, 59, 59))
+    let Some((lo, hi)) = r.map(|(a, b)| clock_bounds(a, b)) else { return String::new() };
+    format!(" AND {time}>='{}' AND {time}<='{}'", fmt_dt(lo), fmt_dt(hi))
 }
 
 /// `1,2,3` for an `IN (...)` clause (integers only, so no injection risk).
@@ -194,7 +194,7 @@ pub(crate) fn clear_ledger(tx: &Connection, items: Items, r: DateRange) -> Resul
     Ok(n)
 }
 
-/// Delete the time of `items` in `r` from every time table, the window titles included, and mark it in the ledger.
+/// Delete the time of `items` in `r` from every time table, with its window titles and timeline, and mark it in the ledger.
 /// Returns the deleted rows per table. The stored totals (`TotalTime`, `Duration`) are the caller's.
 pub(crate) fn clear_slots(tx: &Connection, items: Items, r: DateRange) -> Result<Vec<(&'static str, usize)>> {
     let mut out = Vec::new();
@@ -207,8 +207,18 @@ pub(crate) fn clear_slots(tx: &Connection, items: Items, r: DateRange) -> Result
     if let Some(n) = crate::title_store::clear_title_rows(tx, items, r)? {
         out.push(("TitleHourLogModels", n));
     }
+    if let Some(n) = crate::timeline::clear_rows(tx, items, r)? {
+        out.push(("SessionLogModels", n));
+    }
     clear_ledger(tx, items, r)?;
     Ok(out)
+}
+
+/// Delete window titles and timeline rows of time that is gone: 1.x and older versions clear without knowing them.
+/// Returns the deleted `(title hours, title texts, timeline rows)`.
+pub(crate) fn repair_details(c: &Connection) -> Result<(usize, usize, usize)> {
+    let (hours, texts) = crate::title_store::repair(c)?;
+    Ok((hours, texts, crate::timeline::repair(c)?))
 }
 
 /// `HoursLogModels 12, DailyLogModels 3` for the log.
@@ -220,6 +230,19 @@ impl Db {
     /// Which computer and folder this is ([`host_id`]). Without it (tests, examples) no sources are kept.
     pub fn set_host(&self, host: &str) {
         let _ = self.host.set(host.to_string());
+    }
+
+    /// [`repair_details`] of this database. Returns the deleted title hours and timeline rows.
+    pub fn repair_details(&self) -> Result<(usize, usize)> {
+        let mut c = self.conn();
+        let tx = c.transaction()?;
+        let (hours, texts, times) = repair_details(&tx)?;
+        tx.commit()?;
+        drop(c);
+        if hours + texts > 0 {
+            self.titles_changed();
+        }
+        Ok((hours, times))
     }
 
     /// Make sure that what is recorded from now on belongs to a stretch of this computer and folder. Called before
@@ -396,13 +419,13 @@ mod tests {
     /// A new time table must be added to `SLOT_KINDS`, or clearing would leave its rows.
     #[test]
     fn every_time_table_is_listed() {
-        // the window titles only split the time of these tables, see `title_store.rs`
+        // the window titles and the timeline only say more about the time of these tables, see `title_store.rs` and `timeline.rs`
         let db = Db::open_in_memory().unwrap();
         let c = db.conn();
         let mut s = c
             .prepare(
                 "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) p
-                 WHERE m.type='table' AND p.name IN ('AppModelID','UrlId') AND m.name NOT IN ('WindowTitleModels','TitleHourLogModels') ORDER BY 1",
+                 WHERE m.type='table' AND p.name IN ('AppModelID','UrlId') AND m.name NOT IN ('WindowTitleModels','TitleHourLogModels','SessionLogModels') ORDER BY 1",
             )
             .unwrap();
         let found: Vec<String> = s.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();

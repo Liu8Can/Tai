@@ -606,15 +606,14 @@ pub fn clear_range(app: AppHandle, st: State<AppState>, start: String, end: Stri
     Ok(())
 }
 
-/// The notice about window titles is on the screen: record them from now on. Returns the settings with that in them.
+/// The notice about what Tai records is on the screen: record it from now on. Returns the settings with that in them.
 #[tauri::command]
-pub fn title_notice_shown(st: State<AppState>) -> R<Config> {
+pub fn notice_shown(st: State<AppState>) -> R<Config> {
     let _w = st.config_write.lock();
     let mut config = st.shared.config.read().clone();
-    if !config.behavior.is_title_notice_shown {
-        config.behavior.is_title_notice_shown = true;
-        config.save(&st.config_path).map_err(e("title_notice_shown"))?;
-        log::info!("window titles: the user was told");
+    if config.behavior.mark_told() {
+        config.save(&st.config_path).map_err(e("notice_shown"))?;
+        log::info!("window titles and timeline: the user was told");
         st.shared.set_config(config.clone());
         crate::update::ask_next_time();
     }
@@ -682,6 +681,18 @@ pub fn title_count(st: State<AppState>) -> R<i64> {
 #[tauri::command(async)]
 pub fn clear_titles(st: State<AppState>, app_id: Option<i64>) -> R<()> {
     shared(&st).db.clear_titles(app_id).map(drop).map_err(e("clear_titles"))
+}
+
+/// Whether there is a timeline to delete.
+#[tauri::command(async)]
+pub fn has_timeline(st: State<AppState>) -> R<bool> {
+    shared(&st).db.has_timeline().map_err(e("has_timeline"))
+}
+
+/// Delete from when to when the apps were used. Their time stays.
+#[tauri::command(async)]
+pub fn clear_timeline(st: State<AppState>) -> R<()> {
+    shared(&st).db.clear_timeline().map(drop).map_err(e("clear_timeline"))
 }
 
 /// What 清空已忽略应用的记录 would remove under the current ignore lists (#383).

@@ -1,6 +1,6 @@
 //! Merging one app into another one (#440): a program that changed its name is one app again.
 //!
-//! The source's time, linked time, window titles, title rules and ledger rows go to the target, and its row is deleted.
+//! The source's time, linked time, timeline, window titles, title rules and ledger rows go to the target, and its row is deleted.
 //! Its name stays in `AppAliasModels` (`app_names.rs`), so what is recorded or imported under it later goes to the
 //! target too. An hour both were used in never gets longer than an hour, nor a day longer than its hours allow: the
 //! result can be less than the sum.
@@ -199,6 +199,7 @@ fn write(c: &Connection, p: Plan) -> Result<AppMerge> {
         c.execute("DELETE FROM ImportSlotModels WHERE Kind=?1 AND ItemID=?2", params![id, s])?;
     }
     move_titles(c, &p)?;
+    crate::timeline::move_rows(c, s, t)?;
     move_rules(c, &p)?;
     c.execute(
         "UPDATE AppModels SET Alias=COALESCE(NULLIF(Alias,''),?2), Description=COALESCE(NULLIF(Description,''),?3), File=COALESCE(NULLIF(File,''),?4),
