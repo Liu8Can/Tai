@@ -80,6 +80,7 @@ jobs:
           $RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
           $Folders = 'Data', 'AppIcons', 'WebFavicons', 'Log'
           $Desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) "$Name.lnk"
+          $StartMenu = Join-Path ([Environment]::GetFolderPath('Programs')) "$Name.lnk"
           $script:Bad = 0
           New-Item -ItemType Directory -Force $Out | Out-Null
 
@@ -88,7 +89,11 @@ jobs:
             public struct Rect { public int L, T, R, B; }
             [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
             [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
-            [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint message, IntPtr w, IntPtr l); }'
+            [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint message, IntPtr w, IntPtr l);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+            [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out int id);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, System.Text.StringBuilder s, int size);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string c, string title); }'
 
           function Is($what, $got, $want) {
             if ("$got" -eq "$want") { "ok   ${what}: $got" } else { $script:Bad++; "BAD  ${what}: $got   wanted: $want" }
@@ -157,6 +162,7 @@ jobs:
             Is 'files kept' (($Folders | Where-Object { (Get-Content "$Dir\$_\keep.txt" -ErrorAction SilentlyContinue) -eq "keep $_" }) -join ' ') ($Folders -join ' ')
             Is 'record kept' (Sql $Record) 3600
           }
+          function Shortcut($file) { (New-Object -ComObject WScript.Shell).CreateShortcut($file) }
           function Installed($version) {
             Is 'Windows lists' (Listed) $version
             Is 'nothing left over' (@(Get-ChildItem $Dir -Filter '*.new.exe').Name -join ' ') ''
@@ -164,6 +170,15 @@ jobs:
 
           # ---- the window. Buttons are found by their names through UI Automation, like a screen reader does
           function Theme($light) { Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' AppsUseLightTheme $light -Type DWord }
+          # Not by MainWindowTitle of the process: that can be a window of the input method
+          function Window($title) {
+            $h = [IntPtr]::Zero
+            while (($h = [Win]::FindWindowExW([IntPtr]::Zero, $h, '#32770', [NullString]::Value)) -ne [IntPtr]::Zero) {
+              $text = New-Object Text.StringBuilder 200
+              [Win]::GetWindowTextW($h, $text, 200) | Out-Null
+              if ([Win]::IsWindowVisible($h) -and "$text" -like $title) { return $h }
+            }
+          }
           function Shot($h, $file) {
             $r = New-Object Win+Rect
             [Win]::GetWindowRect($h, [ref]$r) | Out-Null
@@ -185,7 +200,7 @@ jobs:
           function Press($button, $file, $window = 'Setup') {
             $script:Found = $null
             Until "button '$button'" {
-              $script:Hwnd = (Get-Process | Where-Object MainWindowTitle -like "$Name $window*" | Select-Object -First 1).MainWindowHandle
+              $script:Hwnd = Window "$Name $window*"
               if (-not $script:Hwnd) { return $false }
               try {
                 $all = [Windows.Automation.AutomationElement]::FromHandle($script:Hwnd).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
@@ -207,7 +222,11 @@ jobs:
               "BAD  $_"
               $_.ScriptStackTrace
               try { Screen "stuck_$($title -replace '\W+', '_')" } catch { "no picture: $_" }
-              Get-Process | Where-Object MainWindowTitle -like "$Name *" | Stop-Process -Force
+              if ($h = Window "$Name *") {
+                $id = 0
+                [Win]::GetWindowThreadProcessId($h, [ref]$id) | Out-Null
+                Stop-Process -Id $id -Force
+              }
             }
             if ($script:Bad -gt $before) { Copy-Item "$Dir\Log" "$Out\log_$($title -replace '\W+', '_')" -Recurse -ErrorAction SilentlyContinue }
             '::endgroup::'
@@ -262,6 +281,7 @@ jobs:
             Wipe
             Is 'exit code' (Silent "$In\new.exe" '/S') 0
             Installed $New
+            Is 'start menu' (Shortcut $StartMenu).TargetPath "$Dir\tai-app.exe"
             Is 'Tai runs' (Tais).Count 0
             Start-Tai
             Is 'Tai starts' (Tais).Count 1
@@ -270,7 +290,7 @@ jobs:
             Wipe
             Theme 1
             $p = Go "$In\new.exe" '/NCRC'
-            Until 'the window' { Get-Process | Where-Object MainWindowTitle -like "$Name Setup*" }
+            Until 'the window' { Window "$Name Setup*" }
             Start-Sleep 1
             Screen 'screen_first'
             Press 'Install' 'first_1'
@@ -317,8 +337,37 @@ jobs:
             Start-Tai
             Is 'the old Tai starts' (Tais).Count 1
           }
+          Case 'program read by another one while Tai runs' {
+            Prepare $last
+            $reader = Go 'powershell' "-NoProfile -Command `"`$f = [IO.File]::Open('$Dir\tai-app.exe', 'Open', 'Read', 'Read'); Start-Sleep 900`""
+            try {
+              Until 'the other program has the file' { try { [IO.File]::Open("$Dir\tai-app.exe", 'Open', 'Write', 'ReadWrite').Close(); $false } catch { $true } }
+              Start-Tai
+              Is 'exit code, silent' (Silent "$In\new.exe" '/S') 2
+              Is 'the other program runs on' (-not $reader.HasExited) $true
+              Is 'the old Tai ended by itself' ((Log) -match 'Tai exited') $true
+              Until 'the old Tai runs again' { (Tais).Count -eq 1 }
+              Start-Sleep 5
+              $p = Go "$In\new.exe" '/NCRC'
+              Press 'Update'
+              Press 'Close' 'read_by_another'
+              Is 'exit code, window' (Code $p) 2
+              Is 'the other program runs on' (-not $reader.HasExited) $true
+              Until 'the old Tai runs again' { (Tais).Count -eq 1 }
+            } finally { if (-not $reader.HasExited) { $reader.Kill() } }
+            Is 'version' (Version) $last
+            Installed $last
+            Kept
+            Is 'no unclean end' ((Log) -match 'did not exit cleanly') $false
+            Is 'exit code afterwards' (Silent "$In\new.exe" '/S') 0
+            Installed $New
+          }
           Case 'uninstall, keep the records, install again' {
             Prepare 'new'
+            $link = Shortcut $Desktop
+            $link.TargetPath = "$Dir\tai-app.exe"
+            $link.Save()
+            Is 'shortcut on the desktop' (Test-Path $Desktop) $true
             Start-Tai
             Go "$Dir\uninstall.exe" '/NCRC' | Out-Null
             Press 'Uninstall' 'uninstall_1' 'Uninstall'
@@ -327,6 +376,8 @@ jobs:
             Is 'program' (Test-Path "$Dir\tai-app.exe") $false
             Is 'Windows lists' (Listed) ''
             Is 'starts with Windows' (Autostart) ''
+            Is 'start menu' (Test-Path $StartMenu) $false
+            Is 'shortcut on the desktop' (Test-Path $Desktop) $false
             Kept
             Is 'installed again' (Silent "$In\new.exe" '/S') 0
             Installed $New
@@ -339,6 +390,7 @@ jobs:
             Press 'Uninstall' 'uninstall_3' 'Uninstall'
             Press 'Close' 'uninstall_4' 'Uninstall'
             Is 'only the foreign file stays' (@(Get-ChildItem $Dir -Force -ErrorAction SilentlyContinue).Name -join ' ') 'mine.txt'
+            Is 'start menu' (Test-Path $StartMenu) $false
           }
           Case 'the folder is a link to another one' {
             Wipe

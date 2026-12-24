@@ -49,6 +49,7 @@ Var WantDesktop ; 1 = create the desktop shortcut (window only, /S and /P follow
 Var FromTai     ; 1 = started by Tai, which ends now
 Var WasRunning  ; 1 = Tai ran and this setup closed it
 Var TaiRuns     ; processes of Tai that run from the folder, -1 = not known
+Var TaiList     ; and which: RM_UNIQUE_PROCESS (process id, start time) of 12 bytes each, 0 = no memory yet
 Var OtherName   ; another program that has the exe open
 Var NewExe      ; open handle of the new exe until it is put in place
 Var NeedMb
@@ -551,11 +552,15 @@ FunctionEnd
 
 ; ---- the program that may be running
 
-; Who has the exe open: $TaiRuns and $OtherName.
+; Who has the exe open: $TaiRuns, $TaiList and $OtherName.
 Function ${un}FindUsers
   System::Store S
   StrCpy $TaiRuns -1
   StrCpy $OtherName ""
+  ${If} $TaiList P= 0
+    System::Alloc 384 ; for 32 of them
+    Pop $TaiList
+  ${EndIf}
   !insertmacro RestartManager_StartSession $RestartManagerSession
   ${If} $RestartManagerSession != ""
     !insertmacro RestartManager_RegisterFile $RestartManagerSession "$INSTDIR\${EXE}"
@@ -570,7 +575,8 @@ Function ${un}FindUsers
         StrLen $9 "\${EXE}"
         IntOp $9 0 - $9
         ${DoWhile} $2 > 0
-          System::Call '*$3(i .r4, i, i, &w256 .r5)'
+          System::Call '*$3(i .r4, i .R1, i .R2, &w256 .r5)'
+          StrCpy $R3 0
           StrCpy $7 ""
           ; PROCESS_QUERY_LIMITED_INFORMATION
           System::Call 'kernel32::OpenProcess(i 0x1000, i 0, i r4) p .r6'
@@ -580,12 +586,18 @@ Function ${un}FindUsers
           ${EndIf}
           StrCpy $8 $7 "" $9
           ${If} $8 == "\${EXE}"
-            IntOp $TaiRuns $TaiRuns + 1
+            StrCpy $R3 1
           ${ElseIf} $7 == ""
           ${AndIf} $5 == "${PRODUCTNAME}" ; of another user
-            IntOp $TaiRuns $TaiRuns + 1
+            StrCpy $R3 1
           ${ElseIf} $OtherName == ""
             StrCpy $OtherName $5
+          ${EndIf}
+          ${If} $R3 = 1
+            IntOp $R3 $TaiRuns * 12
+            IntPtrOp $R3 $TaiList + $R3
+            System::Call '*$R3(i r4, i R1, i R2)'
+            IntOp $TaiRuns $TaiRuns + 1
           ${EndIf}
           IntOp $3 $3 + 668
           IntOp $2 $2 - 1
@@ -625,6 +637,39 @@ Function ${un}WaitFree
   Pop $1
 FunctionEnd
 
+; Ask the processes in $TaiList to end, as Windows does when it shuts down; one that does not answer is ended. The stock
+; CheckIfAppIsRunning registers the file instead and so ends every program that has it open, also one that only reads it.
+; $Reason says why when Windows does not allow it.
+Function ${un}EndTai
+  System::Store S
+  !insertmacro RestartManager_StartSession $RestartManagerSession
+  ${If} $RestartManagerSession != ""
+    System::Call 'RSTRTMGR::RmRegisterResources(i $RestartManagerSession, i 0, p 0, i $TaiRuns, p $TaiList, i 0, p 0) i .r0'
+    ${If} $0 = 0
+      System::Call 'RSTRTMGR::RmGetList(i $RestartManagerSession, *i .r1, *i 0 r2, p 0, *i .r3) i .r0'
+      IntOp $3 $3 & ${RmRebootReasonPermissionDenied}
+      ${If} $3 <> 0 ; a Tai with more rights, or of another user
+        nsis_tauri_utils::StrReplace "$(noPermissionToCloseApp)" "{{product_name}}" "${PRODUCTNAME}"
+        Pop $Reason
+      ${Else}
+        System::Call 'RSTRTMGR::RmShutdown(i $RestartManagerSession, i ${RmForceShutdown}, p 0) i .r0'
+      ${EndIf}
+    ${EndIf}
+    !insertmacro RestartManager_EndSession $RestartManagerSession
+  ${EndIf}
+  System::Store L
+FunctionEnd
+
+; $Reason for an exe that cannot be replaced: who has it open.
+Function ${un}WhyInUse
+  Call ${un}FindUsers
+  StrCpy $Reason "$(ui_closeFirst)"
+  ${If} $TaiRuns = 0
+    StrCpy $Reason "$(ui_writeFailed)"
+    ${IfThen} $OtherName != "" ${|} StrCpy $Reason "$(ui_exeUsed)" ${|}
+  ${EndIf}
+FunctionEnd
+
 ; Close Tai, or stop here when the exe stays in use. Called from the sections.
 Function ${un}CloseTai
   StrCpy $Reason ""
@@ -646,26 +691,16 @@ Function ${un}CloseTai
   Call ${un}WaitFree
   ${IfThen} $0 = 1 ${|} Return ${|}
 
-  ; Another program that only reads the file is not closed
+  ; Another program that has the file open is not closed
   Call ${un}FindUsers
-  ${If} $TaiRuns <> 0
-    SetDetailsPrint textonly
-    ; $PassiveMode: without a question
-    StrCpy $R9 $PassiveMode
-    StrCpy $PassiveMode 1
-    !insertmacro CheckIfAppIsRunning "$INSTDIR\${EXE}" "${PRODUCTNAME}"
-    StrCpy $PassiveMode $R9
-    SetDetailsPrint none
+  ${If} $TaiRuns > 0
+    Call ${un}EndTai
+    ${IfThen} $Reason != "" ${|} Abort ${|}
   ${EndIf}
   StrCpy $0 50
   Call ${un}WaitFree
   ${IfThen} $0 = 1 ${|} Return ${|}
-  Call ${un}FindUsers
-  StrCpy $Reason "$(ui_closeFirst)"
-  ${If} $TaiRuns = 0
-    StrCpy $Reason "$(ui_writeFailed)"
-    ${IfThen} $OtherName != "" ${|} StrCpy $Reason "$(ui_exeUsed)" ${|}
-  ${EndIf}
+  Call ${un}WhyInUse
   Abort
 FunctionEnd
 
@@ -807,6 +842,10 @@ FunctionEnd
 ; ---- setup ------------------------------------------------------------------------------------------------------
 
 Function .onGUIEnd
+  ; Variables of the stock CheckIfAppIsRunning, which EndTai replaces: named once, or makensis warns
+  StrCpy $AppRunningMessage ""
+  StrCpy $AppRunningPrompt ""
+  StrCpy $FailedToKillAppMessage ""
   System::Call 'gdiplus::GdiplusShutdown(p $GdiToken)'
 FunctionEnd
 Function un.onGUIEnd
@@ -999,7 +1038,7 @@ Function PickFolder
     ${If} $2 = 0
       System::Call '$4->5(i 0x80058000, *p .r5) i .r2' ; GetDisplayName: SIGDN_FILESYSPATH
       ${If} $2 = 0
-        System::Call '*$5(&w${NSIS_MAX_STRLEN} .r0)'
+        System::Call 'kernel32::lstrcpynW(w .r0, p r5, i ${NSIS_MAX_STRLEN})'
         System::Call 'ole32::CoTaskMemFree(p r5)'
       ${EndIf}
       System::Call '$4->2() i'
@@ -1092,7 +1131,19 @@ FunctionEnd
   StrCpy $Reason "$(ui_writeFailed)"
   ; Silent: NSIS would show a message box of its own. When it stops here, LeaveProgress sets this back.
   SetSilent silent
+  ; Tai cleans up such a file some time after its start. A handle that does not share deleting keeps it there, already
+  ; while "File" writes: GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, CREATE_ALWAYS
+  System::Call 'kernel32::CreateFileW(w "$INSTDIR\${NEW_EXE}", i 0x80000000, i 3, p 0, i 2, i 0, p 0) p .s'
+  Pop $NewExe
+  ${IfThen} $NewExe P= -1 ${|} StrCpy $NewExe "" ${|}
   File "/oname=${NEW_EXE}" "${MAINBINARYSRCPATH}"
+  Push "$INSTDIR\${NEW_EXE}"
+  Call LockAndFlush
+  ${IfThen} $0 = 0 ${|} Abort ${|}
+  ${If} $NewExe != ""
+    System::Call 'kernel32::CloseHandle(p $NewExe)'
+  ${EndIf}
+  StrCpy $NewExe $0
   ClearErrors
   WriteUninstaller "$INSTDIR\${NEW_UNINSTALLER}"
   ${IfThen} ${Errors} ${|} Abort ${|}
@@ -1101,19 +1152,12 @@ FunctionEnd
   Call LockAndFlush
   ${IfThen} $0 = 0 ${|} Abort ${|}
   System::Call 'kernel32::CloseHandle(p r0)'
-  ; Kept open: Tai cleans up such a file some time after its start
-  Push "$INSTDIR\${NEW_EXE}"
-  Call LockAndFlush
-  ${IfThen} $0 = 0 ${|} Abort ${|}
-  StrCpy $NewExe $0
 
   Call CloseTai
 
   SetDetailsPrint textonly
   DetailPrint "$(ui_copying)"
   SetDetailsPrint none
-  System::Call 'kernel32::CloseHandle(p $NewExe)'
-  StrCpy $NewExe ""
   StrCpy $Reason "$(ui_writeFailed)"
   StrCpy $1 "${NEW_UNINSTALLER}"
   StrCpy $2 "uninstall.exe"
@@ -1121,8 +1165,17 @@ FunctionEnd
   ${IfThen} $0 = 0 ${|} Abort ${|}
   StrCpy $1 "${NEW_EXE}"
   StrCpy $2 "${EXE}"
+  ; Not earlier: without the handle others can delete the file
+  System::Call 'kernel32::CloseHandle(p $NewExe)'
+  StrCpy $NewExe ""
   Call Swap
-  ${IfThen} $0 = 0 ${|} Abort ${|}
+  ${If} $0 = 0
+    ; A program that lets others write to the file is in the way only here
+    ${If} ${FileExists} "$INSTDIR\${EXE}"
+      Call WhyInUse
+    ${EndIf}
+    Abort
+  ${EndIf}
   StrCpy $Reason ""
 !macroend
 
@@ -1225,6 +1278,26 @@ Function un.OnRemove
   Pop $0
   SendMessage $Check ${BM_GETCHECK} 0 0 $DeleteAppDataCheckboxState
   SendMessage $HWNDPARENT ${WM_OUTER_NEXT} 1 0
+FunctionEnd
+
+; uninstall.exe starts a copy of itself in the temporary folder, which is what runs here, and then ends. On a busy PC that
+; takes longer than the copy needs to get this far, and a file that runs cannot be deleted.
+Function un.DropRemover
+  Push $0
+  StrCpy $0 50
+  ${IfThen} $EXEPATH == "$INSTDIR\uninstall.exe" ${|} StrCpy $0 1 ${|} ; started with "_?=": no copy, this is the file itself
+  ${Do}
+    ClearErrors
+    Delete "$INSTDIR\uninstall.exe"
+    IntOp $0 $0 - 1
+    ${IfNot} ${Errors}
+    ${OrIf} $0 <= 0
+      ${ExitDo}
+    ${EndIf}
+    Sleep 100
+  ${Loop}
+  ClearErrors
+  Pop $0
 FunctionEnd
 
 Function un.AfterFailure
