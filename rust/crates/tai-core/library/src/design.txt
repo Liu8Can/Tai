@@ -50,6 +50,18 @@ KaKa; Glyphs | | ask
 Fireworks; Freehand | | need adobe/macromedia
 Sketchbook | | need autodesk/sketchbook, inc/sketchbook inc/draw/paint
 Linearity; Seashore; Portraiture; PixelStudio; CameraControl | | need vector/curve/photo/image/imagenomic/nikon/canon/sony/digicam/pixel art/draw
+azdrawing2; azpainter2_en; birdfont; caesium image compressor; converseen; designcraft; drawpile; dougi; dim2clear; final2x; foto-mosaik-edda
+rapid-mosaic; figcraft; ac_gui; galebrowse; geminiwatermarktool; gmic_qt; glaxnimate; godsvg; imbatch; inpaint; icat; jexiftoolgui; exiftoolgui
+exiftoolgui_x64; kritarunner; lazpaint; libresprite; localsqueeze; lightcraft; lutgen-studio; nexusfont; fontmassive; fontmassive64; nip2; nip4
+vipsdisp; photocraft; photodemon; photoflare; photofiltre7; photofiltre11; pixbuilder; pixieditor; pixzip lite; pngyu; pnggauntlet; pngoptimizer
+tweakpng; tinygui; tinyimageprocessor; picsharp; rapidraw; rawalchemy; rawviewer; realesrgan-gui; resizem; rimage_gui; rickrack; showfoto
+stphmkrpro_e; stphmkre; tweakstyle; cupscale; vectorcraft; waifu2x-caffe; waifu2x-extension-gui; waifu2x_snowshell; xl-converter; xnconvert; xnresize
+| clip studio paint; faststone photo resizer; fotosizer; PhotoFiltre 7; PhotoFiltre 11; Caesium Image Compressor; ImBatch; G'MIC-Qt; Anime4KCPP
+| ExifToolGUI; Radical Image Optimization Tool; waifu2x-Extension-GUI; waifu2x - Snowshell; NVIDIA ICAT; StereoPhoto Maker; Raw Alchemy Studio
+| XnConvert; XnResize; Nexus Font; FontMassive; BirdFont
+laigter
+| dragonframe; fontviewok; Synfig Studio; iFonts字体助手
+ansel; milton; pinga; pinta; triangula | Triangula | ask
 
 [design.image sites]
 figma.com pixso.cn pixso.net mastergo.com js.design lanhuapp.com sketch.com framer.com zeplin.io penpot.app modao.cc mockplus.cn mockplus.com
@@ -58,7 +70,12 @@ chuangkit.com designkit.com x-design.com meitu.com photopea.com ps.gaoding.com u
 photokit.com polarr.com remove.bg picwish.com picwish.cn koukoutu.com tinypng.com tinypng.cn squoosh.app upscale.media bigjpg.com waifu2x.udp.jp
 adobe.com express.adobe.com photoshop.com lightroom.adobe.com webflow.com wix.com squarespace.com vectorizer.ai vectormagic.com svgrepo.com coolors.co
 color.adobe.com colorhunt.co peise.net zhongguose.com nipponcolors.com iloveimg.com iloveimg.cn tuhu.com? 818ps.com isheji.com eqxiu.com maka.im
-rabbitpre.com
+rabbitpre.com canva.site sketch.cloud photoroom.com pixelcut.ai app.pixelcut.ai clipdrop.co cleanup.pictures slazzer.com removal.ai erase.bg
+photo-kako.com peko-step.com bannerkoubou.com ibispaint.com clipstudio.net clip-studio.com tips.clip-studio.com assets.clip-studio.com
+medibangpaint.com krita.org gimp.org inkscape.org affinity.serif.com affinity.studio coreldraw.com corel.com procreate.com getpaint.net pixilart.com
+piskelapp.com lospec.com aseprite.org sketch.io magma.com jspaint.app kleki.com quickposes.com line-of-action.com posemaniacs.com wacom.com
+wacom.com.cn xp-pen.com huion.com huion.cn pixian.ai readymag.com cargo.site carrd.co strikingly.com jimdo.com jimdofree.com webnode.com spline.design
+rive.app
 
 [design.av apps]
 JianyingPro; CapCut | 剪映专业版; 剪映
@@ -137,6 +154,23 @@ Addictive | | need xln/drums/keys
 VideoEditor; MovieMaker; MusicMaker; MusicStudio; SoundBridge; SmartRender; XStudio; VStudio | | need magix/movavi/corel/ulead/microsoft/windows live/apowersoft/wondershare/tmpgenc/pegasys/讯飞/iflytek/网易/netease/soundbridge llc
 Transcribe | | need seventh string
 MainStage | | need apple/logic
+aaxaudioconverter; aimpac; aimpate; audiobookconverter; audacity4; audmes; anto-ui; autosubsync; avspmod; butterflow-ui; cdex; clever ffmpeg gui
+cueripper; cuetools; cueaxis; danmakufactory; danmakufactory_flutter; dgdemuxgui; effectcraft; famistudio; famitracker; dn-famitracker; fastflix
+ffbatch; ffmetrics; ffmpegaudioencoder; ffmpegfreeui; ffqueue; ffstudio; filmcraft; fixcue; ft2-clone; ft2-clone-win64; fairymusicbox; m4a_converter
+gmkvextractgui; gyroflow; ifme; jjazzlab64; jmkvpropedit; joinersplitter; karlyriceditor; lamexp-portable; lamedropxpd; lddc; lsmash-gui-2; lrcget
+mai.gif; mediamux; mediainfonet; mediainfoxp; melodfy; metatogger; midisheetmusic; milkytracker; mixxx; mkv muxing batch gui; mkvmergebatcher
+monkey's audio; mp3rgui; musictag; minecraft note block studio; musicbrainz-picard; ncmdump-gui; nmkoder; notenoughav1encodes; ntsc-rs-launcher
+oggdropxpd; onetagger; openconverter; owlplug; audioextractor64; audioextractor
+| free m4a to mp3 converter; Exact Audio Copy; FFmpeg Batch; FFmpegFreeUI; Clever FFmpeg; NEAV1E; L-SMASH Muxer GUI; MusicBrainz Picard; MediaInfo.NET
+| Pazera Free Audio Extractor; Fasttracker II clone; Furnace Chiptune Tracker; MKV Muxing Batch GUI; Karaoke Lyric Editor; CUETools; DanmakuFactory
+| ntsc-rs; JJazzLab
+plugdata; pytranscriber; rav1e_gui; rmaa6; schismtracker; scide; x264_launcher_portable; smartsub; sonic visualiser; sonic-pi; spleetergui; stemdeck
+sunvox; subsync; sub_db; gui-subtrans; tageditor; tagscan; tern-subtitle file translator; timw32g; tscuttergui; ttsvoicewizard; tts-vue; vidcoder
+vidcutter; video_fusion; videosubfinderwxw; videosubfinderwxw_intel; videothumbnailsmaker; vidiot; vivictpp; vitomu; voicebox; voicestudio; vsedit
+whispersubtranslate; winlame; wolfcut-desktop; ytsubconverter; zipideo; 163musiclyrics; 大拍档剪辑助手; albumart; kid3
+| pure data; simple x264 launcher; subtitles database; rekordbox; virtualdj; coeiroink; VideoSubFinder; VapourSynth Editor; SuperCollider IDE
+| 163MusicLyrics; Sonic Visualiser; SpleeterGUI; 视频硬字幕提取; Smartsub; SunVox; VidCoder; Tagscanner; WavePad 音频编辑软件; Cakewalk by BandLab
+anto; furnace; hydrogen; picard | | ask
 
 [design.av sites]
 jianying.com capcut.com capcut.cn clipchamp.com descript.com veed.io kapwing.com invideo.io flexclip.com filmora.wondershare.com wondershare.cn
@@ -150,7 +184,16 @@ subtitletools.com subtitle-edit.com happyscribe.com rev.com otter.ai sonix.ai tr
 ziflow.com fenzhen.com vcinema.cn cinema5d.com cined.com nofilmschool.com premiumbeat.com premierepro.net videocopilot.net aescripts.com
 motionscience.tv schoolofmotion.com greyscalegorilla.com redgiant.com borisfx.com mographplus.com videomaker.com provideocoalition.com larryjordan.com
 motionworks.net toolfarm.com lesterbanks.com fxguide.com 51render.com magicmusicvisuals.com handbrake.fr shotcut.org kdenlive.org openshot.org
-ffmpeg.org losslesscut.app avidemux.org videohelp.com doom9.org aegisub.org mediaarea.net pcfreetime.com
+ffmpeg.org losslesscut.app avidemux.org videohelp.com doom9.org aegisub.org mediaarea.net pcfreetime.com vegascreativesoftware.com kinemaster.com
+inshot.com wevideo.com animoto.com renderforest.com panzoid.com placeit.net vyond.com animaker.com biteable.com murf.ai play.ht lovo.ai ttsmp3.com
+freetts.com voicemaker.in fakeyou.com uberduck.ai resemble.ai vocalremover.org lalal.ai moises.ai studio.moises.ai mvsep.com x-minus.pro auphonic.com
+podcast.adobe.com cleanvoice.ai krisp.ai cakewalk.com reaper.fm avid.com my.avid.com reasonstudios.com bitwig.com renoise.com lmms.io audacityteam.org
+ardour.org tracktion.com celemony.com antarestech.com spitfireaudio.com output.com cymatics.fm tracklib.com beatstars.com airbit.com beatport.com
+traxsource.com junodownload.com bpmsupreme.com djcity.com serato.com rekordbox.com pioneerdj.com alphatheta.com virtualdj.com motionelements.com
+uppbeat.io bensound.com incompetech.com dova-s.jp maou.audio soundeffect-lab.info otologic.jp pocket-se.info tosound.com tabs.ultimate-guitar.com
+chordify.net chordu.com e-chords.com flat.io noteflight.com sheetmusicplus.com sheetmusicdirect.com musicnotes.com 8notes.com imslp.org
+free-scores.com print-gakufu.com piascore.com store.piascore.com ufret.jp j-total.net chordwiki.org ja.chordwiki.org sonicwire.com chordtela.com
+dochord.com lacuerda.net acordes.lacuerda.net
 
 [design.live apps]
 # Streaming programs
@@ -191,11 +234,19 @@ Krisp | | need live/录播/bili/rec/直播/cap/biliup/twitch/nvidia/broadcast/vo
 # Longer names that several products share
 ControlCenter; GameCapture | | need elgato/corsair
 MixItUp | | need stream/saviorxtanren
+bililive-tools; bililive-go; lar 直播自动录制; lsar; bilibililiverecorddownloader; fideo; gif123; meldstudio; streamlabs chatbot
+| obs classic; camstudio; bilibili直播姬; 虎牙直播伴侣; 视频号直播伴侣; meld studio; elgato camera hub; camo studio; Elgato Stream Deck; Fideo
+swyh; swyh-rs
+| Stream What You Hear (SWYH)
+recordly; chatty; opentrack | | ask
 
 [design.live sites]
 streamlabs.com streamelements.com obsproject.com restream.io streamyard.com link.bilibili.com dashboard.twitch.tv studio.obsproject.com xsplit.com
 vmix.com streamer.bot nightbot.tv botrix.live tikfinity.zerody.one vtubestudio.com denchisoft.com loom.com medal.tv streamscharts.com sullygnome.com
-twitchtracker.com
+twitchtracker.com vdo.ninja prismlive.com elgato.com marketplace.elgato.com own3d.tv streamladder.com crossclip.streamlabs.com outplayed.tv
+bandicam.com bandicam.cn techsmith.com screenpal.com screencast.com screencastify.com screenrec.com vidyard.com share.vidyard.com tella.tv
+riverside.fm riverside.com squadcast.fm castr.com castr.io dacast.com pretzel.rocks donationalerts.com donationalerts.ru donatello.to donatepay.ru
+tipply.pl wizebot.tv fossabot.com gyazo.com
 
 [design.3d apps]
 blender; blender-launcher; bforartists
@@ -225,11 +276,17 @@ CubismViewer; Live2D; Wwise; WwiseLauncher; fmodstudio; EvkEditor
 | Audiokinetic Launcher; FMOD Studio; 橙光; 橙光制作工具; 米哈游千星奇域; 唤境; 唤境引擎
 Twine; Spine | | ask
 # 2D animation
-HarmonyPremium; HarmonyEssentials; StoryboardPro; TVPaint; OpenToonz; Tahoma2D; Pencil2D; synfigstudio; VideoScribe; Powtoon; LottieFiles
+HarmonyPremium; HarmonyEssentials; StoryboardPro; TVPaint; OpenToonz; Tahoma2D; Pencil2D; VideoScribe; Powtoon; LottieFiles
 | Toon Boom Harmony; Storyboard Pro; Adobe Animate; Moho Pro; Moho Pro 14; Anime Studio; TVPaint Animation 11; TVPaint Animation 12 Pro
 | Cartoon Animator; CrazyTalk Animator; 皮影客; 优动画
 Synfig; Vyond; Toonly; Doodly
 Harmony; Animate; Flash; Moho; CTA5; CTA4; Rive | 来画 | need harmony/toon/story/animate/adobe/flash/macromedia/moho/anime/smith/tvpaint/tahoma/pencil/synfig/cartoon/reallusion/crazy/vyond/doodly/scribe/powtoon/rive/lottie/皮影/来画/动画/toon boom/rive, inc
+effekseer; f3d; fspy; fstl; mine-imator; material_maker; materialcraft; texturecraft; nifskope; pvengine64; pvengine32-sse2; spacescape; tixl
+vengi-voxedit; vengi-voxconvertui; blender launcher; gpupad; godot-mono; godotmanager; godothub; godots; gb-studio; agseditor; dualityeditor
+neoaxis.launcher; nunustudio; webgal_terre
+| makehuman; hython; gb studio; 橙光文字游戏制作工具; POV-Ray; Vengi VoxConvert; Vengi VoxEdit; Material Maker; TiXL; Mine-imator; Agisoft Metashape Professional
+| Agisoft Metashape Standard; Blender Launcher; Adventure Game Studio; NeoAxis Engine; WebGAL Terre
+mayo; shadered; superpowers | | ask
 
 [design.3d sites]
 blender.org docs.blender.org blendermarket.com superhivemarket.com blendswap.com blenderartists.org blenderco.cn blendercn.com sketchfab.com
@@ -239,7 +296,13 @@ vroid.com hub.vroid.com sidefx.com maxon.net otoy.com chaos.com lumion.com d5ren
 zbrushcentral.com pixologic.com cgboost.com cgcookie.com 80.lv gameartisans.org unity.com unity3d.com unity.cn docs.unity3d.com assetstore.unity.com
 learn.unity.com unrealengine.com dev.epicgames.com docs.unrealengine.com forums.unrealengine.com godotengine.org gamemaker.io rpgmakerweb.com rpg.blue
 cocos.com! docs.cocos.com gdevelop.io construct.net defold.com renpy.org spine.esotericsoftware.com esotericsoftware.com live2d.com live2d.com.cn
-gamedev.net gamedeveloper.com indienova.com gameres.com gad.qq.com gwb.tencent.com manew.com kenney.nl opengameart.org create.roblox.com
+gamedev.net gamedeveloper.com indienova.com gameres.com gad.qq.com gwb.tencent.com manew.com kenney.nl opengameart.org create.roblox.com cgpersia.com
+models-resource.com spriters-resource.com sounds-resource.com hum3d.com 3dexport.com 3docean.net 3ddd.ru cubebrush.co thegnomonworkshop.com
+blenderkit.com blender.stackexchange.com blender.community devtalk.blender.org projects.blender.org extensions.blender.org foundry.com
+marvelousdesigner.com clo3d.com clo-set.com 3d.nicovideo.jp vectary.com clara.io blockbench.net web.blockbench.net discussions.unity.com
+forum.unity.com cloud.unity.com dashboard.unity3d.com play.unity.com id.unity.com docs.godotengine.org forum.godotengine.org godotshaders.com
+gamefromscratch.com gamedev.stackexchange.com gamedev.tv gamedevmarket.net rpgmakerofficial.com rpgmaker.net tkool.jp plicy.net freem.ne.jp
+novelgame.jp gbstudio.dev lexaloffle.com tic80.com scirra.com powtoon.com
 
 [design.cad apps]
 # CAD drawing
@@ -311,6 +374,11 @@ Workbench | | need ansys
 InTouch | | need wonderware/aveva/schneider
 VisionPro | | need cognex
 AutoShop | | need inovance/汇川/plc
+cadcraft; dune3d; diylc; freerouting; gerbview; horizon-eda; ngspice; ngspice_con; qucs-s; seex; odafileconverter; ugsplatform64; coppeliasim
+marble-qt; sumo-gui; netedit; sweethome3d-windows-x64; sweethome3d-windows-x86
+| librepcb; lcedapro; brl-cad; halot box; mattercontrol; laserweb; carbide create; meshcam; webots; CAD迷你看图; 立创EDA专业版; DIY Layout Creator; Horizon EDA
+| Saturn PCB Toolkit; ODA File Converter; CoppeliaSim; 奥维互动地图浏览器; LocaSpace Viewer; 水经注万能地图下载器
+saturn | | ask
 
 [design.cad sites]
 misumi.com.cn misumi-ec.com misumi.com mcmaster.com grabcad.com traceparts.com traceparts.cn partcommunity.com 3dcontentcentral.com
@@ -339,7 +407,19 @@ rcgroups.com 5imx.com moz8.com diydrones.com ardupilot.org betaflight.com jlc3dp
 klipper3d.org voron3d.com vorondesign.com mydigit.cn crystalradio.cn mydigit.net dianyuan.com diyeva.com ifixit.com ifixit.cn eleccircuit.com
 electroschematics.com hackerspaces.org badcaps.net repairclinic.com radiomuseum.org 520101.com iteadstudio.com geek-workshop.com
 arduino.stackexchange.com raspberrypi.stackexchange.com electronics.stackexchange.com diyaudio.com hifidiy.net headfonia.com jdbbs.com st.com
-amobbs.com elecfans.com eeworld.com.cn 21ic.com openedv.com espressif.com arm.com eevblog.com raspberrypi.com raspberrypi.org
+amobbs.com elecfans.com eeworld.com.cn 21ic.com openedv.com espressif.com arm.com eevblog.com raspberrypi.com raspberrypi.org cad.onshape.com
+mastercam.com freecad.org wiki.freecad.org openscad.org librecad.org qcad.org draftsight.com bricsys.com nanocad.com nanocad.ru ascon.ru cadforum.cz
+hubs.com xometry.com xometry.eu protolabs.com sculpteo.com shapeways.com stlfinder.com makeronline.com elegoo.com store.anycubic.com
+store.creality.com qidi3d.com flashforge.com raise3d.com formlabs.com sovol3d.com octoprint.org orcaslicer.com help.prusa3d.com wiki.bambulab.com
+store.bambulab.com us.store.bambulab.com jp.store.bambulab.com reichelt.de tme.eu botland.com.pl pimoroni.com thepihut.com akizukidenshi.com
+switch-science.com marutsu.co.jp chip1stop.com digikey.jp digikey.de digikey.in mouser.jp mouser.de mouser.in forum.arduino.cc docs.arduino.cc
+app.arduino.cc esp32.com docs.espressif.com randomnerdtutorials.com lastminuteengineers.com learn.adafruit.com learn.sparkfun.com wiki.seeedstudio.com
+wiki.dfrobot.com micropython.org circuitpython.org platformio.org docs.platformio.org elektroda.pl elektroda.com mikrocontroller.net
+electro-tech-online.com forum.allaboutcircuits.com e2e.ti.com community.st.com community.nxp.com edn.com electronicdesign.com eetimes.com embedded.com
+ultralibrarian.com snapeda.com octopart.com findchips.com multisim.com circuitlab.com doc.arcgis.com desktop.arcgis.com pro.arcgis.com
+developers.arcgis.com community.esri.com gis.stackexchange.com naturalearthdata.com wiki.openstreetmap.org maptiler.com cesium.com ion.cesium.com
+felt.com kepler.gl mapshaper.org overpass-turbo.eu gisgeography.com archinect.com world-architects.com architecturalrecord.com architecturephoto.net
+bustler.net architonic.com vectorworks.net trimble.com sweethome3d.com roomstyler.com cedreo.com floorplancreator.net magicplan.app
 
 [design.assets apps]
 # Material libraries
@@ -362,3 +442,16 @@ hdqwalls.com aigei.com vjshi.com xinpianchang.com? mixkit.co videvo.net coverr.c
 themeforest.net graphicriver.net audiojungle.net motionarray.com storyblocks.com artgrid.io artlist.io epidemicsound.com freesound.org zapsplat.com
 soundsnap.com ear0.com sc.chinaz.com newcger.com 100font.com fonts.google.com dafont.com fontspace.com fontsquirrel.com myfonts.com hellofont.cn
 fonts.net.cn foundertype.com fonts.adobe.com 17font.com zitijia.com ziti.net.cn qiuziti.com maoken.com 3dsky.org gsv.com archive3d.net free3d.com
+lookae.com gfxcamp.com cgown.com 0daymusic.org pinterest.de pinterest.fr pinterest.es pinterest.it pinterest.com.mx pinterest.com.au pinterest.pt
+pinterest.at pinterest.ch pinterest.nz pinterest.se pinterest.ie pinterest.cl pinterest.ph pinterest.co.kr br.pinterest.com in.pinterest.com
+id.pinterest.com ru.pinterest.com tr.pinterest.com es.pinterest.com kr.pinterest.com de.pinterest.com fr.pinterest.com it.pinterest.com
+jp.pinterest.com pin.it! creativemarket.com creativefabrica.com designbundles.net fontbundles.net ui8.net uplabs.com pngwing.com pngegg.com
+cleanpng.com stickpng.com pngimg.com seekpng.com publicdomainvectors.org openclipart.org pixnio.com rawpixel.com kaboompics.com picjumbo.com
+morguefile.com freeimages.com reshot.com lifeofpix.com nappy.co stocksy.com eyeem.com videezy.com 1001fonts.com fontesk.com befonts.com urbanfonts.com
+fontshare.com fontmeme.com whatfontis.com typewolf.com fonts.com morisawa.co.jp fontke.com fontspring.com izihun.com likefont.com irasutoya.com
+ac-illust.com photo-ac.com silhouette-ac.com pakutaso.com pixta.jp soco-st.com tyoudoii-illust.com loosedrawing.com icooon-mono.com frame-illust.com
+photosku.com o-dan.net tympanus.net onepagelove.com itsnicethat.com creativebloq.com creativeboom.com abduzeedo.com underconsideration.com
+logobook.com logolounge.com seeklogo.com worldvectorlogo.com 1000logos.net logos-world.net vectorlogo.zone brandfetch.com stock.tuchong.com
+foodiesfeed.com logosc.cn uugai.com looka.com hatchful.shopify.com tailorbrands.com freelogodesign.org namelix.com brandmark.io cndesign.com
+remixicon.com heroicons.com lucide.dev tabler.io phosphoricons.com simpleicons.org icon-icons.com iconmonstr.com iconify.design
+icon-sets.iconify.design mihuashi.com patternbank.com stock.xinpianchang.com gettyimages.hk

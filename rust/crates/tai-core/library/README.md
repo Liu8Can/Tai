@@ -1,7 +1,7 @@
 # The category library
 
 Tai can sort programs and websites into categories by itself. What it knows for that is in this folder: names of programs and
-domains of websites, written by hand, each with one of 49 classes. Tai never goes online for it.
+domains of websites, written by hand, each with one of 59 classes. Tai never goes online for it.
 
 `tai-library.txt` is the file that becomes part of Tai. It is built, so do not edit it. Edit the other files and run
 
@@ -13,7 +13,7 @@ python tools/check.py     # the cases in cases.txt, and whether every entry can 
 | File | Content |
 |---|---|
 | `src/*.txt` | the entries, one file per category |
-| `taxonomy.txt` | the 13 categories and 49 classes: ids, names, colours, icons |
+| `taxonomy.txt` | the 14 categories and 59 classes: ids, names, colours, icons |
 | `presets.txt` | the sets of categories to choose from, and the classes that can be shown as a category of their own |
 | `shared.txt` | names that belong to products of several classes, and the class to suggest |
 | `weak.txt` | file names that are plain words: the build refuses them without a required word |
@@ -65,9 +65,11 @@ and `notgames` (programs with a short or shared name that launchers sell too).
 An entry of the wrong kind stops the build with a message: a name that is listed twice, a plain word without a required word, a
 name in several classes that `shared.txt` does not know, a blocked domain, and more.
 
-**What does not get in**: adult sites, torrent sites, shadow libraries, sites with unlicensed comics, novels or films,
-and sites with cracked software. A domain
-that `blocked.txt` does not know yet is added with `python tools/build.py --block <domain>`.
+**What does not get in**: torrent sites, shadow libraries, and sites with unlicensed comics, novels, films or music. A domain that
+`blocked.txt` does not know yet is added with `python tools/build.py --block <domain>`.
+
+Adult sites and programs get in, in `adult`. Left out are names that point to minors, animals or hidden cameras, and sites with
+leaked or faked pictures of real people.
 
 ## Order of the look-up
 
@@ -175,7 +177,7 @@ made for one subject goes with the subject.
 | `design.av` | video editing, sound, making music, subtitles, conversion | players: `media.video`, `media.music` |
 | `design.live` | one's own stream, screen recording, helpers for camera and microphone | watching streams: `media.live` |
 | `design.3d` | modelling, rendering, animation, game engines | playing a finished game: `game.play` |
-| `design.cad` | CAD, BIM, circuits and electronics, 3D printing, simulation, GIS | statistics and computing: `dev.data`. Smart home: `life.service` |
+| `design.cad` | CAD, BIM, circuits and electronics, 3D printing, simulation, GIS | statistics and computing: `dev.data`. Smart home: `life.home` |
 | `design.assets` | stock images, fonts, icons, templates, galleries for designers | general social networks: `social.feed` |
 | **comm** 沟通会议 | | |
 | `comm.chat` | personal messengers | articles on `mp.weixin.qq.com`: `social.news` |
@@ -186,26 +188,31 @@ made for one subject goes with the subject.
 | `learn.course` | online courses, school tools, exams, flashcards, languages, programming judges, learning sites for children | video sites stay in `media.video`, even if a lesson is watched there |
 | `learn.ref` | dictionaries, quick translation, encyclopedias, web archives | game wikis: `game.info` |
 | `learn.paper` | journals, paper search, submission systems, reference managers, laboratory software | general statistics: `dev.data` |
-| `learn.pro` | for lawyers, doctors and others: laws, judgments, patents, company records, medical imaging | health sites for patients: `life.service` |
+| `learn.pro` | for lawyers, doctors and others: laws, judgments, patents, company records, medical imaging | health sites for patients: `life.health` |
 | **ai** AI 助手 | | |
 | `ai.chat` | assistants one talks to | AI inside another product stays with that product. AI coding IDEs: `dev.code` |
 | `ai.model` | model hubs, consoles, local models, image and video generators | photo editors with an AI function: `design.image` |
 | **media** 影音阅读 | | |
-| `media.video` | video sites, players, short videos, film databases | creator centres: `office.publish` |
+| `media.video` | video sites, players, short videos, film databases | creator centres: `office.publish`. Adult sites of every kind: `adult` |
 | `media.live` | watching streams | one's own stream: `design.live` |
 | `media.music` | music, radio, podcasts, audio books | making music: `design.av` |
 | `media.read` | novels, comics, e-books | papers: `learn.paper`. Office documents: `office.docs` |
 | **game** 游戏 | | |
 | `game.play` | games, browser games, emulators for games or phones | other software bought on Steam goes to its own class |
-| `game.hub` | launchers, stores, mods, trainers, accelerators, item trading | general VPN programs: `system.remote` |
+| `game.hub` | launchers, stores, downloads of games, mods, trainers, accelerators, item trading | general VPN programs: `system.remote` |
 | `game.info` | news, guides, wikis and forums about games | watching game streams: `media.live`. A wiki about a film or a comic goes with that: `media.video`, `media.read` |
+| `game.bet` | betting, casinos, lotteries, poker | sport results without betting: `social.sport` |
 | **social** 社区资讯 | | |
 | `social.feed` | social networks and general forums | forums about one subject go with the subject: games, code, electronics |
-| `social.news` | news, general business news, sport results, articles, feed readers | news about markets and prices: `finance.market` |
+| `social.news` | news, general business news, articles, feed readers | news about markets and prices: `finance.market` |
+| `social.sport` | sport news, results, leagues and clubs | betting: `game.bet`. One's own training: `life.health` |
 | **life** 生活购物 | | |
-| `life.shop` | shops, second hand, price comparison, makers' product sites | seller desks: `office.shop` |
+| `life.shop` | shops, second hand, price comparison, makers' product sites, tickets for shows | seller desks: `office.shop` |
 | `life.travel` | tickets, hotels, timetables, maps | GIS programs: `design.cad` |
-| `life.service` | food delivery, weather, parcels, housing, cars, smart home, health for patients, sport, advice for parents | reference for doctors: `learn.pro` |
+| `life.home` | looking for a home, furnishing, smart home | hotels: `life.travel`. Plans and CAD: `design.cad` |
+| `life.auto` | cars and motorcycles: news, prices, makers, owners | taxis and maps: `life.travel` |
+| `life.health` | health for patients, hospitals, medicine, training, diet | reference for doctors: `learn.pro` |
+| `life.service` | food delivery, recipes, weather, parcels, telephone companies, family trees, dating, faith, advice for parents | dating only for sex: `adult.social` |
 | `life.gov` | public offices, visas, tenders | tax: `finance.books`. Courts, laws and patents: `learn.pro` |
 | `life.job` | job boards, application pages, freelance marketplaces | tools of recruiters: `office.manage` |
 | **finance** 金融财务 | | |
@@ -220,3 +227,9 @@ made for one subject goes with the subject.
 | **web** 浏览搜索 | | |
 | `web.browser` | browsers | browsers for shop accounts, such as 紫鸟浏览器: `office.shop` |
 | `web.search` | search engines, portals, start pages | image search for designers, paper search: with their subject |
+| **adult** 成人内容 | | |
+| `adult.video` | adult video sites, their databases and the programs that sort such videos | |
+| `adult.comic` | adult pictures and comics, and programs to read or fetch them | comics for everybody: `media.read` |
+| `adult.text` | adult stories and audio | |
+| `adult.game` | adult games, and shops and forums for them | games for everybody, even with an age limit for violence: `game` |
+| `adult.social` | live shows, pages of creators, forums, dating only for sex | sites with adult pages among many others: with their main subject, such as `social.feed` |

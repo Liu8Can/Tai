@@ -41,6 +41,18 @@ TencentDocs; tdappdesktop; 石墨文档; KDocs; vika; SeaTable | 腾讯文档; S
 Quip; Coda; Rows | | ask
 # Longer names that several products share
 Presentations; Quattro | | need softmaker/corel/wordperfect
+sioyek; mupdf-gl; mupdf; xpdf; xelitanpdf; slimpdfreader; sumatrapdfplus; pdfcraft; pdf4qtviewer; pdf4qteditor; pdf4qtdiff; pdf4qtpagemaster
+pdfarranger; pdfpatcher; pdfqfz; pdfsam visual; pdfshaper; pdfstitcher; pdftkbuilder; pdfdir; pdf guru; pxceditor; sejda pdf desktop; retainpdf
+tweakpdf; opdf; minimalpdf-compress; seppdf; freepic2pdf; pdg2pic; pdgcnteditor; pdgthumbviewer; djvutoy; pdflauncher; cutewriter; printpdf; diffpdf
+| xpdfreader; pdfguru; wondershare pdfelement; PDF-XChange Editor; PDF-XChange Viewer; PDFsam Basic; PDF Shaper; Foxit PDF Reader; Foxit PDF Editor
+| Nitro PDF Pro; Sejda PDF Desktop; CutePDF Writer; Bullzip PDF Printer; Freepic2Pdf; PDF补丁丁; 发票闪印; PDF Arranger
+ofd2pdf; suwellofdapp; ezviewer; docformat; word-formatter-pro; gidot typesetter; winscan2pdf; winscan2pdf_p; scantailor-experimental
+gimagereader-qt6; mineru; sbase; batchhwpconv; asciidocfx; panwriter; docfx
+| scantailor-advanced; openoffice; onlyofficedesktopeditors; Scan Tailor Experimental; LibreOffice Base; MinerU; Word文档智能排版工具; 公文格式处理工具
+pympress-gui; pympress; ipepresenter; deckcraft; gridcraft; wordcraft
+| focusky; 万彩演示大师; Pympress; Focusky动画演示大师
+editor; diaw | DiagramDesigner | need onlyoffice/ascensio/dia diagram editor
+quba; ipe; sozi | | ask
 
 [office.docs sites]
 docs.google.com docs.qq.com kdocs.cn wps.cn wps.com 365.kdocs.cn shimo.im office.com microsoft365.com m365.cloud.microsoft officeapps.live.com
@@ -53,7 +65,16 @@ foxitsoftware.cn foxit.com foxitcloud.cn acrobat.adobe.com documentcloud.adobe.c
 aconvert.com docusign.com docusign.net hellosign.com pandadoc.com esign.cn fadada.com bestsign.cn qiyuesuo.com signnow.com dochub.com officeplus.cn
 1ppt.com 51pptmoban.com ypppt.com islide.cc islide.com docer.com docer.wps.cn pptx.cn gamma.app beautiful.ai prezi.com slidesgo.com slideshare.net
 slidesharecdn.com scribd.com docin.com doc88.com wenku.baidu.com book118.com max.book118.com renrendoc.com taodocs.com mianfeiwendang.com wenku.so.com
-ishare.iask.sina.com.cn exceljet.net excelhome.net mrexcel.com club.excelhome.net gdoc.cn
+ishare.iask.sina.com.cn exceljet.net excelhome.net mrexcel.com club.excelhome.net gdoc.cn word.cloud.microsoft excel.cloud.microsoft
+powerpoint.cloud.microsoft forms.cloud.microsoft sway.cloud.microsoft loop.cloud.microsoft loop.microsoft.com forms.office.com sway.office.com
+office365.com! portal.office.com visio.cloud.microsoft whiteboard.office.com whiteboard.cloud.microsoft docsend.com issuu.com calameo.com yumpu.com
+fliphtml5.com online.fliphtml5.com flipsnack.com heyzine.com pubhtml5.com anyflip.com pdfcoffee.com idoc.pub pdfescape.com pdffiller.com pdfforge.org
+sodapdf.com pdfcandy.com pdfgear.com tracker-software.com pdf-xchange.com xodo.com adobesign.com signwell.com signeasy.com formstack.com paperform.co
+fillout.com cognitoforms.com 123formbuilder.com wufoo.com alchemer.com questionpro.com zohopublic.com forms.zohopublic.com survio.com forms.yandex.ru
+docs.zoho.com sheet.zoho.com writer.zoho.com workdrive.zoho.com paper.dropbox.com 365.wps.cn plus.wps.cn account.wps.cn f.wps.cn web.wps.cn
+credamo.com mikecrm.com aippt.cn aippt.com chat-ppt.com mindshow.fun presentations.ai tome.app decktopus.com slidesai.io pitch.com app.pitch.com
+genially.com view.genially.com genial.ly app.genially.com emaze.com visme.co venngage.com piktochart.com infogram.com docs.qingque.cn qingque.cn
+tools.pdf24.org
 
 [office.notes apps]
 # Writers' programs
@@ -86,6 +107,13 @@ XMind; MindMaster; EdrawMax; freeplane; iMindMap; iMindQ; SimpleMind; GitMind; Z
 boardmix; FigJam; Excalidraw
 | XMind ZEN; MindManager; EdrawMind; 亿图图示; 亿图脑图; FreeMind; SimpleMindPro; 知犀; 知犀思维导图; drawio; TheBrain; yEd; Scapple
 Diagrams; Dia | Miro | ask
+alephnote; arcmd; boost note - local; ediary; horsemd; infoqube; logseq-og; markra; marka.md; markdownmonster; markpad; markverse; markview; markn
+mdnote; mdsilo; mindforger; minipad2; mynoteskeeper; noteboard; noteme; notejoy; notesnook; notion enhanced; noty; open markdown lane; openknowledge
+outwiker; pure writer; rednotebook; rhyolite; rnote; shazao; silverbullet; silverbullet-app; solomd; tidgi; tomboy-ng; treesheets; turtl; velotype
+vlaina; wiznoteplus; wj-markdown-editor; wiwme; wonderpen; wordmark3; xournalpp; evernote2onenote; onenotemdexporter
+| markdown monster; purewriter; trilium notes; xournal++; 觅道文档; ynote; WonderPen; Notesnook; Silverbullet; TidGi; Zim Desktop Wiki; KeyNote NF
+| 白洞码字; 墨者写作大师; 小黑屋写作
+kova; treeline; inky | panache | ask
 
 [office.notes sites]
 notion.so notion.site notion.com yuque.com wolai.com flowus.cn note.youdao.com yinxiang.com evernote.com onenote.com onenote.live.com keep.google.com
@@ -93,7 +121,11 @@ obsidian.md logseq.com roamresearch.com flomoapp.com cubox.pro cubox.cc wiz.cn b
 appflowy.io heptabase.com tana.inc remnote.com capacities.io simplenote.com standardnotes.com joplinapp.org bear.app upnote.com mem.ai getupnote.com
 hackmd.io stackedit.io dillinger.io typora.io typora.net typoraio.cn markdown.com.cn grammarly.com languagetool.org prowritingaid.com hemingwayapp.com
 quillbot.com xiezuocat.com 1checker.com sudowrite.com squibler.io reedsy.com nanowrimo.org worldanvil.com campfirewriting.com write.qq.com
-author.qq.com zuozhe.qimao.com writer.fanqienovel.com author.jjwxc.net my.jjwxc.net chenggua.com chuangzuo.com zuojiawang.com
+author.qq.com zuozhe.qimao.com writer.fanqienovel.com author.jjwxc.net my.jjwxc.net chenggua.com chuangzuo.com zuojiawang.com app.notion.com
+app.yinxiang.com biji.com v.flomoapp.com supernotes.app reflect.app amplenote.com notesnook.com milanote.com app.milanote.com workflowy.com
+dynalist.io notejoy.com notability.com goodnotes.com web.goodnotes.com nebo.app nuclino.com slite.com slab.com scrapbox.io esa.io write.as
+novelcrafter.com literatureandlatte.com ulysses.app ia.net arcstudiopro.com celtx.com writerduet.com finaldraft.com studiobinder.com dabblewriter.com
+novlr.org autocrit.com noteplan.co
 
 [office.manage apps]
 # Tasks and calendars
@@ -126,6 +158,10 @@ UiPath.Studio; UiPath.Assistant; UiPath; ShadowBot; ShadowBot.Shell; UiBot; UiBo
 # Longer names that several products share
 Basecamp | | need 37signals/basecamp, llc/basecamp llc/project
 EnterprisePortal; UClient; WorkTime; FinClient | | need yonyou/用友/oa/nestersoft/企业/办公
+imdone; kanri; kapow; mindwtr; x-taskcoach; todolist; tdltransedit; todotxt; tockler; uyou todo; workspaceutilities
+| task coach; 日事清; 柠檬清单; 效率火箭; Kapow Punch Clock
+minutes-app | granola; fathom; fireflies; readai; tldv | need notetaker/meeting/transcri/krisp/granola
+kite | | need 待办/todo
 
 [office.manage sites]
 dayee.com shrm.org cipd.org cipd.co.uk hrtechchina.com hrflag.com hr.com hrdive.com workable.com breezy.hr teamtailor.com recruitee.com icims.com
@@ -144,7 +180,17 @@ bitrix24.com bitrix24.cn zapier.com make.com n8n.io ifttt.com jijyun.cn yingdao.
 myworkday.com successfactors.com successfactors.cn bamboohr.com gusto.com rippling.com adp.com dayforcehcm.com xinrenxinshi.com 2haohr.com
 i-renshi.com beisencloud.com hrloo.com hrbar.com hirevue.com? kaoshixing.com ihr360.com gaiaworks.cn gaiaworkforce.com oa.com ehire.51job.com
 lpt.liepin.com rd6.zhaopin.com deel.com remote.com oysterhr.com personio.com factorialhr.com culturamp.com lattice.com 15five.com zhiyin.com hroot.com
-h.liepin.com
+h.liepin.com 3.basecamp.com 4.basecamp.com launchpad.37signals.com app.smartsheet.com teamwork.com podio.com workfront.com projects.zoho.com
+people.zoho.com one.zoho.com accounts.zoho.com freshsales.io insightly.com keap.com gohighlevel.com app.gohighlevel.com sugarcrm.com creatio.com
+amocrm.ru kommo.com bitrix24.ru bitrix24.com.br bitrix24.eu bitrix24.es megaplan.ru weeek.net kaiten.ru yougile.com ru.yougile.com tracker.yandex.ru
+erpnext.com frappe.io ariba.com fieldglass.net coupa.com jaggaer.com paycor.com myapps.paychex.com my.adp.com workforcenow.adp.com runpayroll.adp.com
+online.adp.com trinet.com insperity.com ceridian.com 7shifts.com wheniwork.com joinhomebase.com deputy.com connecteam.com planday.com quinyx.com
+holded.com sesamehr.com sesametime.com payfit.com app.payfit.com lucca.fr ilucca.net silae.fr cegid.com zucchetti.it cornerstoneondemand.com csod.com
+docebo.com litmos.com absorblms.com successfactors.eu kintone.com cybozu.com cybozu.co.jp rakurakuseisan.jp jobcan.jp ssl.jobcan.jp kingoftime.jp
+s2.kingtime.jp smarthr.jp hrmos.co ieyasu.co backlog.com backlog.jp sansan.com ap.sansan.com 8card.net jooto.com flow.team hiworks.com daouoffice.com
+office.hiworks.com works.do dooray.com calendar.app.google doodle.com when2meet.com rallly.co framadate.org timetreeapp.com project.microsoft.com
+powerapps.com make.powerapps.com make.powerautomate.com flow.microsoft.com powerautomate.microsoft.com crm.dynamics.com paycomonline.net
+employeenavigator.com ukg.net appsheet.com pointclickcare.com kinnser.net app-na2.hubspot.com lexiangla.com therapynotes.com dotloop.com
 
 [office.trans apps]
 # Translation tools
@@ -215,7 +261,21 @@ junglescout.cn sellersprite.com keepa.com amzscout.net amz123.com amz520.com asi
 sellerapp.com dataforseo.com algopix.com alura.io marmalead.com erank.com zhixia.com shopdora.com 10100.com cifnews.com ennews.com kjds.com chwang.com
 egainnews.com ikjzd.com mjzj.com wearesellers.com shopkeeper.com 100ec.cn ebrun.com dianshangbao.com diantoushi.com dianchacha.com kandianbao.com
 ecxotoday.com shipstation.com shippo.com goshippo.com easyship.com shipbob.com flexport.com linnworks.com sellbrite.com pospal.cn keruyun.com
-2dfire.com hualala.com shouqianba.com ebooking.trip.com partner.temu.com partner-us.temu.com
+2dfire.com hualala.com shouqianba.com ebooking.trip.com partner.temu.com partner-us.temu.com partners.shopify.com apps.shopify.com themes.shopify.com
+help.shopify.com gelato.com spreadshirt.com teepublic.com society6.com merch.amazon.com kdp.amazon.com ingramspark.com lulu.com lightspeedhq.com
+shopware.com jtl-software.de billbee.io plentymarkets.com tiendanube.com nuvemshop.com.br lojaintegrada.com.br vtex.com bling.com.br tiny.com.br
+olist.com eclogin.cafe24.com sell.smartstore.naver.com thebase.com thebase.in admin.thebase.com stores.jp dashboard.stores.jp makeshop.jp
+mainmenu.rms.rakuten.co.jp glogin.rms.rakuten.co.jp seller.tokopedia.com seller-id.tokopedia.com sellercentral.amazon.in sellercentral.amazon.com.mx
+sellercentral.amazon.ae sellercentral.amazon.sg sellercentral.amazon.com.br supplier.meesho.com seller.flipkart.com seller.trendyol.com
+partner.trendyol.com merchant.hepsiburada.com partner.market.yandex.ru mpstats.io moysklad.ru online.moysklad.ru insales.ru tilda.cc tradeindia.com
+exportersindia.com importyeti.com panjiva.com volza.com kalodata.com fastmoss.com tabcut.com echotik.live shoplus.net pipiads.com minea.com bigspy.com
+autods.com zikanalytics.com merchantwords.com sellerboard.com smartscout.com avalara.com salesmartly.com app.salesmartly.com xiaoman.cn crm.xiaoman.cn
+login.xiaoman.cn hsbianma.com maersk.com maersk.com.cn cma-cgm.com shipmentlink.com ct.shipmentlink.com fobshanghai.com bbs.fobshanghai.com joinf.com
+kuajing84.com jctrans.com captainbi.com console.captainbi.com sellerspace.com easyboss.com wcaworld.com membercenter.made-in-china.com
+seller.dhgate.com advertising.coupang.com xauth.coupang.com affiliate.tiktokshopglobalselling.com seller.tiktokshopglobalselling.com
+seller.us.tiktokshopglobalselling.com seller.eu.tiktokshopglobalselling.com partner.tiktokshop.com partner.us.tiktokshop.com partner.eu.tiktokshop.com
+seller-my.tiktok.com seller-jp.tiktok.com seller-fr.tiktok.com ebooking.ctrip.com vbooking.ctrip.com life.douyin.com seller.wildberries.cn
+sellercenter.lazada.com.ph shopier.com accio.com yupoo.com seller.shopee.com.br banhang.shopee.vn
 
 [office.publish apps]
 # Running channels
@@ -246,4 +306,16 @@ sendinblue.com mailerlite.com campaignmonitor.com beehiiv.com ghost.org getrespo
 instapage.com chinaz.com seo.chinaz.com tool.chinaz.com aizhan.com 5118.com semrush.com ahrefs.com moz.com similarweb.com serpstat.com ubersuggest.com
 neilpatel.com spyfu.com majestic.com seranking.com mangools.com kwfinder.com answerthepublic.com screamingfrog.co.uk yoast.com rankmath.com
 searchengineland.com searchenginejournal.com ezoic.com mediavine.com raptive.com taboola.com outbrain.com criteo.com seo.com zhanzhang.toutiao.com
-admin5.com seowhy.com wordpress.com artists.spotify.com creators.spotify.com creators.pinterest.com
+admin5.com seowhy.com wordpress.com artists.spotify.com creators.spotify.com creators.pinterest.com wpbeginner.com elementor.com tweetdeck.twitter.com
+pro.x.com typefully.com hypefury.com agorapulse.com iconosquare.com sendible.com socialpilot.co repurpose.io opus.pro manychat.com app.manychat.com
+chatfuel.com lnk.bio campsite.bio taplink.cc taplink.at taplink.ru solo.to milkshake.app smore.com omnisend.com drip.com moosend.com
+benchmarkemail.com emailoctopus.com sendpulse.com unisender.com rdstation.com hotmart.com app-vlc.hotmart.com kiwify.com.br pay.kiwify.com.br
+eduzz.com clickbank.com digistore24.com cj.com shareasale.com impact.com app.impact.com awin.com ui.awin.com tradedoubler.com admitad.com
+skimlinks.com sovrn.com affiliate-program.amazon.com affiliate.amazon.co.jp partnernet.amazon.de a8.net moshimo.com af.moshimo.com valuecommerce.ne.jp
+accesstrade.net accesstrade.vn propellerads.com adroll.com thetradedesk.com adform.com pubmatic.com magnite.com openx.com direct.yandex.ru
+metrika.yandex.ru webmaster.yandex.ru wordstat.yandex.ru ads.vk.com target.my.com searchad.naver.com searchadvisor.naver.com business.kakao.com
+ads.yahoo.co.jp business.tiktok.com ads.snapchat.com app.neilpatel.com pro.similarweb.com keywordtool.io alsoasked.com surferseo.com app.surferseo.com
+frase.io gtmetrix.com woorank.com seobility.net sistrix.de sistrix.com ryte.com smallseotools.com plagiarismdetector.net copyscape.com
+duplichecker.com anchor.douyin.com doujia.douyin.com business.oceanengine.com agent.oceanengine.com chengzijianzhan.cn manager.line.biz
+account.line.biz distrokid.com live-backstage.tiktok.com affiliate-us.tiktok.com eventsmanager.facebook.com ads.applovin.com hq1.appsflyer.com
+appsflyer.com suite.adjust.com adjust.com

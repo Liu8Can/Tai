@@ -44,15 +44,26 @@ game | 游戏 | Games | #d36d00 | 25
   game.play | 玩游戏 | Playing
   game.hub | 游戏平台与辅助 | Launchers, stores & boosters
   game.info | 游戏资讯社区 | Game news & communities
+  game.bet | 博彩彩票 | Betting & lotteries
 social | 社区资讯 | Social & news | #d85891 | 30
   social.feed | 社交社区 | Social networks & forums
   social.news | 新闻资讯 | News & articles
+  social.sport | 体育赛事 | Sport news & results
 life | 生活购物 | Life & shopping | #b08400 | 20
   life.shop | 购物 | Shopping
   life.travel | 出行地图 | Travel & maps
   life.service | 生活服务 | Everyday services
+  life.home | 房产家居 | Housing & smart home
+  life.auto | 汽车 | Cars
+  life.health | 健康健身 | Health & fitness
   life.gov | 政务公共 | Government & public services
   life.job | 求职招聘 | Jobs
+adult | 成人内容 | Adult | #6a2b30 | 37
+  adult.video | 成人视频 | Adult video
+  adult.comic | 成人图片漫画 | Adult pictures & comics
+  adult.text | 成人小说音声 | Adult stories & audio
+  adult.game | 成人游戏 | Adult games
+  adult.social | 成人直播社区 | Adult live shows, creators & communities
 finance | 金融财务 | Finance | #8a9500 | 31
   finance.market | 行情交易 | Markets & trading
   finance.bank | 银行支付保险 | Banks, payment & insurance
