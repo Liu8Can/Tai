@@ -53,7 +53,7 @@ function thumbVars(p: SkinPreview): CSSProperties {
   } as CSSProperties;
 }
 
-// Shared sliding indicator (TopBar / Segmented / Tabs), vertical for the 3x2 grid.
+// Shared sliding indicator (TopBar / Segmented / Tabs), vertical because the cards wrap in a narrow window.
 const track = ref<HTMLElement>();
 const { style: indStyle, ready } = useIndicator(track, () => [model.value, props.dark], { vertical: true });
 
@@ -80,54 +80,64 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div ref="track" class="sp" role="radiogroup" tabindex="0" :aria-label="t('set.colorScheme')" @keydown="onKey">
-    <span class="ind" :class="{ ready }" :style="[indStyle, thumbVars(selectedPreview)]" />
-    <Transition name="ring">
-      <span v-if="hasActive" :key="model" class="ring" :style="ringStyle" />
-    </Transition>
-    <button
-      v-for="o in options"
-      :key="o.value"
-      type="button"
-      tabindex="-1"
-      class="opt"
-      role="radio"
-      :data-active="model === o.value ? 'true' : undefined"
-      :aria-checked="model === o.value"
-      :title="o.fullName"
-      :style="thumbVars(o.preview)"
-      @click="model = o.value"
-    >
-      <span class="thumb">
-        <span class="mini">
-          <span class="tl hero">
-            <span class="num" />
-            <span class="bars">
-              <i v-for="(b, i) in BARS" :key="i" :style="{ height: b * 100 + '%' }" />
+  <div class="skins">
+    <div ref="track" class="cards" role="radiogroup" tabindex="0" :aria-label="t('set.colorScheme')" @keydown="onKey">
+      <span class="ind" :class="{ ready }" :style="[indStyle, thumbVars(selectedPreview)]" />
+      <Transition name="ring">
+        <span v-if="hasActive" :key="model" class="ring" :style="ringStyle" />
+      </Transition>
+      <button
+        v-for="o in options"
+        :key="o.value"
+        type="button"
+        tabindex="-1"
+        class="opt"
+        role="radio"
+        :data-active="model === o.value ? 'true' : undefined"
+        :aria-checked="model === o.value"
+        :title="o.fullName"
+        :style="thumbVars(o.preview)"
+        @click="model = o.value"
+      >
+        <span class="thumb">
+          <span class="mini">
+            <span class="tl hero">
+              <span class="num" />
+              <span class="bars">
+                <i v-for="(b, i) in BARS" :key="i" :style="{ height: b * 100 + '%' }" />
+              </span>
+            </span>
+            <span class="tl hours">
+              <i v-for="(h, i) in HOURS" :key="i" :style="{ height: h * 100 + '%' }" />
+            </span>
+            <span class="tl web">
+              <i v-for="(s, i) in SPLIT" :key="i" :style="{ width: s.w * 100 + '%', background: s.color }" />
             </span>
           </span>
-          <span class="tl hours">
-            <i v-for="(h, i) in HOURS" :key="i" :style="{ height: h * 100 + '%' }" />
-          </span>
-          <span class="tl web">
-            <i v-for="(s, i) in SPLIT" :key="i" :style="{ width: s.w * 100 + '%', background: s.color }" />
-          </span>
         </span>
-      </span>
-      <span class="lb">{{ o.familyName }}</span>
-      <span class="sub">{{ o.variantName }}</span>
-    </button>
+        <span class="lb">{{ o.familyName }}</span>
+        <span class="sub">{{ o.variantName }}</span>
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.sp {
+.skins {
+  container: skins / inline-size;
+}
+.cards {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(3, 76px);
-  justify-content: end;
-  gap: var(--s-6);
+  /* six in one row, three in two rows when that gets too narrow: never five and one */
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--s-8);
+}
+@container skins (max-width: 480px) {
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 /* Selection pill: selected palette's primary tint + hairline + shared pill shadow; colour props transition too. */
 .ind {
@@ -187,7 +197,7 @@ function onKey(e: KeyboardEvent) {
   position: relative;
   display: block;
   width: 100%;
-  height: 32px;
+  height: 48px;
   overflow: hidden;
   border-radius: var(--radius-sm);
   border: 1px solid color-mix(in oklab, var(--m-line) 65%, transparent);
@@ -261,7 +271,7 @@ function onKey(e: KeyboardEvent) {
   text-overflow: ellipsis;
   font-size: var(--fs-xs);
   font-weight: var(--fw-medium);
-  line-height: var(--lh-tight);
+  line-height: 1.4; /* the box cuts the text: room for g and y */
   white-space: nowrap;
   color: var(--muted-foreground);
   transition: color var(--dur-1);
@@ -271,7 +281,7 @@ function onKey(e: KeyboardEvent) {
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: var(--fs-tick);
-  line-height: var(--lh-tight);
+  line-height: 1.4; /* the box cuts the text: room for g and y */
   white-space: nowrap;
   color: var(--subtle-foreground);
 }

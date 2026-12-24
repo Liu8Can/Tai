@@ -17,8 +17,6 @@ const props = withDefaults(
     icon?: string;
     tone?: TileTone;
     stack?: boolean;
-    /** Top-align label and control instead of vertical centering. */
-    alignTop?: boolean;
     disabled?: boolean;
     clickable?: boolean;
     external?: boolean;
@@ -27,7 +25,7 @@ const props = withDefaults(
     /** Value text shown right-aligned before the chevron (iOS "detail" style). */
     detail?: string;
   }>(),
-  { stack: false, alignTop: false, disabled: false, clickable: false, external: false, danger: false },
+  { stack: false, disabled: false, clickable: false, external: false, danger: false },
 );
 const emit = defineEmits<{ click: [e: MouseEvent] }>();
 
@@ -56,7 +54,7 @@ function onKey(e: KeyboardEvent) {
   <div
     v-show="shown"
     class="gr"
-    :class="{ 'has-icon': !!icon || !!$slots.icon, stack, alignTop, disabled, clickable, danger, hit }"
+    :class="{ 'has-icon': !!icon || !!$slots.icon, stack, disabled, clickable, danger, hit }"
     :role="clickable ? 'button' : undefined"
     :tabindex="clickable && !disabled ? 0 : undefined"
     @click="onClick"
@@ -111,10 +109,6 @@ function onKey(e: KeyboardEvent) {
   min-height: var(--group-row-h, 36px);
   padding: 6px 0;
   min-width: 0;
-}
-.gr.alignTop .main,
-.gr.alignTop .ctl {
-  align-items: flex-start;
 }
 .lbl {
   flex: 1;

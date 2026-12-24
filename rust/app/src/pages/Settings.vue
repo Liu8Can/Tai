@@ -821,14 +821,8 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           >
             <template #control><Segmented v-model="cfg.General.Theme" :options="themes" size="sm" /></template>
           </SettingRow>
-          <SettingRow
-            icon="palette"
-            align-top
-            :label="t('set.colorScheme')"
-            :description="colorSchemeDesc"
-            :keywords="t('set.colorScheme.kw')"
-          >
-            <template #control><SkinPicker v-model="skinSlot" :dark="pickerDark" /></template>
+          <SettingRow icon="palette" :label="t('set.colorScheme')" :description="colorSchemeDesc" :keywords="t('set.colorScheme.kw')">
+            <SkinPicker v-model="skinSlot" :dark="pickerDark" />
           </SettingRow>
           <SettingRow icon="monitor" :label="t('set.zoom')" :description="t('set.zoom.d')" :keywords="t('set.zoom.kw')">
             <template #control><Segmented v-model="cfg.General.UiZoom" :options="ZOOMS" size="sm" /></template>
