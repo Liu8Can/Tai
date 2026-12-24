@@ -418,6 +418,20 @@ pub(crate) fn sites_of(c: &Connection, ids: &[i64]) -> Result<HashMap<i64, WebSi
     Ok(v.into_iter().map(|s| (s.id, s)).collect())
 }
 
+/// Hours of the day by the clock, `from <= hour < to` (分类 with 工作时间). Whole hours, not over midnight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct HourWindow {
+    pub from: u32,
+    pub to: u32,
+}
+
+impl HourWindow {
+    /// Is this usage hour in it?
+    pub(crate) fn has(&self, usage: NaiveDateTime) -> bool {
+        (self.from..self.to).contains(&clock_time(usage).hour())
+    }
+}
+
 /// Shared per-item accumulator for the catalogue.
 #[derive(Default)]
 struct Acc {
@@ -436,6 +450,7 @@ struct SiteBounds<'a> {
     p_hi: &'a str,
     q_lo: &'a str,
     q_hi: Option<&'a str>,
+    hours: Option<HourWindow>,
 }
 
 /// One `(site, clock hour)` of the site-catalogue pass: `secs` = the hour's summed seconds (capped here).
@@ -455,6 +470,9 @@ fn site_hour(acc: &mut HashMap<i64, Acc>, cur: &mut (i64, Option<NaiveDate>), b:
         if *cur != (id, Some(d)) {
             *cur = (id, Some(d));
             a.days += 1;
+        }
+        if b.hours.is_some_and(|w| !w.has(t)) {
+            return;
         }
         if ts >= b.p_lo && ts <= b.p_hi {
             a.period += v;
@@ -495,15 +513,18 @@ impl Db {
         prev_cut_hour: Option<u32>,
         filter: Option<&Filter>,
     ) -> Result<Vec<CatalogRow>> {
-        self.app_catalog_on(&self.conn(), (start, end), (prev_start, prev_end), prev_cut_hour, filter)
+        self.app_catalog_on(&self.conn(), (start, end), (prev_start, prev_end), prev_cut_hour, None, filter)
     }
 
+    /// [`Db::app_catalog`] with only these `hours` of each day in `period` and `prev`. Days of 1.x without hour rows
+    /// have none.
     pub(crate) fn app_catalog_on(
         &self,
         c: &Connection,
         (start, end): (NaiveDate, NaiveDate),
         (prev_start, prev_end): (NaiveDate, NaiveDate),
         prev_cut_hour: Option<u32>,
+        hours: Option<HourWindow>,
         filter: Option<&Filter>,
     ) -> Result<Vec<CatalogRow>> {
         let mut acc: HashMap<i64, Acc> = HashMap::new();
@@ -524,7 +545,12 @@ impl Db {
                 );
             }
         }
+        let counts = |t: NaiveDateTime| hours.is_none_or(|w| w.has(t));
         let range_sum = |lo: &str, hi: &str, f: &mut dyn FnMut(i64, i64)| -> Result<()> {
+            if hours.is_some() {
+                app_hours(c, lo, hi, None)?.into_iter().filter(|x| counts(x.1)).for_each(|(id, _, v)| f(id, v));
+                return Ok(());
+            }
             let mut s = c.prepare(&format!("SELECT AppModelID, SUM(Time) FROM ({}) GROUP BY AppModelID", merged_days("AND AppModelID <> 0")))?;
             let mut rows = s.query(params![lo, hi])?;
             while let Some(r) = rows.next()? {
@@ -556,8 +582,8 @@ impl Db {
                     }
                     if cut > 0 {
                         let hi = prev_bounds(prev_end, Some(cut)).expect("valid bound");
-                        for (id, _, v) in app_hours(c, &ds(prev_end), &hi, None)? {
-                            if let Some(a) = acc.get_mut(&id) {
+                        for (id, t, v) in app_hours(c, &ds(prev_end), &hi, None)? {
+                            if let (Some(a), true) = (acc.get_mut(&id), counts(t)) {
                                 a.prev += v;
                             }
                         }
@@ -622,6 +648,18 @@ impl Db {
         prev_cut_hour: Option<u32>,
         filter: Option<&Filter>,
     ) -> Result<Vec<SiteCatalogRow>> {
+        self.site_catalog_in((start, end), (prev_start, prev_end), prev_cut_hour, None, filter)
+    }
+
+    /// [`Db::site_catalog`] with only these `hours` of each day in `period` and `prev`.
+    pub fn site_catalog_in(
+        &self,
+        (start, end): (NaiveDate, NaiveDate),
+        (prev_start, prev_end): (NaiveDate, NaiveDate),
+        prev_cut_hour: Option<u32>,
+        hours: Option<HourWindow>,
+        filter: Option<&Filter>,
+    ) -> Result<Vec<SiteCatalogRow>> {
         let c = self.conn();
         let clock = |a: NaiveDate, b: NaiveDate| {
             let (lo, hi) = clock_bounds(a, b);
@@ -630,7 +668,7 @@ impl Db {
         let ((p_lo, p_hi), (q_lo, _)) = (clock(start, end), clock(prev_start, prev_end));
         let q_hi = if prev_start <= prev_end { prev_bounds(prev_end, prev_cut_hour) } else { None };
         let q_hi = q_hi.and_then(|t| parse_dt(&t)).map(|t| fmt_dt(clock_time(t)));
-        let b = SiteBounds { p_lo: &p_lo, p_hi: &p_hi, q_lo: &q_lo, q_hi: q_hi.as_deref() };
+        let b = SiteBounds { p_lo: &p_lo, p_hi: &p_hi, q_lo: &q_lo, q_hi: q_hi.as_deref(), hours };
         let mut acc: HashMap<i64, Acc> = HashMap::new();
         let mut cur: (i64, Option<NaiveDate>) = (0, None);
         // Top pages of each site (all time, by seconds), for the site's best title.
@@ -1119,6 +1157,48 @@ mod tests {
         // Empty / future period.
         let rows = db.app_catalog(d(2030, 1, 1), d(2030, 1, 1), d(2029, 12, 31), d(2029, 12, 31), None, None).unwrap();
         assert!(rows.iter().all(|r| r.period == 0 && r.prev == 0));
+    }
+
+    /// Only `period` and `prev` follow the hours, and those are hours on the clock whenever the day starts.
+    #[test]
+    fn only_some_hours_of_the_day() {
+        let db = db4();
+        for (t, secs) in [("2026-01-04 08:00:00", 50), ("2026-01-04 17:00:00", 7), ("2026-01-05 18:00:00", 30), ("2026-01-06 02:00:00", 40)] {
+            db.record_web_duration("https://a.com/", "", secs, dt(t)).unwrap();
+            rec(&db, "ChromeSetup", secs, t);
+        }
+        // a day of 1.x with a day row only
+        db.conn().execute("INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES ('2026-01-03 00:00:00', 500, 1)", []).unwrap();
+        let all = |from: u32, to: u32, cut: Option<u32>| {
+            let (w, p, q) = (Some(HourWindow { from, to }), (d(2026, 1, 5), d(2026, 1, 5)), (d(2026, 1, 3), d(2026, 1, 4)));
+            let apps = db.app_catalog_on(&db.conn(), p, q, cut, w, None).unwrap();
+            let plain = db.app_catalog(p.0, p.1, q.0, q.1, cut, None).unwrap();
+            let rest = |r: &CatalogRow| CatalogRow { period: 0, prev: 0, ..r.clone() };
+            assert!(apps.iter().map(rest).eq(plain.iter().map(rest)));
+            let of = |n: &str| apps.iter().find(|r| r.app.name == n).map(|r| (r.period, r.prev)).unwrap();
+            let site = db.site_catalog_in(p, q, cut, w, None).unwrap().remove(0);
+            assert_eq!((site.total, site.days), (127, if crate::timeutil::day_start() == 0 { 3 } else { 2 }));
+            (of("a"), of("ChromeSetup"), (site.period, site.prev))
+        };
+        crate::timeutil::with_day_start(0, || {
+            assert_eq!(all(0, 24, None), ((2100, 600), (150, 57), (30, 57)));
+            assert_eq!(all(9, 18, None), ((2100, 600), (120, 7), (0, 7)));
+            assert_eq!(all(9, 10, None), ((1200, 600), (0, 0), (0, 0)));
+            assert_eq!(all(10, 14, None), ((0, 0), (120, 0), (0, 0)));
+            assert_eq!(all(18, 24, None), ((0, 0), (30, 0), (30, 0)));
+            // the day before up to 9 or 17 o'clock
+            assert_eq!(all(8, 18, Some(9)), ((2100, 0), (120, 50), (0, 50)));
+            assert_eq!(all(9, 18, Some(17)), ((2100, 600), (120, 0), (0, 0)));
+            assert_eq!(all(0, 24, Some(0)), ((2100, 0), (150, 0), (30, 0)));
+            assert_eq!(all(9, 9, None), ((0, 0), (0, 0), (0, 0)));
+        });
+        crate::timeutil::with_day_start(5, || {
+            assert_eq!(all(0, 24, None), ((2100, 600), (190, 57), (70, 57)));
+            assert_eq!(all(0, 5, None), ((0, 0), (40, 0), (40, 0)), "2 o'clock of the next morning");
+            assert_eq!(all(9, 18, None), ((2100, 600), (120, 7), (0, 7)));
+            // four hours into the day = up to 9 o'clock
+            assert_eq!(all(8, 18, Some(4)), ((2100, 0), (120, 50), (0, 50)));
+        });
     }
 
     #[test]

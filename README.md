@@ -106,7 +106,7 @@ If you do not want that many charts on one screen, use “Simple”. It has the 
 | Windows of an app | Shows how long you used each document, mini program or emulator window of an app. Windows can count in another category by their title |
 | Periods | Every page can show a day, week, month, year or your own range, compared with the period before. A day can start as late as 6 AM, so a late night counts for the day before |
 | Insights | Says in plain words what is different today, such as “1.5 hours more than usual” |
-| Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo |
+| Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo. Can count only your working hours, from and to the hours you set |
 | Merge apps | When a renamed program shows up twice, right-click to merge the two. Time under the old name counts there from then on. A backup is saved first |
 | Ignore list and allowlist | Leave out apps and websites by process name, address or regular expression, or track only the apps or websites on the allowlist |
 | Linked apps | For work on several screens: a group of apps counts time together |

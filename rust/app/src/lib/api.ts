@@ -323,6 +323,9 @@ export interface Config {
     IsTimelineNoticeShown: boolean;
     /** Apps that are also timed while they are not in front (后台计时). */
     BackgroundApps: BackgroundApp[];
+    /** 工作时间 of 分类, hours on the clock: 0 to 23 and 1 to 24 (lib/workHours.ts). */
+    WorkFrom: number;
+    WorkTo: number;
   };
 }
 /** `When`: while it runs, or while it plays sound. */
@@ -510,7 +513,10 @@ export interface ShareArgs {
   prevCutHour: number | null;
   dataEnd: string;
   monthsEnd: string;
+  hours: HourWindow | null;
 }
+/** Hours on the clock, `from` <= hour < `to`: only these count in `period` and `prev` of a catalogue. */
+export interface HourWindow { from: number; to: number }
 export interface SiteAppUsage { sites: { site: WebSite; catId: number; seconds: number }[]; browsers: { id: number; seconds: number }[] }
 /** Counts the windows of an app with this title in a category (0 = with the app). `*` = any text. */
 export interface TitleRule { id: number; process: string; pattern: string; categoryId: number }
@@ -819,8 +825,8 @@ export const api = {
   /** Every app ever recorded, newest `lastUsed` first. `prevCutHour` only for a live period (hours < cut of prevEnd). */
   appCatalog: (start: string, end: string, prevStart: string, prevEnd: string, prevCutHour?: number | null) =>
     call<CatalogRow[]>("app_catalog", { start, end, prevStart, prevEnd, prevCutHour: prevCutHour ?? null }),
-  siteCatalog: (start: string, end: string, prevStart: string, prevEnd: string, prevCutHour?: number | null) =>
-    call<SiteCatalogRow[]>("site_catalog", { start, end, prevStart, prevEnd, prevCutHour: prevCutHour ?? null }),
+  siteCatalog: (start: string, end: string, prevStart: string, prevEnd: string, prevCutHour?: number | null, hours?: HourWindow | null) =>
+    call<SiteCatalogRow[]>("site_catalog", { start, end, prevStart, prevEnd, prevCutHour: prevCutHour ?? null, hours: hours ?? null }),
   /** Batch for visible rows (~40 ids). Output in `ids` order. */
   catalogSparks: (kind: CatalogKind, ids: number[], end: string) => call<Spark[]>("catalog_sparks", { kind, ids, end }),
   hourProfiles: (kind: CatalogKind, ids: number[], start: string, end: string) =>

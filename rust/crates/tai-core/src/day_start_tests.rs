@@ -9,7 +9,7 @@ use chrono::{Datelike, NaiveDateTime};
 use serde_json::Value;
 
 use super::*;
-use crate::catalog::Kind;
+use crate::catalog::{HourWindow, Kind};
 use crate::cleared::Cleared;
 use crate::config::Behavior;
 use crate::db::{fmt_dt, parse_dt};
@@ -246,8 +246,12 @@ fn reads(db: &Db) -> BTreeMap<String, Value> {
         for cut in [None, Some(3), Some(20)] {
             put(&format!("app_catalog {cut:?}"), json(db.app_catalog(a, b, pa, pb, cut, Some(&filter)).unwrap()));
             put(&format!("site_catalog {cut:?}"), json(db.site_catalog(a, b, pa, pb, cut, Some(&filter)).unwrap()));
-            let args = ShareArgs { start: a, end: b, prev_start: pa, prev_end: pb, prev_cut_hour: cut, data_end: b.min(end), months_end: b.min(end) };
+            let args = ShareArgs { start: a, end: b, prev_start: pa, prev_end: pb, prev_cut_hour: cut, data_end: b.min(end), months_end: b.min(end), hours: None };
             put(&format!("shared {cut:?}"), json(db.app_catalog_shared(&args, None).unwrap()));
+            // the same hours of the day, on the clock
+            let hours = Some(HourWindow { from: 9 + day_start(), to: 18 + day_start() });
+            put(&format!("site_catalog hours {cut:?}"), json(db.site_catalog_in((a, b), (pa, pb), cut, hours, Some(&filter)).unwrap()));
+            put(&format!("shared hours {cut:?}"), json(db.app_catalog_shared(&ShareArgs { hours, ..args }, None).unwrap()));
         }
         for (kind, k, ids) in kinds {
             put(&format!("hour_profiles {k}"), json(db.hour_profiles(kind, ids, a, b).unwrap()));

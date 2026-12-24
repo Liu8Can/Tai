@@ -22,10 +22,10 @@ export interface MekkoFallback {
   /** recorded days in the 30 days */
   days: number;
 }
-const props = defineProps<{ kind: CatalogKind; sel: Sel; page: CatPage | null; fallback: MekkoFallback | null; low: boolean }>();
+const props = defineProps<{ kind: CatalogKind; sel: Sel; page: CatPage | null; fallback: MekkoFallback | null; low: boolean; work: boolean }>();
 const emit = defineEmits<{ openCat: [id: number]; openItem: [id: number] }>();
 
-const W = computed(() => catWords(props.sel));
+const W = computed(() => catWords(props.sel, props.work));
 const total = computed(() => props.page?.period ?? 0);
 
 /** the kind's last record "yyyy-MM-dd HH" (warning chip) */

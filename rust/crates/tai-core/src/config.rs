@@ -213,6 +213,9 @@ pub struct Behavior {
     pub background_apps: Vec<BackgroundApp>,
     /// Hour at which a day starts, see [`Behavior::day_start`]. New in the Rust version.
     pub day_start_hour: u32,
+    /// The working hours of 分类 on the clock, see [`Behavior::work_hours`]. New in the Rust version, like the one below.
+    pub work_from: u32,
+    pub work_to: u32,
 }
 
 /// An entry of `Behavior.BackgroundApps`.
@@ -239,6 +242,12 @@ impl Behavior {
     /// Use before this hour counts for the day before (`usage_days.rs`); a hand-edited value is clamped.
     pub fn day_start(&self) -> u32 {
         self.day_start_hour.min(*DAY_STARTS.end())
+    }
+
+    /// From when to when work lasts: at least an hour, not over midnight; hand-edited values are clamped.
+    pub fn work_hours(&self) -> (u32, u32) {
+        let from = self.work_from.min(23);
+        (from, self.work_to.clamp(from + 1, 24))
     }
 
     /// Window titles are recorded only once the user knows about it.
@@ -279,6 +288,8 @@ impl Default for Behavior {
             is_timeline_notice_shown: false,
             background_apps: vec![],
             day_start_hour: 0,
+            work_from: 9,
+            work_to: 18,
         }
     }
 }
@@ -487,7 +498,7 @@ impl Config {
         let on = |v: bool| if v { "on" } else { "off" };
         let told = |v: bool, told: bool| if v && !told { "on (notice pending)" } else { on(v) };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -500,6 +511,8 @@ impl Config {
             b.overlay_process_list.len(),
             b.background_apps.len(),
             b.day_start(),
+            b.work_hours().0,
+            b.work_hours().1,
             told(b.is_window_title_enabled, b.is_title_notice_shown),
             b.title_ignore_process_list.len(),
             told(b.is_timeline_enabled, b.is_timeline_notice_shown),
@@ -582,6 +595,10 @@ impl Config {
         }
         if ob.day_start() != nb.day_start() {
             out.push(format!("day starts at {} -> {}", ob.day_start(), nb.day_start()));
+        }
+        let ((of, ot), (nf, nt)) = (ob.work_hours(), nb.work_hours());
+        if (of, ot) != (nf, nt) {
+            out.push(format!("office hours {of}-{ot} -> {nf}-{nt}"));
         }
         if og.mode_kind() != ng.mode_kind() {
             out.push(format!("pages {} -> {}", og.mode_kind(), ng.mode_kind()));
@@ -767,6 +784,20 @@ mod tests {
         assert_eq!(copy.behavior.day_start_hour, 5);
         new.behavior.day_start_hour = 99;
         assert_eq!(new.behavior.day_start(), 6);
+    }
+
+    #[test]
+    fn working_hours() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsSleepWatch":false}}"#).unwrap();
+        assert_eq!(old.behavior.work_hours(), (9, 18));
+        let mut new: Config = serde_json::from_str(r#"{"Behavior":{"WorkFrom":8,"WorkTo":17}}"#).unwrap();
+        assert!(serde_json::to_string(&new).unwrap().contains(r#""WorkFrom":8,"WorkTo":17"#));
+        assert_eq!(new.switch_diff(&Config::default()), ["office hours 9-18 -> 8-17"]);
+        assert!(new.summary().contains("office hours 8-17, "));
+        for (from, to, want) in [(0, 24, (0, 24)), (18, 9, (18, 19)), (9, 9, (9, 10)), (99, 99, (23, 24)), (9, 99, (9, 24)), (99, 0, (23, 24))] {
+            (new.behavior.work_from, new.behavior.work_to) = (from, to);
+            assert_eq!(new.behavior.work_hours(), want);
+        }
     }
 
     #[test]

@@ -93,7 +93,7 @@ pub fn insight_hour_tops(st: State<AppState>, kind: String, start: String, end: 
 // ------------------------------------------------------------------ Apps page (design 14)
 // Contract: `app/src/lib/catalog.ts`. `kind` = "app" | "site".
 
-use tai_core::catalog::{AppHourCell, CatalogRow, CoUse, HourProfiles, Kind, Lifelines, SiteCatalogRow, Spark};
+use tai_core::catalog::{AppHourCell, CatalogRow, CoUse, HourProfiles, HourWindow, Kind, Lifelines, SiteCatalogRow, Spark};
 use tai_core::filter::Filter;
 use tai_core::site_share::{ShareArgs, SharedCatalog, SiteAppUsage};
 
@@ -135,6 +135,7 @@ pub fn site_app_usage(st: State<AppState>, start: String, end: String) -> R<Site
 }
 
 #[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
 pub fn site_catalog(
     st: State<AppState>,
     start: String,
@@ -142,9 +143,11 @@ pub fn site_catalog(
     prev_start: String,
     prev_end: String,
     prev_cut_hour: Option<u32>,
+    hours: Option<HourWindow>,
 ) -> R<Vec<SiteCatalogRow>> {
     let f = ignore_filter(&st);
-    st.shared.db.site_catalog(d(&start)?, d(&end)?, d(&prev_start)?, d(&prev_end)?, prev_cut_hour, Some(&f)).map_err(e("site_catalog"))
+    let (now, before) = ((d(&start)?, d(&end)?), (d(&prev_start)?, d(&prev_end)?));
+    st.shared.db.site_catalog_in(now, before, prev_cut_hour, hours, Some(&f)).map_err(e("site_catalog"))
 }
 
 #[tauri::command(async)]

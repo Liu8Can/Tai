@@ -20,7 +20,7 @@ use chrono::{NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{app_hours, de, ds, first_month, id_list, last_used_of, month_index, months_between, sites_of, ymd, CatalogRow, Kind};
+use crate::catalog::{app_hours, de, ds, first_month, id_list, last_used_of, month_index, months_between, sites_of, ymd, CatalogRow, HourWindow, Kind};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::Filter;
 use crate::models::WebSite;
@@ -178,6 +178,9 @@ pub struct ShareArgs {
     pub data_end: NaiveDate,
     /// `months` end with the month of this day.
     pub months_end: NaiveDate,
+    /// `period` and `prev` have only these hours of each day.
+    #[serde(default)]
+    pub hours: Option<HourWindow>,
 }
 
 /// Time that moved, in the periods of a catalogue row. For an app: what was taken out of it.
@@ -566,7 +569,7 @@ impl Db {
     /// gave and what they got always match.
     pub fn app_catalog_shared(&self, a: &ShareArgs, filter: Option<&Filter>) -> Result<SharedCatalog> {
         let c = self.conn();
-        let items = self.app_catalog_on(&c, (a.start, a.end), (a.prev_start, a.prev_end), a.prev_cut_hour, filter)?;
+        let items = self.app_catalog_on(&c, (a.start, a.end), (a.prev_start, a.prev_end), a.prev_cut_hour, a.hours, filter)?;
         let month0 = first_month(&c, Kind::App)?;
         let mut out = SharedCatalog { items, month0: month0.map(|m| m.format("%Y-%m").to_string()).unwrap_or_default(), ..Default::default() };
         let cats = site_cats(&c)?;
@@ -579,6 +582,7 @@ impl Db {
         let (first, last) = all_days();
         let hours = self.hour_moves(&c, midnight(first), day_end(last))?;
         // Before: whole days, but the last one only up to the cut (like the apps, whose cut day is read from the hours).
+        // With `a.hours` both periods are read from the hours, for the apps too.
         let cut_day = a.prev_cut_hour.map(|_| a.prev_end);
         let mut parts: HashMap<(i64, Part), PartAcc> = HashMap::new();
         // what the browsers gave, what the other apps gave
@@ -589,10 +593,10 @@ impl Db {
             acc.days = Some(acc.days.map_or((m.day, m.day), |(x, y)| (x.min(m.day), y.max(m.day))));
             for sums in [&mut acc.sums, gave[of(m.part)].entry(m.app).or_insert_with(empty)] {
                 sums.total += m.secs;
-                if (a.start..=a.end).contains(&m.day) {
+                if a.hours.is_none() && (a.start..=a.end).contains(&m.day) {
                     sums.period += m.secs;
                 }
-                if (a.prev_start..=a.prev_end).contains(&m.day) && cut_day != Some(m.day) {
+                if a.hours.is_none() && (a.prev_start..=a.prev_end).contains(&m.day) && cut_day != Some(m.day) {
                     sums.prev += m.secs;
                 }
                 if let Some(i) = day30(a.data_end, m.day) {
@@ -610,10 +614,19 @@ impl Db {
                 Some((h, v)) if h == m.hour => Some((h, v + m.secs)),
                 _ => Some((m.hour, m.secs)),
             };
-            let cut = a.prev_cut_hour.is_some_and(|h| m.hour.hour() < h);
-            if cut && a.prev_start <= a.prev_end && cut_day == Some(m.hour.date()) {
-                acc.sums.prev += m.secs;
-                gave[of(m.part)].entry(m.app).or_insert_with(empty).prev += m.secs;
+            let day = m.hour.date();
+            let mut before = (a.prev_start..=a.prev_end).contains(&day);
+            if cut_day == Some(day) {
+                before &= a.prev_cut_hour.is_some_and(|h| m.hour.hour() < h);
+            } else {
+                before &= a.hours.is_some();
+            }
+            let now = a.hours.is_some() && (a.start..=a.end).contains(&day);
+            if (now || before) && a.hours.is_none_or(|w| w.has(m.hour)) {
+                for sums in [&mut acc.sums, gave[of(m.part)].entry(m.app).or_insert_with(empty)] {
+                    sums.period += if now { m.secs } else { 0 };
+                    sums.prev += if before { m.secs } else { 0 };
+                }
             }
         }
         let ids: Vec<i64> = cats.keys().copied().collect();
@@ -838,7 +851,7 @@ mod tests {
     #[test]
     fn the_app_list_with_its_websites() {
         let db = day();
-        let args = ShareArgs { start: d(5), end: d(5), prev_start: d(4), prev_end: d(4), prev_cut_hour: None, data_end: d(5), months_end: d(5) };
+        let args = ShareArgs { start: d(5), end: d(5), prev_start: d(4), prev_end: d(4), prev_cut_hour: None, data_end: d(5), months_end: d(5), hours: None };
         let f = Filter::new(&Behavior::default());
         let r = db.app_catalog_shared(&args, Some(&f)).unwrap();
         assert_eq!(r.items, db.app_catalog(d(5), d(5), d(4), d(4), None, Some(&f)).unwrap());
@@ -868,6 +881,63 @@ mod tests {
         assert_eq!(u.sites[0].site.domain, "a.com");
     }
 
+    /// With only some hours of the day a category has what the chart by the hour gives for them.
+    #[test]
+    fn some_hours_of_the_app_list() {
+        let db = day();
+        let one = |from: u32, to: u32, start: u32, prev: u32, cut: Option<u32>| {
+            let hours = Some(HourWindow { from, to });
+            let args = ShareArgs { start: d(start), end: d(start), prev_start: d(prev), prev_end: d(prev), prev_cut_hour: cut, data_end: d(5), months_end: d(5), hours };
+            db.app_catalog_shared(&args, None).unwrap()
+        };
+        // a category: its apps (not the ignored one), less what they gave, and its websites
+        let sums = |r: &SharedCatalog, of: fn(i64, i64) -> i64| {
+            let mut m: BTreeMap<i64, i64> = BTreeMap::new();
+            for i in r.items.iter().filter(|i| i.app.name != "firefox") {
+                let gave: i64 = r.browsers.iter().filter(|b| b.id == i.app.id).map(|b| of(b.sums.period, b.sums.prev)).sum();
+                *m.entry(i.app.category_id).or_default() += of(i.period, i.prev) - gave;
+            }
+            for s in &r.sites {
+                *m.entry(s.cat_id).or_default() += of(s.sums.period, s.sums.prev);
+            }
+            m.retain(|_, v| *v != 0);
+            m
+        };
+        for n in [0, 5] {
+            crate::timeutil::with_day_start(n, || {
+                let by_hour = db.category_hourly(d(5)).unwrap();
+                // (hour of the day, not on the clock) `to` on the clock can be the next day
+                let want = |from: u32, to: u32, cut: u32| {
+                    let mut m: BTreeMap<i64, i64> = BTreeMap::new();
+                    for (h, b) in (0..).zip(&by_hour) {
+                        if (from..to).contains(&((h + n) % 24)) && h < cut {
+                            b.values.iter().for_each(|&(id, v)| *m.entry(id).or_default() += v);
+                        }
+                    }
+                    m.retain(|_, v| *v != 0);
+                    m
+                };
+                for (from, to) in [(0, 24), (9, 18), (10, 11), (11, 13), (0, 10), (12, 24), (3, 4)] {
+                    let got = sums(&one(from, to, 5, 4, None), |p, _| p);
+                    assert_eq!(got, want(from, to, 24), "{from} to {to}, the day starts at {n}");
+                    for cut in [None, Some(0), Some(6), Some(12)] {
+                        let got = sums(&one(from, to, 6, 5, cut), |_, q| q);
+                        assert_eq!(got, want(from, to, cut.unwrap_or(24)), "{from} to {to}, before, up to {cut:?}, the day starts at {n}");
+                    }
+                }
+                assert_eq!(want(10, 11, 24), BTreeMap::from([(0, 800), (STUDY, 2200), (FUN, 600)]), "10 o'clock is 10 o'clock");
+            });
+        }
+        // everything else stays as it is
+        let rest = |mut r: SharedCatalog| {
+            let sums = r.sites.iter_mut().map(|s| &mut s.sums).chain(r.browsers.iter_mut().map(|b| &mut b.sums));
+            sums.for_each(|s| (s.period, s.prev) = (0, 0));
+            r.items.iter_mut().for_each(|i| (i.period, i.prev) = (0, 0));
+            r
+        };
+        assert_eq!(rest(one(10, 11, 5, 4, None)), rest(one(0, 24, 5, 4, None)));
+    }
+
     #[test]
     fn nothing_changes_without_such_a_website() {
         let db = day();
@@ -881,7 +951,7 @@ mod tests {
         assert_eq!(db.category_timeline(Kind::App, d(5), 1).unwrap().cats[1].total, 3000);
         assert_eq!(db.category_year(Kind::App, 2026, d(5)).unwrap().days[0].top_secs, 7300);
         assert_eq!(db.category_hours(Kind::App, STUDY, d(5), d(5)).unwrap().cat[10], 1200.0);
-        let args = ShareArgs { start: d(5), end: d(5), prev_start: d(4), prev_end: d(4), prev_cut_hour: None, data_end: d(5), months_end: d(5) };
+        let args = ShareArgs { start: d(5), end: d(5), prev_start: d(4), prev_end: d(4), prev_cut_hour: None, data_end: d(5), months_end: d(5), hours: None };
         let r = db.app_catalog_shared(&args, None).unwrap();
         assert!(r.sites.is_empty() && r.browsers.is_empty());
         assert!(db.site_app_usage(d(5), d(5)).unwrap().sites.is_empty());

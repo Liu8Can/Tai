@@ -178,6 +178,45 @@ test('the insights about hours say the same whenever the day starts', async () =
   assert.ok(seen > 5, `only ${seen} rows compared`);
 });
 
+test('working hours: possible ones only, in the words and in what the catalogue is asked for', async () => {
+  const w = await ui.load('lib/workHours.ts');
+  const c = await ui.load('lib/categories.ts');
+  const { state } = await ui.load('lib/store.ts');
+  const kept = [state.config, globalThis.__TAURI_INTERNALS__];
+  try {
+    // like `working_hours` in tai-core/src/config.rs
+    for (const [from, to, want] of [[9, 18, [9, 18]], [0, 24, [0, 24]], [18, 9, [18, 19]], [9, 9, [9, 10]], [99, 99, [23, 24]], [9, 99, [9, 24]], [99, 0, [23, 24]]]) {
+      state.config = { Behavior: { WorkFrom: from, WorkTo: to } };
+      assert.deepEqual(Object.values(w.workHours()), want);
+    }
+    state.config = null;
+    assert.deepEqual(w.workHours(), { from: 9, to: 18 });
+
+    const week = { period: 'week', anchor: new Date(2026, 11, 9), end: null };
+    const [plain, work] = [c.catWords(week), c.catWords(week, true)];
+    assert.deepEqual([plain.within, plain.name], [plain.withinDay, plain.pw]);
+    assert.deepEqual([work.pw, work.withinDay, work.prev, work.tag], [plain.pw, plain.withinDay, plain.prev, plain.tag]);
+    assert.ok(work.within !== plain.within && work.name !== plain.name);
+    // not used in those hours before is not "not used before"
+    assert.notEqual(c.cmpWord(3600, 0, week, true).text, c.cmpWord(3600, 0, week).text);
+    assert.deepEqual(c.cmpWord(3600, 7200, week, true), c.cmpWord(3600, 7200, week));
+
+    const asked = [];
+    globalThis.__TAURI_INTERNALS__ = {
+      ...kept[1],
+      invoke: async (cmd, a) => {
+        asked.push([cmd, (a.args ?? a).hours]);
+        return cmd === 'app_catalog_shared' ? { items: [], sites: [], windows: [], browsers: [], hosts: [], month0: '' } : cmd === 'category_timeline' ? { items: [], cats: [], last: '' } : [];
+      },
+    };
+    const hours = { from: 9, to: 18 };
+    for (const kind of ['app', 'site']) for (const h of [undefined, hours]) assert.deepEqual((await c.loadCatPage(kind, week, h)).range.hours, h ?? null);
+    assert.deepEqual(asked.filter(([cmd]) => cmd !== 'category_timeline'), [['app_catalog_shared', null], ['app_catalog_shared', hours], ['site_catalog', null], ['site_catalog', hours]]);
+  } finally {
+    [state.config, globalThis.__TAURI_INTERNALS__] = kept;
+  }
+});
+
 test('a late night belongs to its evening', async () => {
   const now = new Date(2026, 11, 31, 14, 30);
   const late = async (n) => {

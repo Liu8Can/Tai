@@ -12,6 +12,7 @@ import {
   type CategoryTimeline,
   type CategoryYear,
   type DayTop,
+  type HourWindow,
   type ItemLine,
   type SharedCatalog,
   type UncHint,
@@ -95,8 +96,8 @@ export async function loadCatCatalog(kind: CatalogKind, range: CatalogRange): Pr
  *  category, and those as rows of their own (`id` = `siteCode` / `titleCode`). */
 export async function loadCatItems(kind: CatalogKind, range: CatalogRange, monthsEnd = range.dataEnd): Promise<{ items: CatalogItem[]; shared: SharedCatalog | null }> {
   if (kind === "site") return { items: await loadCatCatalog(kind, range), shared: null };
-  const { start, end, prevStart, prevEnd, prevCutHour, dataEnd } = range;
-  const shared = await api.appCatalogShared({ start, end, prevStart, prevEnd, prevCutHour, dataEnd, monthsEnd });
+  const { start, end, prevStart, prevEnd, prevCutHour, dataEnd, hours = null } = range;
+  const shared = await api.appCatalogShared({ start, end, prevStart, prevEnd, prevCutHour, dataEnd, monthsEnd, hours });
   return { items: sharedItems(shared), shared };
 }
 export function sharedItems(s: SharedCatalog): CatalogItem[] {
@@ -215,28 +216,35 @@ export interface CatWords {
   period: Sel["period"];
   /** 本期词 PW: 今天 / 这天 / 本周 / 那周 / 本月 / 11 月 / 今年 / 2025 年 / 这 28 天. */
   pw: string;
-  /** The same inside a sentence: 本周 / this week. */
+  /** The same inside a sentence: 本周 / this week; with 工作时间 本周工作时间 / in working hours (the period is in the top bar). */
   within: string;
+  /** `within` for what counts the whole day anyway. */
+  withinDay: string;
+  /** `pw`, with 工作时间 本周工作时间. */
+  name: string;
   /** 上期词 (legend / facts): 昨天这时 / 前一天 / 上周这时 / 上一周 / 11 月同期 / 10 月 / 去年同期 / 2024 年 / 前 28 天. */
   prev: string;
   /** Top-bar tag: `本周 · 12/14–12/20`. */
   tag: string;
   live: boolean;
 }
-/** §9 words for a selection. Ranges + cuts come from `catalogRange(sel)` (lib/catalog). */
-export function catWords(sel: Sel): CatWords {
+/** §9 words for a selection. Ranges + cuts come from `catalogRange(sel)` (lib/catalog). `work`: only the working hours count. */
+export function catWords(sel: Sel, work = false): CatWords {
   const r = rangeOf(sel.period, sel.anchor, sel.end);
   const p = periodRef(sel, "cat");
   const pw = periodName(p);
-  return { period: sel.period, pw, within: periodIn(p), prev: prevName(prevRef(sel, "cat")), tag: `${pw} · ${rangeShort(r)}`, live: isLiveRange(r) };
+  const withinDay = periodIn(p);
+  const [within, name] = work ? [tx("period.in.work", { period: withinDay }), tx("cats.hours.name", { period: pw })] : [withinDay, pw];
+  return { period: sel.period, pw, within, withinDay, name, prev: prevName(prevRef(sel, "cat")), tag: `${pw} · ${rangeShort(r)}`, live: isLiveRange(r) };
 }
 
 /** 比较词 of a ledger row (§2). `kind`: up = `--up` orange, down = muted, same = `--subtle`, none = nothing. */
 export interface CmpWord { text: string; kind: "up" | "down" | "same" | "none"; ratio: string }
-export function cmpWord(cur: number, prev: number, sel: Sel): CmpWord {
+export function cmpWord(cur: number, prev: number, sel: Sel, work = false): CmpWord {
   const less = (s: number): CmpWord => ({ text: tx("cmp.cell.less", { dur: durShort(s) }), kind: "down", ratio: "" });
   if (cur <= 0 && prev <= 0) return { text: "", kind: "none", ratio: "" };
-  if (prev <= 0) return { text: nonePrev(sel, "cat"), kind: "up", ratio: "" };
+  // with 工作时间 it can have been used at another time of the day
+  if (prev <= 0) return { text: work ? tx("cmp.cell.more", { dur: durShort(cur) }) : nonePrev(sel, "cat"), kind: "up", ratio: "" };
   if (cur <= 0) return less(prev);
   const d = cur - prev;
   if (Math.abs(d) < 15 * 60 && Math.abs(d) < 0.1 * prev) return { text: tx("cmp.cell.same"), kind: "same", ratio: "" };
@@ -394,8 +402,8 @@ export function groupCatalog(kind: CatalogKind, items: CatalogItem[], timeline: 
 }
 
 /** Everything the main page's ledger / mekko / unc card need for one (kind, period). */
-export async function loadCatPage(kind: CatalogKind, sel: Sel): Promise<CatPage> {
-  const range = catalogRange(sel);
+export async function loadCatPage(kind: CatalogKind, sel: Sel, hours: HourWindow | null = null): Promise<CatPage> {
+  const range = { ...catalogRange(sel), hours };
   const [all, timeline] = await Promise.all([loadCatItems(kind, range), api.categoryTimeline(kind, ymd(today()), 3600)]);
   const items = statsItems(all.items);
   const rows = groupCatalog(kind, items, timeline);

@@ -6,6 +6,7 @@ import {
   type App,
   type CatalogKind,
   type CatalogRow,
+  type HourWindow,
   type SiteCatalogRow,
   type WebSite,
 } from "./api";
@@ -70,6 +71,8 @@ export interface CatalogRange {
   live: boolean;
   /** min(period end, today): the end for sparks, 很久没用 and the charts. */
   dataEnd: string;
+  /** Only these hours count (the 分类 pages: `loadCatItems`, `loadCatCatalog` of websites). */
+  hours?: HourWindow | null;
 }
 
 /** List state shared by the URL (`tab q scope cat sort dir`) and localStorage (`tab`, `sort`/`dir`). */
@@ -237,9 +240,9 @@ export function siteItem(r: SiteCatalogRow): CatalogItem {
 
 /** The whole catalogue for a tab (newest first). Cache per (kind, range) in the page; refetch on the tracker tick when live. */
 export async function loadCatalog(kind: CatalogKind, range: CatalogRange): Promise<CatalogItem[]> {
-  const { start, end, prevStart, prevEnd, prevCutHour } = range;
+  const { start, end, prevStart, prevEnd, prevCutHour, hours } = range;
   if (kind === "app") return (await api.appCatalog(start, end, prevStart, prevEnd, prevCutHour)).map(appItem);
-  return (await api.siteCatalog(start, end, prevStart, prevEnd, prevCutHour)).map(siteItem);
+  return (await api.siteCatalog(start, end, prevStart, prevEnd, prevCutHour, hours)).map(siteItem);
 }
 
 

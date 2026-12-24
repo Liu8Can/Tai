@@ -455,6 +455,7 @@ mod tests {
     use crate::config::Behavior;
     use crate::filter::Filter;
     use crate::models::Category;
+    use crate::catalog::HourWindow;
     use crate::site_share::{code_site, code_title, title_code, ShareArgs};
 
     const WORK: i64 = 1;
@@ -678,7 +679,7 @@ mod tests {
     #[test]
     fn the_app_list_with_its_windows() {
         let db = ruled();
-        let args = ShareArgs { start: d(5), end: d(5), prev_start: d(4), prev_end: d(4), prev_cut_hour: None, data_end: d(5), months_end: d(5) };
+        let args = ShareArgs { start: d(5), end: d(5), prev_start: d(4), prev_end: d(4), prev_cut_hour: None, data_end: d(5), months_end: d(5), hours: None };
         let r = db.app_catalog_shared(&args, None).unwrap();
         let w = |app: i64, cat: i64| r.windows.iter().find(|w| (w.app, w.cat_id) == (app, cat)).unwrap();
         assert_eq!(r.windows.len(), 3);
@@ -692,6 +693,18 @@ mod tests {
         let r = db.app_catalog_shared(&ShareArgs { start: d(6), end: d(6), prev_start: d(5), prev_end: d(5), prev_cut_hour: Some(11), ..args }, None).unwrap();
         let x = r.windows.iter().find(|w| w.app == WORD).unwrap();
         assert_eq!((x.sums.prev, x.sums.period, r.hosts[0].sums.prev), (900, 0, 900));
+        // hour by hour: a window never gets more than the app has in that hour, and together it is the day
+        let (mut got, mut gave) = (0, 0);
+        for h in 0..24 {
+            let r = db.app_catalog_shared(&ShareArgs { hours: Some(HourWindow { from: h, to: h + 1 }), ..args }, None).unwrap();
+            let x = r.windows.iter().find(|w| w.app == WORD).unwrap();
+            let host = r.hosts.iter().find(|w| w.id == WORD).unwrap();
+            assert!(x.sums.period <= r.items.iter().find(|i| i.app.id == WORD).unwrap().period);
+            assert_eq!((x.sums.total, x.sums.prev), (1500, 0));
+            got += x.sums.period;
+            gave += host.sums.period;
+        }
+        assert_eq!((got, gave), (1500, 1500));
 
         let u = db.window_usage(d(5), d(5)).unwrap();
         assert_eq!(u.windows.iter().map(|w| (w.app, w.cat_id, w.seconds)).collect::<Vec<_>>(), [(WORD, FUN, 1500), (EMU, WORK, 1200), (CHAT, LIFE, 500)]);
