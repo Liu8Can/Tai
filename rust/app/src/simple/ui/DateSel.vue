@@ -60,7 +60,7 @@ function toggle() {
     <IcoBtn icon="ChevronLeft" :size="12" class="prev" :aria-label="t('period.goPrev')" @click="go(-1)" />
     <button ref="box" type="button" class="box" :aria-expanded="open" @click="toggle"><Ico n="Calendar" class="ic" />{{ text }}</button>
     <IcoBtn icon="ChevronRight" :size="12" class="next" :aria-label="t('period.goNext')" @click="go(1)" />
-    <Pop v-model:open="open" :at="box">
+    <Pop v-model:open="open" :at="box" grey>
       <div class="cal">
         <div class="hd">
           <IcoBtn icon="ChevronLeft" :size="12" :aria-label="t('period.goPrev')" @click="turn(year - 1, month)" />
@@ -75,7 +75,7 @@ function toggle() {
         <template v-if="type === 'day'">
           <div class="wk"><span v-for="(w, i) in weekdays('narrow')" :key="i">{{ w }}</span></div>
           <div class="ds">
-            <button v-for="(d, i) in days" :key="i" type="button" :class="{ off: d.off, old: d.old, now: d.now, on: !d.old && d.n === day }" :disabled="d.off" @click="day = d.n">{{ d.n }}</button>
+            <button v-for="(d, i) in days" :key="i" type="button" :class="{ off: d.off, now: d.now, on: !d.old && d.n === day }" :disabled="d.off" @click="day = d.n">{{ d.n }}</button>
           </div>
         </template>
         <Btn class="ok" :width="100" @click="done">{{ t("simple.confirm") }}</Btn>
@@ -168,9 +168,6 @@ function toggle() {
   background-color: var(--o-hover);
 }
 .t1 .ds .off {
-  color: #cccccc;
-}
-.t1 .ds .old {
   color: var(--o-off);
 }
 .t1 .ds .on:not(.off) {

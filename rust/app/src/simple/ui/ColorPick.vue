@@ -19,7 +19,7 @@ function pick(c: string) {
 <template>
   <button ref="box" type="button" class="o-color" data-c="ColorSelect" :aria-label="t('simple.color.pick')" @click="open = !open">
     <i :style="{ background: color }" />
-    <Pop v-model:open="open" :at="box" :dx="2.6" :dy="-1.5">
+    <Pop v-model:open="open" :at="box" :dx="2.6" :dy="-1.5" grey>
       <div class="in">
         <span>{{ t("simple.color.pick") }}</span>
         <div class="all">

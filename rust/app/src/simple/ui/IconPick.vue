@@ -37,7 +37,7 @@ async function read(e: Event) {
 <template>
   <button ref="box" type="button" class="o-icon" data-c="IconSelect" :aria-label="t('simple.icon.pick')" @click="open = !open">
     <Img :file="file" :size="30" />
-    <Pop v-model:open="open" :at="box" :dx="2.6" :dy="-1.5">
+    <Pop v-model:open="open" :at="box" :dx="2.6" :dy="-1.5" grey>
       <div class="in">
         <span class="tt">{{ t("simple.icon.pick") }}</span>
         <Scroll class="sc">

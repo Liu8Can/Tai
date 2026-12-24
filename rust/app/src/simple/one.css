@@ -221,7 +221,7 @@ html.one.tai-palette-fade * {
   background: var(--o-panel);
 }
 .t1 .o-set > * + * {
-  border-top: 1px solid var(--o-panel-line);
+  border-top: 1px solid var(--o-split);
 }
 
 /* ---- the dialogs that 1.x did not have (reminders, merging, updates, import, the editor of categories): shared with 完整,

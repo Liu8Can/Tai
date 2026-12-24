@@ -39,5 +39,7 @@ export interface Item {
 export type Entry = Item | "-";
 export const menuAt = shallowRef<{ x: number; y: number; items: Entry[] } | null>(null);
 export function openMenu(e: MouseEvent, items: Entry[]) {
-  menuAt.value = { x: e.clientX, y: e.clientY, items };
+  // Opened with the keyboard: there is no pointer, so it goes below the control.
+  const r = e.detail || e.clientX || e.clientY ? null : (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+  menuAt.value = { x: r ? r.left : e.clientX, y: r ? r.bottom : e.clientY, items };
 }

@@ -4,7 +4,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { openPopovers } from "../../components/ui/dialogs";
 
-const props = withDefaults(defineProps<{ at?: HTMLElement | null; dx?: number; dy?: number; /** Without a line around it, and with an arrow. */ plain?: boolean; /** What is wrong: red. */ bad?: boolean }>(), { dx: 0, dy: 0 });
+const props = withDefaults(defineProps<{ at?: HTMLElement | null; dx?: number; dy?: number; /** Without a line around it, and with an arrow. */ plain?: boolean; /** What is wrong: red. */ bad?: boolean; /** Colour, icon and date: PopupBackgroundBrush. */ grey?: boolean }>(), { dx: 0, dy: 0 });
 const open = defineModel<boolean>("open", { required: true });
 const box = ref<HTMLElement>();
 const pos = ref({ left: 0, top: 0, up: false });
@@ -65,7 +65,7 @@ defineExpose({ place });
 
 <template>
   <Teleport v-if="open" defer to="#t1-pop">
-    <div ref="box" class="o-pop" :class="{ placed, plain, bad, up: pos.up }" :style="{ left: `${pos.left}px`, top: `${pos.top}px` }" @contextmenu.prevent><slot /></div>
+    <div ref="box" class="o-pop" :class="{ placed, plain, bad, grey, up: pos.up }" :style="{ left: `${pos.left}px`, top: `${pos.top}px` }" @contextmenu.prevent><slot /></div>
   </Teleport>
 </template>
 
@@ -95,6 +95,9 @@ defineExpose({ place });
   top: 100%;
   border-top: 8px solid var(--o-bg);
   border-bottom: 0;
+}
+.t1 .o-pop.grey {
+  background: var(--o-pop);
 }
 .t1 .o-pop.bad {
   --o-bg: #ff0000;
