@@ -134,7 +134,7 @@ fn a_list_is_made_and_applied() {
         hints.sort_by_key(|h| h.1);
         hints.sort_by_key(|h| h.0 != APP);
         assert_eq!(hints, [(APP, infuse, "Video, music & books".into()), (SITE, git, "Development & data".into())]);
-        assert_eq!(p.targets.len(), 13);
+        assert_eq!(p.targets.len(), Library::load().targets("", &[]).len());
         assert!(p.targets.iter().all(|t| t.app.id == 0 && t.app == t.site && t.app.icon_file.ends_with(").png")), "{:?}", p.targets);
 
         let done = sort_sure(&db, &Choice::default());
@@ -628,7 +628,9 @@ fn speed_with_many_websites() {
 #[test]
 fn options_have_names_in_the_language_of_the_pages() {
     let en = with_lang("en", options);
-    assert_eq!(en.sets.iter().map(|s| (s.id, s.name, s.categories.len())).collect::<Vec<_>>(), [("general", "General", 13), ("simple", "Simple", 7)]);
+    let lib = Library::load();
+    let of = |id: &'static str, name: &'static str| (id, name, lib.targets(id, &[]).len());
+    assert_eq!(en.sets.iter().map(|s| (s.id, s.name, s.categories.len())).collect::<Vec<_>>(), [of("general", "General"), of("simple", "Simple")]);
     assert!(en.own.iter().any(|o| o.id == "design.cad" && o.name == "Engineering & CAD"));
     let zh = with_lang("zh-CN", options);
     assert!(zh.own.iter().zip(&en.own).all(|(a, b)| a.id == b.id && a.name != b.name));

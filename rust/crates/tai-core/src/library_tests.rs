@@ -43,10 +43,18 @@ fn the_cases_of_the_library() {
 #[test]
 fn every_section_is_read() {
     let lib = Library::load();
-    assert_eq!(lib.classes.iter().filter(|c| c.3.is_some()).count(), 13);
-    assert_eq!(lib.classes.len(), 13 + 49);
-    let sets: Vec<(&str, usize)> = lib.sets().map(|(id, zh, en)| (id, lib.targets(id, &[]).len() * !(zh.is_empty() || en.is_empty()) as usize)).collect();
-    assert_eq!(sets, [("general", 13), ("simple", 7)]);
+    // How many there are is up to the library: the lines of the file are counted a second way.
+    let lines = |part: &str| -> Vec<Vec<&str>> {
+        let from = TEXT.lines().skip_while(|l| l.strip_prefix('@') != Some(part)).skip(1);
+        from.take_while(|l| !l.starts_with('@')).filter(|l| !l.is_empty() && !l.starts_with('#')).map(|l| l.split('\t').collect()).collect()
+    };
+    let categories = lines("classes").iter().filter(|l| !l[0].contains('.')).count();
+    assert_eq!(lib.classes.len(), lines("classes").len());
+    assert_eq!(lib.classes.iter().filter(|c| c.3.is_some()).count(), categories);
+    assert_eq!(lib.singles().len(), lines("singles").len());
+    assert!(lib.sets().all(|(_, zh, en)| !zh.is_empty() && !en.is_empty()));
+    let sets: Vec<(&str, usize)> = lib.sets().map(|(id, ..)| (id, lib.targets(id, &[]).len())).collect();
+    assert!(matches!(sets[..], [("general", all), ("simple", few)] if all == categories && (2..all).contains(&few)), "{sets:?}");
     assert!(lib.singles().len() >= 10 && lib.folders.len() >= 15 && lib.notgames.len() > 10, "{} {}", lib.singles().len(), lib.folders.len());
     assert!(lib.files.0.len() > 5000 && lib.products.0.len() > 3000 && lib.sites.0.len() > 6000 && !lib.starts.is_empty());
     // Every class is one of the list and belongs to a category in every set, and nothing is left over.
