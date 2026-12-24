@@ -1,6 +1,7 @@
 import { createApp } from "vue";
 import { createRouter, createWebHashHistory } from "vue-router";
 import "./style.css";
+import "./skins.css";
 import App from "./App.vue";
 import { boot, state } from "./lib/store";
 import { initPalette } from "./lib/palette";
