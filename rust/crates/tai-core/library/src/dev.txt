@@ -1,0 +1,239 @@
+# 开发与数据 / Development & data. How a line is read: README.md in the folder above.
+
+[dev.code apps]
+Code; VSCodium | Code - Insiders; Visual Studio Code
+| Visual Studio; Microsoft Visual Studio
+devenv; Blend | | need visual studio/microsoft/devenv
+idea64; idea | IntelliJ IDEA
+pycharm64 | pycharm
+webstorm64; webstorm
+phpstorm64; phpstorm
+clion64 | clion
+goland64; goland
+rider64
+| rider | ask
+rubymine64 | RubyMine
+rustrover64 | RustRover
+datagrip64; datagrip
+# JetBrains tools
+aqua64; writerside64; dataspell64
+fleet | | ask
+jetbrains-toolbox | JetBrains Toolbox
+| Android Studio
+studio64 | studio | need android/jetbrains/google
+eclipse; eclipsec
+netbeans64; netbeans
+SpringToolSuite4; SpringToolsForEclipse | Spring Tool Suite
+| sts | ask
+myeclipse
+Cursor
+Windsurf
+Trae; Trae CN | TraeCN
+Kiro
+Antigravity
+Zed | | need zed industries/zed.dev/zed editor
+Qoder | QoderCN
+CodeBuddy; CodeBuddy CN
+# AI IDE
+| Comate; Lingma
+sublime_text | Sublime Text
+# Code editors
+subl; lapce; lite-xl; geany; komodo
+atom; brackets | | ask
+notepad++
+notepad--; ndd
+# Text editors
+Notepad3; EditPadPro8; EditPadLite8; uedit64; uedit32; EmEditor; textpad; PSPad | UltraEdit; editplus
+kate | | ask
+# Vim and Emacs
+gvim; nvim-qt; neovide; vim; nvim; emacs; runemacs
+HBuilderX; HBuilder
+wechatdevtools; 微信开发者工具
+devecostudio64 | DevEco Studio
+# Mini program tools
+抖音开发者工具; 小程序开发者工具 | 支付宝小程序开发者工具; 百度开发者工具; 快应用开发工具
+# Cocos
+CocosCreator | CocosDashboard | ask
+codeblocks | Code::Blocks
+devcpp; Dev-Cpp; RedPandaIDE | Red Panda C++
+| Dev-C++ | ask
+qtcreator | Qt Creator
+designer; assistant; linguist | | need qt
+# Classic IDEs
+MSDEV; VB6; delphi32; bds; lazarus; pbide; pb125
+| 易语言
+e | | need 易语言
+aardio
+# Python IDE
+thonny; idle; pythonw | | ask
+Postman
+# API clients
+Insomnia; Apifox; Apipost; Apipost7; Apipost8; Reqable; SoapUI-5.7.0 | Hoppscotch; Yaak; SoapUI
+Bruno | | ask
+# Traffic debuggers
+Fiddler; Charles; Wireshark; mitmweb; ProxyPin; HttpDebuggerUI | Fiddler Everywhere
+sourcetree
+GitHubDesktop | GitHub Desktop
+# Git clients
+GitKraken; SmartGit; smartgit64; TortoiseGitProc; TortoiseProc; git-gui; gitk; GitExtensions; sublime_merge; gitbutler-tauri; lazygit | ugit
+Fork; tower | | ask
+# Diff tools
+BCompare; WinMergeU; p4merge | Araxis Merge
+Meld; kdiff3; Compare | | need compare/merge/diff/meld/scooter
+# Containers
+Docker Desktop; Podman Desktop; OrbStack; k9s; FreeLens | Rancher Desktop
+Lens | | ask
+WindowsTerminal; OpenConsole | Windows Terminal
+# Consoles
+powershell; pwsh; powershell_ise; cmd; conhost; mintty; git-bash; wsl; wslhost
+bash; kali | ubuntu; debian | ask
+# Terminals
+alacritty; wezterm-gui; ConEmu64; ConEmu; Cmder; ghostty | Fluent Terminal; WaveTerm
+Warp; Hyper; Tabby; rio; Wave | | ask
+# Reverse engineering
+dnSpy; ILSpy; dotPeek64; ida64; ida; idaq; idaq64; x64dbg; x32dbg; OllyDbg; ghidraRun; WinDbgX; dbgx.shell; HxD; 010Editor; ImHex; ImHexGui
+dependencies; DependenciesGui; PE-bear
+| windbg
+cutter | | ask
+# Developer helpers
+RegexBuddy4; DevDocs; SnippetsLab; utools-dev | DevToys; LINQPad8; LINQPad7; LINQPad6; LINQPad5
+Zeal; Quokka | Dash | ask
+# Modelling tools
+astah-pro; PowerDesigner; PdShell16 | Enterprise Architect; StarUML; VisualParadigm
+EA | | need uml/architect/powerdesigner/sybase/sap/sparx/staruml/astah/paradigm
+# Embedded development
+uv4; IarIdePm; Keil; STM32CubeMX; STM32CubeIDE; ccstudio; MPLAB_IDE; mplab_ide64; esp-idf; STM32CubeProgrammer; atollic; segger; JFlash; SourceInsight
+Insight3; sourceinsight4
+| JLink; Source Insight 4.0
+stvp; Ozone | | ask
+Arduino IDE; arduino_debug; Mixly | arduino
+Mu | | ask
+# Coding agents
+Codex; OpenCode; Aider | Claude Code; cline; T3 Code; Factory; Kilo Code
+Conductor; Goose | | ask
+# Mobile development
+scrcpy; genyshell | ReactNativeDebugger; flutter; Genymotion
+expo; Flipper; adb; xcode | | ask
+# Local servers
+xampp-control; phpstudy_pro; phpstudy; wampmanager; laragon; MAMP; nginx; httpd | Navicat Monitor; FlyEnv
+| Herd | ask
+
+[dev.docs sites]
+github.com gitlab.com gitee.com bitbucket.org codeberg.org sourceforge.net gitcode.com gitcode.net coding.net sr.ht atomgit.com jihulab.com
+stackoverflow.com serverfault.com superuser.com askubuntu.com stackexchange.com stackblitz.com codesandbox.io codepen.io jsfiddle.net replit.com
+jsbin.com glitch.com onecompiler.com godbolt.org csdn.net juejin.cn cnblogs.com segmentfault.com oschina.net 51cto.com infoq.cn infoq.com iteye.com
+jb51.net runoob.com w3school.com.cn w3schools.com w3cschool.cn linux.do ruanyifeng.com liaoxuefeng.com learnku.com v2ex.com hellogithub.com toutiao.io
+testerhome.com ruby-china.org studygolang.com gocn.vip rustcc.cn vuejs.org cn.vuejs.org react.dev reactjs.org angular.io angular.dev svelte.dev
+nextjs.org nuxt.com vite.dev vitejs.dev cn.vitejs.dev webpack.js.org nodejs.org nodejs.cn deno.com bun.sh typescriptlang.org tailwindcss.com
+getbootstrap.com element-plus.org element.eleme.cn element.eleme.io ant.design antdv.com echarts.apache.org jquery.com npmjs.com npmmirror.com
+pypi.org crates.io docs.rs rubygems.org packagist.org nuget.org mvnrepository.com maven.org python.org docs.python.org rust-lang.org go.dev golang.org
+golang.google.cn kotlinlang.org scala-lang.org swift.org ruby-lang.org php.net perl.org cppreference.com cplusplus.com dart.dev flutter.dev flutter.cn
+java.com openjdk.org oracle.com! docs.oracle.com spring.io baeldung.com gradle.org apache.org djangoproject.com flask.palletsprojects.com
+fastapi.tiangolo.com laravel.com readthedocs.io readthedocs.org rtfd.io gitbook.io github.io gitee.io docusaurus.io developer.mozilla.org caniuse.com
+css-tricks.com web.dev developer.chrome.com developer.android.com developer.android.google.cn developer.apple.com learn.microsoft.com
+docs.microsoft.com msdn.microsoft.com visualstudio.com code.visualstudio.com marketplace.visualstudio.com developer.nvidia.com developers.google.com
+developers.weixin.qq.com open.weixin.qq.com open.feishu.cn open.dingtalk.com developer.huawei.com developer.aliyun.com developer.work.weixin.qq.com
+jetbrains.com cursor.com trae.ai trae.cn windsurf.com qoder.com kiro.dev geeksforgeeks.org tutorialspoint.com javatpoint.com dev.to hashnode.com
+hashnode.dev freecodecamp.org dzone.com smashingmagazine.com sitepoint.com news.ycombinator.com lobste.rs slashdot.org devdocs.io regex101.com
+regexr.com json.cn bejson.com jsonlint.com jsonformatter.org tool.lu toolhelper.cn crontab.guru postman.com apifox.com apifox.cn swagger.io
+hoppscotch.io qt.io cmake.org opencv.org opengl.org khronos.org vulkan.org raspberrypi.com raspberrypi.org espressif.com arm.com eevblog.com
+elecfans.com eeworld.com.cn 21ic.com openedv.com
+
+[dev.ops apps]
+MobaXterm; MobaXterm_Personal_* | MobaXterm_Personal
+# Xshell and Xftp
+Xshell; XshellCore; Xftp; Xstart; Xmanager; Xlpd
+# SSH clients
+putty; puttygen; kitty_portable; SecureCRT; SecureFX; ttermpro; FinalShell; Termius; WindTerm; electerm; Bitvise; BvSsh; hexhub; Netcatty; XPipe
+xpiped; RoyalTS; mRemoteNG; RDCMan; RemoteDesktopManager; RemoteDesktopManager64; ASBRU; Solar-PuTTY; SuperPutty; ShellBean; tssh
+| TeraTerm; NxShell; Royal TS; Remote Desktop Manager
+kitty; Snowflake; terminus | | ask
+# File transfer to servers
+WinSCP; FileZilla; cuteftppro; SmartFTP; Cyberduck; CoreFTP; 8uftp; LeapFTP; s3browser-win32; s3browser-con; oss-browser; cosbrowser; MinIO
+| FileZilla Server; FlashFXP; S3 Browser; ossbrowser
+# Windows administration
+mmc; compmgmt; ServerManager; dsa; gpedit; eventvwr; virtmgmt; inetmgr
+# Network tools
+Wireshark-gtk; nmap; zenmap; Advanced_IP_Scanner; ipscan; angryip; NetScan; SoftPerfect; PingPlotter; WinMTR; WinMTR64; iperf3; NLClientApp
+ZabbixAgent; PRTG_Enterprise_Console; SolarWinds; TFTPD64; tftpd32; 3CDaemon; xcap; colasoft; csnas; ip-tools; PingInfoView; CurrPorts; cports
+smsniff; WirelessNetView; NetAssist; sscom5.13.1; sscom; SecureCRTPortable; serialport; Ekahau; WinBox; winbox64
+| NetLimiter; PRTG Desktop; Wifi Analyzer; inSSIDer; acrylic
+XCOM | | ask
+# Network simulators
+eNSP_Client; PacketTracer; PacketTracer7; PNETLab | Packet Tracer
+ensp; HCL; gns3; EVE-NG; Cooja; pt | | need ensp/huawei/h3c/hcl/packet/cisco/gns3/eve/net
+
+[dev.ops sites]
+aliyun.com cloud.tencent.com console.cloud.tencent.com huaweicloud.com volcengine.com cloud.baidu.com qcloud.com ucloud.cn ksyun.com jdcloud.com
+ctyun.cn qiniu.com upyun.com aws.amazon.com console.aws.amazon.com amazonaws.com amazonaws.cn amazonaws.com.cn azure.com azure.cn portal.azure.com
+portal.azure.cn cloud.google.com console.cloud.google.com firebase.google.com vercel.com netlify.com heroku.com render.com railway.app fly.io
+cloudflare.com digitalocean.com linode.com vultr.com hetzner.com ovh.com ovhcloud.com hostinger.com godaddy.com namecheap.com namesilo.com name.com
+dnspod.cn west.cn 22.cn bandwagonhost.com racknerd.com hostloc.com lowendtalk.com lowendbox.com nodeseek.com docker.com hub.docker.com kubernetes.io
+rancher.com helm.sh terraform.io hashicorp.com ansible.com jenkins.io grafana.com prometheus.io zabbix.com zabbix.org.cn elastic.co nginx.org
+nginx.com bt.cn 1panel.cn 1panel.pro cpanel.net plesk.com redhat.com ubuntu.com debian.org centos.org archlinux.org archlinuxcn.org opensuse.org
+fedoraproject.org kernel.org linux.org linuxmint.com proxmox.com openwrt.org mikrotik.com cisco.com! h3c.com ruijie.com.cn support.huawei.com
+e.huawei.com vmware.com broadcom.com! community.spiceworks.com spiceworks.com serverless.com datadoghq.com newrelic.com sentry.io pagerduty.com
+uptimerobot.com statuspage.io itdog.cn 17ce.com boce.com ping.pe ipip.net ip.sb ipinfo.io whatismyip.com speedtest.net speedtest.cn fast.com
+dnschecker.org mxtoolbox.com whois.com virustotal.com shodan.io fofa.info freebuf.com anquanke.com seebug.org t00ls.com kanxue.com bbs.kanxue.com
+xz.aliyun.com 4hou.com console.aliyun.com signin.aws.amazon.com
+
+[dev.data apps]
+navicat; navicat16; navicat17; navicat12; navicat15 | Navicat for MySQL; Navicat Premium Lite
+dbeaver; dbeaver-cli
+# SQL Server tools
+azuredatastudio
+Ssms; profiler | | need sql/azure/microsoft
+# Database clients
+heidisql; SQLyog; SQLyogCommunity; SQLyogEnt; plsqldev; sqldeveloper; sqldeveloper64W; pgAdmin4; DB Browser for SQLite; SQLiteExpertPro64; SQLiteSpy
+TablePlus; Beekeeper Studio; DbGate; chat2db; antares; SQLynx; DataStudio
+| MySQLWorkbench; SQLiteStudio; beekeeper-studio; DbVisualizer; dbvis; Aqua Data Studio; DbSchema
+Toad | | ask
+# Data store clients
+rdm; RESP.app; Another Redis Desktop Manager; Tiny RDM; MongoDBCompass; robo3t; offsetexplorer; elasticvue
+| RedisInsight; Redis Desktop Manager; TinyRDM; studio3t; NoSQLBooster for MongoDB; Offset Explorer; Kafka King; Kafka Tool; Neo4j Desktop
+| Neo4j Desktop 2
+resp | | ask
+tableau; tabpublic; tabprep | Tableau Prep Builder
+PBIDesktop; PBIDesktopStore | PowerBIReportBuilder; Power BI; Microsoft Power BI Desktop
+# BI and reporting
+FineBI; FineReport; designer_fr; SmartBI; QlikView; Spotfire.Dxp; SuperMapBI; yonghongdesktop; Alteryx; AlteryxGui; Kettle; Talend-Studio
+| Qlik Sense; Qlik Sense Desktop
+Qv; Spoon | Metabase | ask
+rstudio | | need posit/rstudio, inc/rstudio, pbc
+# R and friends
+Rgui; Rterm; jamovi
+JASP | | ask
+# Data science
+spyder; anaconda-navigator; orange-canvas; knime; rapidminer-studio; AltAirAIStudio; weka; Deepnote
+| jupyter-lab; jupyter-notebook; JupyterLab Desktop; DataSpell
+# Mathematics and computing
+MATLAB; MATLABWindow; Simulink; Mathematica; WolframNB; Wolfram; WolframDesktop; Mathcad; MathcadPrime; octave; octave-gui; scilab; WScilex; WScilex-cli; maplew
+| Maple | need maplesoft/waterloo
+positron; Orange; marimo | | ask
+# Statistics
+statistics; StataMP-64; StataSE-64; StataIC-64; StataBE-64; EViews12_x64; EViews13_x64; EViews10_x64; EViews11_x64; seguide; SASEGuide; minitab
+SmartPLS; amosgraphics; oxmetrics; OxMetrics9; gretl_x64; psppire; Winsteps; Statistica
+spss; stats; stata; EViews; sas; jmp; Mtb; Amos; mplus; GAUSS; HLM8; gretl; PSPP; PASW; Lisrel; SPSSAU | | need spss/ibm/stata/sas/jmp/eviews/estima/minitab/amos/pls/plus/hlm/gauss/ox/gretl/pspp/lisrel/statistic/winsteps
+# Network analysis
+gephi; gephi64; Pajek; Pajek64; UcinetWindow; VOSviewer; CiteSpace; NodeXL | Cytoscape
+ucinet | | ask
+# Data collection
+houyicaiji; LocoySpider; ParseHub | 八爪鱼采集器; Octoparse; 后羿采集器; 后羿采集器V4; 火车采集器
+Octopus | | need 采集/spider/octo/hub/数据
+# Database modelling
+CHINER元数建模; CHINER; PDMan; PDManer; ERMaster; navicat_dm; navicatdm; Erwin; ER/Studio; ERStudio; tdm; drawDB; ChartDB; datamodeler64; datamodeler
+DBDesigner; dbforgemysql; dbforgesql; Freezam; FishBowl; DBSchemaViewer; SqlDbx
+| PDManer元数建模; Navicat Data Modeler; erwin Data Modeler; Toad Data Modeler; Moon Modeler; DbVisualizer Pro; SQL Power Architect
+| Oracle SQL Developer Data Modeler; MySQL Model; dbForge Studio for MySQL; dbForge Studio for SQL Server; Sqlectron
+
+[dev.data sites]
+kaggle.com colab.research.google.com jupyter.org anaconda.com anaconda.org conda.io deepnote.com tianchi.aliyun.com heywhale.com datafountain.cn
+dataquest.io datacamp.com tableau.com public.tableau.com powerbi.com app.powerbi.com powerbi.microsoft.com looker.com lookerstudio.google.com
+datastudio.google.com metabase.com qlik.com fanruan.com finebi.com finereport.com smartbi.com.cn yonghongtech.com quickbi.aliyun.com data.aliyun.com
+databricks.com snowflake.com bigquery.cloud.google.com mode.com hex.tech observablehq.com datawrapper.de flourish.studio spssau.com spsspro.com
+r-project.org cran.r-project.org posit.co rstudio.com rdocumentation.org r-bloggers.com pandas.pydata.org numpy.org scipy.org scikit-learn.org
+matplotlib.org plotly.com seaborn.pydata.org d3js.org mysql.com dev.mysql.com postgresql.org mongodb.com redis.io redis.com sqlite.org mariadb.org
+clickhouse.com modb.pro sqlzoo.net stats.gov.cn data.stats.gov.cn data.worldbank.org worldbank.org data.gov data.gov.uk ourworldindata.org
+ceicdata.com statista.com data.oecd.org oecd.org census.gov data.un.org unstats.un.org towardsdatascience.com analyticsvidhya.com kdnuggets.com
+growingio.com sensorsdata.cn umeng.com tongji.baidu.com analytics.google.com search.google.com clarity.microsoft.com mixpanel.com amplitude.com
+hotjar.com matomo.org zhugeio.com thinkingdata.cn index.baidu.com trends.google.com trends.google.com.hk

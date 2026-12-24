@@ -1,0 +1,135 @@
+# 生活购物 / Life & shopping. How a line is read: README.md in the folder above.
+
+[life.shop apps]
+# Shopping
+pinduoduo; 1688_buyer; AliExpress | 淘宝; 拼多多; 唯品会; 苏宁易购; Amazon Shopping; 什么值得买; 慢慢买; IKEA Place
+Taobao; JD; Amazon; eBay; Temu; SHEIN; Shopee; Lazada | 天猫; 京东; 闲鱼; 得物; 盒马; 当当 | need 淘宝/taobao/天猫/tmall/alibaba/京东/jd/jingdong/拼多多/pdd/闲鱼/唯品/苏宁/得物/dewu/amazon/ebay/值得买/慢慢买/盒马/当当/temu/shein/aliexpress/shopee/lazada
+
+[life.shop sites]
+taobao.com tmall.com tmall.hk world.taobao.com jd.com jd.hk pinduoduo.com yangkeduo.com mobile.yangkeduo.com pdd.com temu.com suning.com vip.com
+gome.com.cn dangdang.com kaola.com yanxuan.com you.163.com xiaomiyoupin.com smzdm.com manmanbuy.com goofish.com 2.taobao.com zhuanzhuan.com paipai.com
+aihuishou.com dewu.com poizon.com nice.cn mogu.com mogujie.com meilishuo.com jumei.com vancl.com mia.com beibei.com miyabaobei.com yhd.com
+freshippo.com hemaos.com benlai.com fruitday.com yiguo.com kongfz.com winxuan.com lamaison.com.cn ikea.com ikea.cn decathlon.com.cn decathlon.com
+uniqlo.com uniqlo.cn uniqlo.com.cn nike.com nike.com.cn adidas.com adidas.com.cn lululemon.com lululemon.cn zara.com zara.cn hm.com muji.com
+muji.com.cn sephora.com sephora.cn store.apple.com vmall.com hihonor.com oppo.com oppo.cn vivo.com.cn vivo.com oneplus.com oneplus.com.cn samsung.com
+samsung.com.cn lenovo.com.cn lenovo.com dell.com dell.com.cn hp.com asus.com asus.com.cn mi.com xiaomi.com meizu.com logitech.com logitech.com.cn
+dji.com sony.com.cn sony.com store.sony.com.cn costco.com costco.com.cn samsclub.cn samsclub.com amazon.com amazon.cn amazon.co.jp amazon.co.uk
+amazon.de amazon.fr amazon.ca amazon.in amazon.it amazon.es amazon.com.au amazon.com.mx amazon.com.br smile.amazon.com ebay.com ebay.co.uk ebay.de
+ebay.ca ebay.com.au etsy.com walmart.com target.com bestbuy.com newegg.com homedepot.com lowes.com wayfair.com macys.com nordstrom.com kohls.com
+overstock.com aliexpress.com aliexpress.us aliexpress.ru dhgate.com banggood.com gearbest.com shein.com shein.co.uk zalando.com zalando.de asos.com
+farfetch.com ssense.com net-a-porter.com mytheresa.com revolve.com yoox.com stockx.com goat.com grailed.com depop.com poshmark.com mercari.com
+jp.mercari.com vinted.com offerup.com craigslist.org gumtree.com gumtree.com.au kijiji.ca marktplaats.nl leboncoin.fr rakuten.com rakuten.co.jp
+shopping.yahoo.co.jp auctions.yahoo.co.jp auctions.yahoo.com yodobashi.com biccamera.com kakaku.com suruga-ya.jp mandarake.co.jp amiami.com amiami.jp
+hobbylink.jp animate-onlineshop.jp animate.cn buyee.jp doorzo.com meruki.cn shopee.com shopee.tw shopee.sg shopee.co.th shopee.vn shopee.co.id
+shopee.com.my shopee.ph lazada.com lazada.sg lazada.co.th lazada.com.my tokopedia.com coupang.com gmarket.co.kr 11st.co.kr musinsa.com momoshop.com.tw
+shopping.pchome.com.tw 24h.pchome.com.tw ruten.com.tw books.com.tw hktvmall.com price.com.hk flipkart.com myntra.com ozon.ru wildberries.ru avito.ru
+market.yandex.ru allegro.pl mercadolibre.com mercadolivre.com.br noon.com iherb.com cn.iherb.com chewy.com slickdeals.net dealmoon.com dealam.com
+camelcamelcamel.com pcpartpicker.com kickstarter.com indiegogo.com makuake.com zhongchou.modian.com modian.com barnesandnoble.com bhphotovideo.com
+adorama.com thomann.de sweetwater.com reverb.com ticketmaster.com stubhub.com damai.cn showstart.com piao.com bookschina.com jiushu.kongfz.com
+abebooks.com bookdepository.com thriftbooks.com bookshop.org waterstones.com blackwells.co.uk kinokuniya.com kinokuniya.co.jp eslite.com
+tenlong.com.tw sanmin.com.tw m.dangdang.com
+
+[life.travel apps]
+# Travel and maps
+BaiduMap; Microsoft.Msn.Maps; 12306Bypass; Booking; Booking.com; Expedia; Tripadvisor; Flightradar24; FlightAware; Trainline
+| 高德地图; 百度地图; Google Maps; 携程旅行; 去哪儿; 同程旅行; 铁路12306; 分流抢票; 携程抢票; 智行火车票; Google Trips; Little Navmap; 航旅纵横; 飞常准; 马蜂窝
+Amap; Maps; Ctrip; 12306; Airbnb | 携程; 飞猪; 滴滴 | need 高德/amap/autonavi/百度/baidu/microsoft/google/携程/ctrip/去哪/qunar/飞猪/fliggy/同程/12306/铁路/抢票/智行/滴滴/didi/booking/expedia/airbnb/trip/flight/navmap/航旅/飞常/马蜂窝/trainline
+# Timetables and routes
+BaseCamp_garmin; MapSource; Marble_map; OruxMaps; OrganicMaps
+| 路路通; 盛名时刻表; 盛名列车时刻表; 极品时刻表; 高铁管家; 铁路e卡通; 12306分流抢票; 12306订票助手; 订票助手.NET; 订票助手; 心蓝12306订票助手; 去哪儿旅行; 巴士管家; 车来了; 8684公交; 百度地图离线版; 国家地理; Garmin BaseCamp
+| Organic Maps; 两步路; 六只脚
+lltskb; smskb; Bypass; GPXSee; Viking | 心蓝; 智行 | need 路路通/时刻/盛名/极品/高铁/铁路/12306/订票/抢票/心蓝/bypass/分流/去哪/巴士/车来/公交/地图/地理/智行/gpx/garmin/map/viking/kde/orux/organic/路/脚
+
+[life.travel sites]
+12306.cn kyfw.12306.cn ctrip.com trip.com qunar.com fliggy.com alitrip.com ly.com tuniu.com lvmama.com mafengwo.cn mafengwo.com qyer.com breadtrip.com
+elong.com huazhu.com jinjiang.com bestwehotel.com homeinns.com tujia.com xiaozhu.com muniao.com zhixing.com ch.com airchina.com.cn airchina.com
+ceair.com csair.com hainanairlines.com hnair.com juneyaoair.com springairlines.com xiamenair.com sichuanair.com shenzhenair.com umetrip.com
+variflight.com flightaware.com flightradar24.com booking.com hotels.com agoda.com expedia.com airbnb.com airbnb.cn vrbo.com tripadvisor.com
+tripadvisor.cn kayak.com skyscanner.com skyscanner.net skyscanner.com.hk skyscanner.cn tianxun.com momondo.com hopper.com priceline.com orbitz.com
+travelocity.com hostelworld.com couchsurfing.com lonelyplanet.com wikivoyage.org viator.com getyourguide.com klook.com kkday.com rome2rio.com
+thetrainline.com trainline.com raileurope.com bahn.de sncf-connect.com jreast.co.jp eki-net.com japan-guide.com jalan.net travel.rakuten.co.jp
+navitime.co.jp jorudan.co.jp hyperdia.com smartex.jp delta.com united.com aa.com southwest.com jetblue.com alaskaair.com lufthansa.com
+britishairways.com airfrance.com klm.com emirates.com qatarairways.com singaporeair.com cathaypacific.com ana.co.jp jal.co.jp jal.com koreanair.com
+easyjet.com ryanair.com airasia.com hilton.com hilton.com.cn marriott.com marriott.com.cn hyatt.com ihg.com accor.com all.accor.com map.baidu.com
+ditu.baidu.com amap.com gaode.com ditu.amap.com map.qq.com ditu.google.cn maps.google.com maps.apple.com openstreetmap.org waze.com here.com
+wego.here.com mapquest.com what3words.com citymapper.com moovitapp.com map.naver.com map.kakao.com tianditu.gov.cn 8684.cn bus.8684.cn chelaile.net.cn
+didiglobal.com uber.com lyft.com grab.com bolt.eu dida.com hellobike.com
+
+[life.service apps]
+# Everyday services
+Meituan; HomeAssistant; EZStudio; IPCManager; iVMS-4200; iVMS4200; SmartPSS; SADPTool; Hik-Connect; BlueIris; HuaweiHealth; express_garmin; ZwiftApp
+ZwiftLauncher; TrainerRoad; TrainingPeaks; MyWhoosh; MyFitnessPal; Microsoft.Msn.Weather; msn.weather; MojiWeather; HeWeather; RadarScope
+FamilyTreeMaker; MyHeritage; StarFate
+| 支付宝生活; 饿了么; 大众点评; 58同城; 贝壳找房; 安居客; 智能家居; Home Assistant; 涂鸦智能; 萤石云视频; iVMS-4200 Client; 海康互联; Blue Iris; Agent DVR; TP-LINK物联; 小米摄像机; 华为运动健康
+| Garmin Express; Fitbit Connect; 薄荷健康; 墨迹天气; 彩云天气; Family Tree Maker; RootsMagic; 下厨房; 顺丰速运; 菜鸟裹裹; 万年历; 老黄历
+Eleme; MiHome; EZVIZ; Imou; Health; Fitbit; WKO5; Rouvy; Strava; Keep; Windy; Gramps; Legacy; Paprika; Mealie; Recipe | 美团; 贝壳; 链家; 自如; 米家; Mi Home; Tuya; 萤石; 和目; 乐橙; 监控; 物联; Zwift; Weather; 天气; 星座; 八字; 占卜; 求测 | need 支付宝/美团/meituan/饿了么/ele/点评/58/贝壳/链家/安居/自如/米家/mijia/xiaomi/家居/home/涂鸦/tuya/萤石/ezviz/和目/乐橙/imou/dahua/大华/hik/海康/ivms/psspp/监控/iris/dvr/ispy/tp-link/物联/摄像/huawei/华为/健康/garmin/fitbit/google/zwift/trainer/training/wko/rouvy/whoosh/strava/fitness/keep/薄荷/weather/microsoft/天气/radar/windy/family/gramps/roots/heritage/legacy/paprika/meal/厨/recipe/顺丰/菜鸟/历/星座/八字/占/测
+
+[life.service sites]
+meituan.com waimai.meituan.com ele.me dianping.com 58.com 58.com.cn ganji.com baixing.com ke.com lianjia.com anjuke.com fang.com ziroom.com danke.com
+zufang.com 5i5j.com loupan.com focus.cn leju.com jiaju.com to8to.com tubatu.com qizuang.com jia.com meilele.com haohaozhu.cn haohaozhu.com
+yidoutang.com zillow.com redfin.com realtor.com trulia.com apartments.com rightmove.co.uk zoopla.co.uk domain.com.au realestate.com.au suumo.jp
+homes.co.jp 591.com.tw airtasker.com thumbtack.com taskrabbit.com angi.com yelp.com opentable.com resy.com doordash.com ubereats.com grubhub.com
+deliveroo.co.uk just-eat.co.uk foodpanda.com instacart.com starbucks.com starbucks.com.cn mcdonalds.com mcdonalds.com.cn kfc.com.cn kfc.com
+luckincoffee.com dominos.com dominos.com.cn tabelog.com hotpepper.jp gnavi.co.jp xiachufang.com douguo.com meishichina.com meishij.net meishi.cc
+xiangha.com haodou.com allrecipes.com foodnetwork.com seriouseats.com bonappetit.com epicurious.com cooking.nytimes.com tasty.co simplyrecipes.com
+budgetbytes.com cookpad.com kurashiru.com delishkitchen.tv marmiton.org chefkoch.de bbcgoodfood.com babytree.com ci123.com mama.cn pcbaby.com.cn
+yaolan.com qbaobei.com babyschool.com.cn iyaya.com dayima.com meiyou.com babycenter.com whattoexpect.com parents.com mumsnet.com healthychildren.org
+baobaowang.com? qinbaobao.com qbb6.com 39.net familydoctor.com.cn 120ask.com xywy.com haodf.com guahao.com weiyi.com chunyuyisheng.com 99.com.cn
+webmd.com healthline.com medicalnewstoday.com verywellhealth.com verywellfit.com everydayhealth.com 91160.com bjguahao.gov.cn 114yygh.com jkcsjd.com
+ihealth.cn boohee.com keep.com myfitnesspal.com strava.com garmin.com connect.garmin.com connect.garmin.cn garmin.com.cn fitbit.com whoop.com
+zwift.com bodybuilding.com muscleandfitness.com ncrc.nike.com hizh.cn codoon.com joyrun.com pharmacy.jd.com jianke.com 111.com.cn weather.com.cn
+weather.com accuweather.com wunderground.com windy.com windy.app ventusky.com caiyunapp.com moji.com tianqi.com tianqi.moji.com nmc.cn cma.cn
+weathercn.com qweather.com yr.no metoffice.gov.uk bom.gov.au weather.gov forecast.weather.gov tenki.jp weathernews.jp jma.go.jp cwa.gov.tw
+typhoon.nmc.cn zoom.earth earth.nullschool.net aqicn.org iqair.com sf-express.com kuaidi100.com kdniao.com cainiao.com guoguo-app.com zto.com
+yto.net.cn sto.cn yundaex.com jtexpress.com.cn jtexpress.cn best-inc.com deppon.com jdl.com ems.com.cn chinapost.com.cn 95338.com fedex.com ups.com
+dhl.com dhl.com.cn usps.com royalmail.com 17track.net parcelsapp.com aftership.com track.aftership.com 4px.com yunexpress.com yuntrack.com 10086.cn
+189.cn 10010.com 10099.com.cn chinamobile.com att.com verizon.com t-mobile.com vodafone.com vodafone.co.uk o2.co.uk ee.co.uk docomo.ne.jp au.com
+softbank.jp 95598.cn 95598.com sgcc.com.cn? csg.cn? autohome.com.cn dongchedi.com yiche.com bitauto.com xcar.com.cn pcauto.com.cn guazi.com che168.com
+renrenche.com souche.com cheyipai.com newcars.com cars.com autotrader.com autotrader.co.uk cargurus.com carvana.com edmunds.com kbb.com
+caranddriver.com motortrend.com topgear.com tesla.com tesla.cn nio.com nio.cn xiaopeng.com lixiang.com byd.com bydauto.com.cn bmw.com.cn
+mercedes-benz.com.cn audi.cn vw.com.cn toyota.com.cn honda.com.cn eventbrite.com huodongxing.com bagevent.com hdb.com astro.com xzw.com xingzuo360.cn
+d1xz.net buyiju.com zhouyi.cc 1212.com boqii.com epet.com goumin.com petfinder.com ancestry.com myheritage.com familysearch.org 23andme.com
+kaiwind.com legacy.com tousu.sina.com.cn 12315.com 315online.com.cn cca.org.cn 315che.com xiaofeibao.com.cn ts.21cn.com complaintsboard.com
+trustpilot.com bbb.org consumerreports.org which.co.uk consumerfinance.gov sitejabber.com commonsensemedia.org kidsinmind.com parentpreviews.com
+internetmatters.org familyeducation.com zerotothree.org kidshealth.org parentmap.com fatherly.com raisingchildren.net.au nhs.uk nct.org.uk
+ohbaby.co.nz ertong.com jzb.com aarp.org ncoa.org ageuk.org.uk seniorplanet.org silversneakers.com cncaprc.gov.cn laoren.com 51laoren.com lnjk.com
+lnrb.com.cn caregiver.org agingcare.com aplaceformom.com senior.com cnsf99.com
+
+[life.gov apps]
+# Public services
+| 国家政务服务平台; 个人所得税_app; 交管12123; 国家反诈中心; 粤省事; 浙里办; 随申办; 学习强国_gov; 电子营业执照
+12123 | 国税 | need 政务/个人所得/12123/交管/反诈/粤省/浙里/随申/营业执照/国税
+
+[life.gov sites]
+gov.cn gjzwfw.gov.cn zwfw.gov.cn zwfw.gd.gov.cn gdzwfw.gov.cn zjzwfw.gov.cn zwdt.sh.gov.cn banshi.beijing.gov.cn beijing.gov.cn shanghai.gov.cn
+sh.gov.cn gd.gov.cn gz.gov.cn sz.gov.cn hangzhou.gov.cn zj.gov.cn jiangsu.gov.cn shandong.gov.cn henan.gov.cn hubei.gov.cn hunan.gov.cn sc.gov.cn
+cq.gov.cn fujian.gov.cn ah.gov.cn hebei.gov.cn mohrss.gov.cn 12333.gov.cn si.12333.gov.cn nhsa.gov.cn fuwu.nhsa.gov.cn 122.gov.cn mps.gov.cn
+nia.gov.cn s.nia.gov.cn 12309.gov.cn spp.gov.cn mca.gov.cn moe.gov.cn moe.edu.cn miit.gov.cn beian.miit.gov.cn beian.gov.cn cac.gov.cn 12377.cn
+12315.cn samr.gov.cn mofcom.gov.cn customs.gov.cn ndrc.gov.cn mof.gov.cn audit.gov.cn mee.gov.cn mnr.gov.cn mot.gov.cn mwr.gov.cn moa.gov.cn
+mct.gov.cn nrta.gov.cn sport.gov.cn mem.gov.cn mfa.gov.cn cs.mfa.gov.cn mod.gov.cn creditchina.gov.cn cdpf.org.cn redcross.org.cn 12355.net
+12380.gov.cn ccdi.gov.cn npc.gov.cn cppcc.gov.cn scio.gov.cn sasac.gov.cn bjgjj.gov.cn shgjj.com gjj.gov.cn gwytb.gov.cn hmo.gov.cn ccgp.gov.cn
+ggzy.gov.cn cebpubservice.com ctbpsp.com bidchance.com chinabidding.cn chinabidding.com.cn chinabidding.mofcom.gov.cn okcis.cn zbytb.com qianlima.com
+jianyu360.com jianyu360.cn bidcenter.com.cn plap.mil.cn weain.mil.cn cbex.com.cn cbex.com e-bidding.org ebnew.com zycg.gov.cn zcygov.cn zfcg.sh.gov.cn
+sam.gov grants.gov usa.gov gov.uk canada.ca australia.gov.au ssa.gov uscis.gov state.gov travel.state.gov ceac.state.gov ustraveldocs.com
+vfsglobal.com vfsglobal.cn dmv.ca.gov dmv.org medicare.gov healthcare.gov va.gov congress.gov whitehouse.gov supremecourt.gov justice.gov dhs.gov
+nih.gov nasa.gov noaa.gov loc.gov europa.eu ec.europa.eu un.org unicef.org unesco.org imf.org? wto.org gov.hk gov.tw gov.sg singpass.gov.sg gov.mo
+e-gov.go.jp mofa.go.jp nta.go.jp gosuslugi.ru gov.kr change.org redcross.org worldwildlife.org gofundme.com shuidichou.com qschou.com gongyi.qq.com
+gongyi.alipay.com go.jp
+
+[life.job apps]
+# Jobs
+bosszhipin | BOSS直聘; 智联招聘; 前程无忧; 超级简历; 五百丁; 全民简历
+BOSSZP; Indeed | 猎聘; 拉勾; 脉脉 | need boss/直聘/智联/zhaopin/无忧/51job/猎聘/liepin/拉勾/lagou/脉脉/maimai/indeed/简历/五百丁
+
+[life.job sites]
+zhipin.com zhaopin.com 51job.com we.51job.com jobs.51job.com liepin.com lagou.com boss.com chinahr.com yingjiesheng.com shixiseng.com ciwei.net
+dajie.com iguopin.com ncss.cn 24365.smartedu.cn job.ncss.cn cjol.com jobcn.com job5156.com 528.com.cn doumi.com qingtuanshe.com jianzhimao.com
+1010jz.com kanzhun.com jobui.com zhiyeapp.com hotjob.cn zhiye.com offershow.cn givemeoc.com wondercv.com 500d.me qmjianli.com jianlisheji.com
+jianli.com resume.io zety.com novoresume.com cvmaker.com.cn rezi.ai indeed.com cn.indeed.com jp.indeed.com glassdoor.com glassdoor.co.uk monster.com
+ziprecruiter.com careerbuilder.com simplyhired.com dice.com wellfound.com angel.co hired.com seek.com.au seek.co.nz reed.co.uk totaljobs.com
+cv-library.co.uk jobsdb.com hk.jobsdb.com jobstreet.com jobstreet.com.my stepstone.de xing.com welcometothejungle.com 104.com.tw 1111.com.tw
+yes123.com.tw cakeresume.com cake.me yourator.co wantedly.com rikunabi.com job.rikunabi.com mynavi.jp job.mynavi.jp doda.jp en-japan.com recruit.co.jp
+bizreach.jp green-japan.com openwork.jp saramin.co.kr jobkorea.co.kr wanted.co.kr hh.ru naukri.com weworkremotely.com remoteok.com remoteok.io
+flexjobs.com remote.co eleduck.com levels.fyi teamblind.com interviewbit.com pramp.com interviewing.io careercup.com greenhouse.io
+boards.greenhouse.io jobs.lever.co lever.co myworkdayjobs.com smartrecruiters.com jobs.ashbyhq.com moseeker.com campus.51job.com xiaoyuan.zhaopin.com
+xiaozhao.com gaoxiaojob.com qlrc.com hbrc.com jsrcsc.com
