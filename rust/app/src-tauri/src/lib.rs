@@ -774,6 +774,7 @@ pub fn run() {
             detail::app_detail,
             detail::site_detail,
             insight_app::app_hour_cells,
+            insight_app::app_times,
             insight_app::category_timeline,
             insight_app::category_year,
             insight_app::uncategorized_hints,

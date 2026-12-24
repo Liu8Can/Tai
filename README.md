@@ -15,7 +15,7 @@
 
 <table>
   <tr>
-    <td align="center" colspan="2"><b>Overview</b>: screen time, insights, hours, categories, websites, top apps and trends on one screen</td>
+    <td align="center" colspan="2"><b>Overview</b>: screen time, insights, hours, categories, websites, top apps, trends and the day as a timeline on one screen</td>
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="docs/screenshots/en/overview.png" alt="Overview" width="800"/></td>

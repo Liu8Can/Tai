@@ -116,9 +116,9 @@ export interface AppInfo {
 /** What 清空已忽略应用的记录 removes: apps with time + their seconds, sites with time + seconds (#383). */
 export interface IgnoredData { apps: number; appSeconds: number; sites: number; siteSeconds: number; urlRules: boolean }
 
-/** A Tai 1.x folder found on this machine (从 1.x 导入). Days are yyyy-MM-dd. */
 /** What a database can hold beyond time per hour and day. */
 export type LegacyDetail = "titles" | "timeline";
+/** A Tai 1.x folder found on this machine (从 1.x 导入). Days are yyyy-MM-dd. */
 export interface LegacyCandidate {
   dir: string;
   /** `dir` is a database file (a backup), not a folder. */
@@ -363,6 +363,9 @@ export interface SiteCatalogRow {
 }
 /** 明细 feed (14 §13): one app's seconds in one clock hour. `hour` = "yyyy-MM-dd HH:00"; seconds 1..3600. */
 export interface AppHourCell { hour: string; id: number; seconds: number }
+/** One use of an app from its first to its last second: clock time as seconds since 1970, `end` = the second after the
+ *  last. `used` = the seconds really used in it. */
+export interface AppTime { id: number; start: number; end: number; used: number }
 /** Row visuals: `d30` = 30 daily seconds (oldest first, last = `end`), `hours` = 24 all-time seconds per hour of day. */
 export interface Spark { id: number; d30: number[]; hours: number[] }
 /** Ridgeline: `hours` = seconds at each hour summed over the window / `days`; `total` = seconds in the window. */
@@ -816,6 +819,8 @@ export const api = {
   /** 明细 feed, 应用 tab: every (clock hour, app) with >= 1 s in [start, end]; newest hour first, most seconds first.
    *  (网站 tab pages: insights.webHistory, paged.) */
   appHourCells: (start: string, end: string) => call<AppHourCell[]>("app_hour_cells", { start, end }),
+  /** From when to when the apps were used on a day, by start; empty when Tai kept no exact times (#243). */
+  appTimes: (day: string) => call<AppTime[]>("app_times", { day }),
   // ---- Detail pages (lib/detail.ts). Pass detailArgs(sel) from lib/detail.ts.
   appDetail: (appId: number, a: DetailQuery) => call<AppDetail>("app_detail", { appId, ...a }),
   siteDetail: (siteId: number, a: DetailQuery) => call<SiteDetail>("site_detail", { siteId, ...a }),

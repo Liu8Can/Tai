@@ -15,7 +15,7 @@
 
 <table>
   <tr>
-    <td align="center" colspan="2"><b>概览</b>：屏幕时间、洞察、时段热力、分类、网站、应用排行和走势，一屏看完</td>
+    <td align="center" colspan="2"><b>概览</b>：屏幕时间、洞察、时段热力、分类、网站、应用排行、走势和时间线，一屏看完</td>
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="docs/screenshots/overview.png" alt="概览" width="800"/></td>

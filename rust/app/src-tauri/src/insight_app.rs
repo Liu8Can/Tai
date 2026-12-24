@@ -193,6 +193,12 @@ pub fn app_hour_cells(st: State<AppState>, start: String, end: String) -> R<Vec<
     st.shared.db.app_hour_cells(d(&start)?, d(&end)?).map_err(e("app_hour_cells"))
 }
 
+/// 概览 › 时间线: from when to when the apps were used on a day. Contract: `AppTime` in `app/src/lib/api.ts`.
+#[tauri::command(async)]
+pub fn app_times(st: State<AppState>, day: String) -> R<Vec<tai_core::timeline::Stretch>> {
+    st.shared.db.app_times(d(&day)?).map_err(e("app_times"))
+}
+
 // ------------------------------------------------------------------ Categories page (design 16 §10)
 // Contract: `app/src/lib/categories.ts`. `kind` = "app" | "site"; category id 0 = 未分类.
 

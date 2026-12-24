@@ -15,6 +15,7 @@ use std::sync::atomic::Ordering;
 use anyhow::Result;
 use chrono::{DateTime, Local, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
 
 use crate::cleared::Cleared;
 use crate::db::Db;
@@ -30,8 +31,9 @@ const MIN_ROW_SECS: i64 = 3;
 const HOUR: i64 = 3600;
 
 /// One use of an app from its first to its last second.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Stretch {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Stretch {
+    #[serde(rename = "id")]
     pub app: i64,
     /// Clock time as seconds since 1970; `end` is the second after the last one.
     pub start: i64,
@@ -253,6 +255,11 @@ impl Db {
             Ok(Stretch { app: r.get(0)?, start, end: start + r.get::<_, i64>(2)?, used: r.get(3)? })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// From when to when the apps were used on a day, by start.
+    pub fn app_times(&self, day: NaiveDate) -> Result<Vec<Stretch>> {
+        Ok(joined(&self.timeline_rows(day, day)?))
     }
 
     /// There is something [`Db::clear_timeline`] would delete.

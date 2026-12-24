@@ -2,7 +2,7 @@
 // insights.focusBlocks. Tai stores app time per clock hour, so every intraday number here is hour precision.
 //
 // Phase 1 (loadBento, blocks the first paint): summary, apps, categories, daily totals for ~24 months (A multi-day
-// ranges, E, M 近 12 月, insight baselines), the day's hourly series + the per-hour leading apps (A strip), the 7×24
+// ranges, insight baselines), the day's hourly series + the per-hour leading apps (A strip), the 7×24
 // heat, 90-day per-app trends (N bump, insight lifecycle templates), sites (F) with a 7-day fallback.
 // Phase 2 (loadInsightExtra, after paint): baseline-day hours, baseline app totals, whole-history daily totals, per-app
 // daily series for streak candidates, cumulative per-app totals from the logs, young apps, same-elapsed-period week app
@@ -189,7 +189,7 @@ const byDay = (b: Bucket[]) => {
 };
 
 /** First day of the month `n` months before the month of `date`. */
-export function monthsBack(date: string, n: number): string {
+function monthsBack(date: string, n: number): string {
   const d = parseYmd(date);
   return ymd(new Date(d.getFullYear(), d.getMonth() - n, 1));
 }
