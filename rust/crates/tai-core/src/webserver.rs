@@ -324,8 +324,13 @@ pub fn handle_text(shared: &Shared, browser: Option<&str>, text: &str) {
 const ICON_RETRY: Duration = Duration::from_secs(3600);
 
 /// Get the icon of a page that was recorded, unless that failed lately.
+/// The extension's icon may be empty or a `data:`/browser-internal URL; the
+/// site's own `/favicon.ico` etc. are tried as a fallback (see
+/// [`favicon_candidates`]), so those pages still get a logo.
 pub(crate) fn want_icon(shared: &Shared, page_url: &str, icon: &str) {
-    if !icon.starts_with("http") {
+    // One attempt per site per retry window, whatever icon URL was reported.
+    let key = crate::url::domain(page_url);
+    if key.is_empty() {
         return;
     }
     let tried = shared.icons_tried.clone();
@@ -333,22 +338,75 @@ pub(crate) fn want_icon(shared: &Shared, page_url: &str, icon: &str) {
         let mut t = tried.lock();
         let now = Instant::now();
         t.retain(|_, at| now.duration_since(*at) < ICON_RETRY);
-        if t.contains_key(icon) {
+        if t.contains_key(&key) {
             return;
         }
-        t.insert(icon.to_string(), now);
+        t.insert(key.clone(), now);
     }
     let (db, dir, url, icon) = (shared.db.clone(), shared.data_dir.join("WebFavicons"), page_url.to_string(), icon.to_string());
     std::thread::spawn(move || match download_favicon(&icon, &url, &dir) {
         Ok(path) => {
             // The file is there now: the next page of the site only gets its name.
-            tried.lock().remove(&icon);
+            tried.lock().remove(&key);
             if let Err(e) = db.set_web_icon(&url, &path) {
                 log::debug!("favicon {}: save: {e:#}", crate::url::domain(&url));
             }
         }
         Err(why) => log::debug!("favicon {} not downloaded: {why}", crate::url::domain(&url)),
     });
+}
+
+/// Candidate icon URLs, best first: the reported icon (a PNG variant first
+/// when it is SVG, which is saved under an `.ico` name and served as
+/// `image/x-icon`, so the webview would not render it), then the site's
+/// conventional icon paths. Only http(s) URLs are kept.
+fn favicon_candidates(icon_url: &str, page_url: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |u: &str| {
+        if (u.starts_with("http://") || u.starts_with("https://")) && !out.iter().any(|x| x == u) {
+            out.push(u.to_string());
+        }
+    };
+    let (path, query) = match icon_url.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (icon_url, None),
+    };
+    if path.to_ascii_lowercase().ends_with(".svg") {
+        let png = format!("{}.png", &path[..path.len() - 4]);
+        add(&match query {
+            Some(q) => format!("{png}?{q}"),
+            None => png,
+        });
+    }
+    add(icon_url);
+    if let Some(origin) = origin_of(page_url) {
+        for suffix in ["/favicon.ico", "/apple-touch-icon.png", "/favicon.png"] {
+            add(&format!("{origin}{suffix}"));
+        }
+    }
+    out
+}
+
+/// `https://example.com/a/b` -> `https://example.com`; None for non-http(s).
+fn origin_of(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let authority = rest.split('/').next().filter(|a| !a.is_empty())?;
+    Some(format!("{scheme}://{authority}"))
+}
+
+/// Bytes the webview can render as an `<img>` when served as `image/x-icon`:
+/// PNG, JPEG, GIF, ICO, BMP, WebP. SVG and HTML error/challenge pages are
+/// not: saving those under an `.ico` name only poisons the cache.
+fn is_supported_image(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x89, b'P', b'N', b'G'])
+        || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+        || bytes.starts_with(b"GIF8")
+        || bytes.starts_with(&[0x00, 0x00, 0x01, 0x00])
+        || bytes.starts_with(b"BM")
+        || (bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP")
 }
 
 /// Download a favicon once per site per month (C# naming: `<SiteName><yyyyMM>.ico`). Err = why not (no URLs in it).
@@ -360,20 +418,43 @@ fn download_favicon(icon_url: &str, page_url: &str, dir: &std::path::Path) -> Re
     let file = dir.join(format!("{name}.ico"));
     let rel = format!("WebFavicons\\{name}.ico");
     if file.exists() {
-        return Ok(rel);
+        // A cached file only counts when it really is an image; an earlier
+        // HTML/SVG body saved under this name must not block retries all month.
+        match std::fs::read(&file) {
+            Ok(bytes) if is_supported_image(&bytes) => return Ok(rel),
+            _ => {
+                let _ = std::fs::remove_file(&file);
+            }
+        }
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("create folder: {e}"))?;
-    let url = icon_url.replace(".svg", ".png");
+    // Some CDNs answer a bare HTTP-client user agent with 403; ask like a browser.
+    let agent = ureq::Agent::new_with_config(
+        ureq::Agent::config_builder()
+            .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 Edg/126.0")
+            .timeout_global(Some(Duration::from_secs(20)))
+            .build(),
+    );
     // ureq errors carry no URL (status code, io, timeout, host not found ...); scrub anyway.
     let why = |e: ureq::Error| crate::diag::scrub_urls(&e.to_string());
-    let resp = ureq::get(&url).config().timeout_global(Some(Duration::from_secs(20))).build().call().map_err(why)?;
-    let mut body = resp.into_body();
-    let bytes = body.with_config().limit(1024 * 1024).read_to_vec().map_err(why)?;
-    if bytes.is_empty() {
-        return Err("empty body".into());
+    let mut last = "no candidate icon URL".to_string();
+    for url in favicon_candidates(icon_url, page_url) {
+        let bytes = agent
+            .get(&url)
+            .header("Accept", "image/png,image/x-icon,image/*;q=0.8,*/*;q=0.5")
+            .call()
+            .map_err(why)
+            .and_then(|resp| resp.into_body().with_config().limit(1024 * 1024).read_to_vec().map_err(why));
+        match bytes {
+            Ok(bytes) if is_supported_image(&bytes) => {
+                std::fs::write(&file, bytes).map_err(|e| format!("write: {e}"))?;
+                return Ok(rel);
+            }
+            Ok(_) => last = "response was not a supported image".into(),
+            Err(e) => last = e,
+        }
     }
-    std::fs::write(&file, bytes).map_err(|e| format!("write: {e}"))?;
-    Ok(rel)
+    Err(last)
 }
 
 #[cfg(test)]
@@ -488,13 +569,94 @@ mod tests {
         });
         let dir = tempfile::tempdir().unwrap();
         let shared = Shared::new(Arc::new(Db::open_in_memory().unwrap()), dir.path().to_path_buf(), Config::default());
+        // Page on the same local origin, so the domain fallbacks stay local:
+        // one attempt asks favicon.ico + apple-touch-icon.png + favicon.png.
+        let page = icon.replace("/favicon.ico", "/x");
         for _ in 0..5 {
-            want_icon(&shared, "https://a.com/x", &icon);
+            want_icon(&shared, &page, &icon);
             std::thread::sleep(Duration::from_millis(100));
         }
-        assert_eq!(asked.load(Ordering::SeqCst), 1);
-        want_icon(&shared, "https://a.com/x", "data:image/png;base64,xx");
+        assert_eq!(asked.load(Ordering::SeqCst), 3);
+        // A data: icon for the same site is throttled by domain, not re-asked.
+        want_icon(&shared, &page, "data:image/png;base64,xx");
         assert_eq!(shared.icons_tried.lock().len(), 1);
+        assert_eq!(asked.load(Ordering::SeqCst), 3);
+    }
+
+    #[test]
+    fn favicon_candidates_fall_back_to_domain() {
+        // Empty / data: / browser-internal icons still get domain candidates.
+        for icon in ["", "data:image/png;base64,xx", "chrome-extension://abc/i.png"] {
+            assert_eq!(
+                favicon_candidates(icon, "https://muse.ai/chat/1"),
+                vec![
+                    "https://muse.ai/favicon.ico",
+                    "https://muse.ai/apple-touch-icon.png",
+                    "https://muse.ai/favicon.png",
+                ],
+                "icon={icon}"
+            );
+        }
+        // SVG: PNG variant first, then the SVG itself, then domain paths.
+        let c = favicon_candidates("https://example.com/icon.svg?v=2", "https://example.com/p");
+        assert_eq!(c[0], "https://example.com/icon.png?v=2");
+        assert_eq!(c[1], "https://example.com/icon.svg?v=2");
+        assert!(c.contains(&"https://example.com/favicon.ico".to_string()));
+        // A real icon keeps priority and is not duplicated by the fallback.
+        let c = favicon_candidates("https://example.com/favicon.ico", "https://example.com/");
+        assert_eq!(c[0], "https://example.com/favicon.ico");
+        assert_eq!(c.len(), 3);
+    }
+
+    #[test]
+    fn supported_image_sniffs_magic_bytes() {
+        assert!(is_supported_image(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A]));
+        assert!(is_supported_image(&[0x00, 0x00, 0x01, 0x00, 0x01, 0x00]));
+        assert!(is_supported_image(b"RIFF\x00\x00\x00\x00WEBP"));
+        assert!(!is_supported_image(b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"));
+        assert!(!is_supported_image(b"<!DOCTYPE html><html>challenge</html>"));
+        assert!(!is_supported_image(b""));
+    }
+
+    /// SVG-only icon with no same-name PNG, an HTML answer and a poisoned
+    /// cache file must all end with the domain's real favicon on disk.
+    #[test]
+    fn download_favicon_falls_back_and_replaces_bad_cache() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                use std::io::{Read, Write};
+                let mut c = c;
+                let mut buf = [0u8; 4096];
+                let n = c.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = req.split_whitespace().nth(1).unwrap_or("/").to_string();
+                let (code, body): (&str, &[u8]) = match path.as_str() {
+                    "/favicon.ico" => ("200 OK", &[0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0, 0]),
+                    "/icon.svg" => ("200 OK", b"<svg></svg>"),
+                    "/html.ico" => ("200 OK", b"<!DOCTYPE html><html>challenge</html>"),
+                    _ => ("404 Not Found", b""),
+                };
+                let head = format!("HTTP/1.1 {code}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                let _ = c.write_all(head.as_bytes());
+                let _ = c.write_all(body);
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let page = format!("{base}/chat/1");
+        // SVG icon, /icon.png 404s: falls back to /favicon.ico.
+        let rel = download_favicon(&format!("{base}/icon.svg"), &page, dir.path()).unwrap();
+        let saved = std::fs::read(dir.path().join(rel.rsplit('\\').next().unwrap())).unwrap();
+        assert!(is_supported_image(&saved));
+        // Poison the cache with HTML: the next download replaces it.
+        let file = dir.path().join(rel.rsplit('\\').next().unwrap());
+        std::fs::write(&file, b"<!DOCTYPE html>").unwrap();
+        let rel2 = download_favicon(&format!("{base}/html.ico"), &page, dir.path()).unwrap();
+        assert_eq!(rel, rel2);
+        assert!(is_supported_image(&std::fs::read(&file).unwrap()));
+        // Empty icon: domain candidates alone are enough (valid cache now).
+        assert!(download_favicon("", &page, dir.path()).is_ok());
     }
 
     /// Dropped records are logged with the domain only, never the full URL or title.
