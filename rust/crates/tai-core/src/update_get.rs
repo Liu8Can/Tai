@@ -60,13 +60,18 @@ pub fn check_space(root: &Path, file: u64, exe: u64) -> Result<(), GetError> {
 /// Download `asset` into the folder `dir` and check it. `progress` gets the bytes that are there.
 pub fn download(source: &Source, asset: &Asset, dir: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(u64)) -> Result<PathBuf, GetError> {
     fs::create_dir_all(dir)?;
+    let done = dir.join(&asset.name);
+    // A setup that has failed still runs while it shows why. Windows lets nobody replace it then, but it can be started again.
+    if File::open(&done).and_then(|mut f| is_asset(&mut f, asset)).unwrap_or(false) {
+        progress(asset.size);
+        return Ok(done);
+    }
     let part = dir.join(format!("{}.part", asset.name));
     // No limit for the whole: a slow line may take its time as long as something comes.
     let agents = source.agents(|b| b.timeout_connect(Some(Duration::from_secs(10))).timeout_per_read(Some(source.read)));
     for _ in 0..2 {
         match fetch(source, &agents, asset, &part, cancel, progress) {
             Ok(()) if is_asset(&mut patient(|| File::open(&part))?, asset)? => {
-                let done = dir.join(&asset.name);
                 patient(|| fs::rename(&part, &done))?;
                 return Ok(done);
             }
@@ -488,6 +493,30 @@ mod tests {
         let r = download(&source, &asset, dir.path(), &cancel, &mut |_| cancel.store(true, Ordering::Relaxed));
         assert!(matches!(r, Err(GetError::Cancelled)));
         assert!(!dir.path().join("setup.exe").exists());
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn takes_the_setup_that_still_runs() {
+        let data = fs::read(r"C:\Windows\System32\PING.EXE").unwrap();
+        let (source, url, rx) = serve(vec![]);
+        let asset = Asset { name: "setup.exe".into(), url, size: data.len() as u64, sha256: sha(&data) };
+        let root = tempfile::tempdir().unwrap();
+        let dir = tmp_dir(root.path());
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("setup.exe"), &data).unwrap();
+        fs::write(dir.join(SETUP_STARTED), "").unwrap();
+        let mut runs = std::process::Command::new(dir.join("setup.exe")).args(["-n", "30", "127.0.0.1"]).stdout(std::process::Stdio::null()).spawn().unwrap();
+        clean_tmp(root.path());
+        let mut last = 0;
+        let r = download(&source, &asset, &dir, &AtomicBool::new(false), &mut |n| last = n);
+        let held = r.as_ref().map(|p| hold(p, &asset).is_ok());
+        let again = std::process::Command::new(dir.join("setup.exe")).args(["-n", "1", "127.0.0.1"]).stdout(std::process::Stdio::null()).status();
+        let _ = runs.kill();
+        let _ = runs.wait();
+        assert!(matches!(held, Ok(true)));
+        assert!(again.unwrap().success());
+        assert_eq!((last, rx.try_iter().count()), (asset.size, 0), "nothing was asked for");
     }
 
     #[test]
