@@ -14,10 +14,10 @@ const poly = (r: number) => list.value.map((_, i) => xy(i, r).join()).join(" ");
 const rings = computed(() => [0, 1, 2].map((k) => poly(Math.max(0, (R.value / list.value.length - 5 * k) * (list.value.length - k)))));
 const max = computed(() => Math.max(...list.value.map((i) => i.value)));
 const dots = computed(() => list.value.map((it, i) => xy(i, R.value * (it.value === max.value ? 0.97 : it.value / max.value))));
-/** 1.x cuts a name after four characters. Latin letters are narrower: as many as fit in the width of four Chinese ones. */
+/** 1.x cuts a name after four characters. Latin letters are narrower: as many as fit in the width of four Chinese ones (12 px each). */
 function short(name: string) {
   const l = [...name];
-  const room = 4 * textWidth("\u5206");
+  const room = 48;
   if (l.length <= 4 || textWidth(name) <= room) return name;
   if (/[\u2e80-\u9fff\uac00-\ud7af]/.test(l.slice(0, 4).join(""))) return l.slice(0, 4).join("");
   while (l.length > 4 && textWidth(l.join("") + "…") > room) l.pop();

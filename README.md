@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > **Vote: which logo for Tai?** Someone proposed a new one. Pick your favourite in [discussion #439](https://github.com/woijfwefw/Tai/discussions/439).
 >
-> **The simple layout is here.** Too much on one page? Get the pages of Tai 1.x back, see [Simple layout](#simple-layout). Tell us what is missing in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
+> **The 1.x style is here.** Too much on one page? Get the pages of Tai 1.x back, see [1.x style](#1x-style). Tell us what is missing in [#432](https://github.com/woijfwefw/Tai/issues/432), in English or Chinese.
 
 <div align="center">
     <p>English | <a href="README.zh-CN.md">简体中文</a></p>
@@ -62,9 +62,9 @@
   </tr>
 </table>
 
-## Simple layout
+## 1.x style
 
-If you do not want that many charts on one screen, use “Simple”. It is modelled on Tai 1.x: the same pages, arrangement, colors and controls, on top of the new tracking and data.
+If you do not want that many charts on one screen, use “1.x style” (called “Simple” in 2.7.0). It is modelled on Tai 1.x: the same pages, arrangement, colors and controls, on top of the new tracking and data.
 
 <table>
   <tr>
@@ -72,16 +72,16 @@ If you do not want that many charts on one screen, use “Simple”. It is model
     <td align="center"><b>Statistics</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/en/simple_overview.png" alt="Simple layout, overview" width="400"/></td>
-    <td><img src="docs/screenshots/en/simple_stats.png" alt="Simple layout, statistics" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_overview.png" alt="1.x style, overview" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_stats.png" alt="1.x style, statistics" width="400"/></td>
   </tr>
   <tr>
     <td align="center"><b>Details</b></td>
     <td align="center"><b>App details</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/en/simple_data.png" alt="Simple layout, details" width="400"/></td>
-    <td><img src="docs/screenshots/en/simple_app.png" alt="Simple layout, app details" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_data.png" alt="1.x style, details" width="400"/></td>
+    <td><img src="docs/screenshots/en/simple_app.png" alt="1.x style, app details" width="400"/></td>
   </tr>
 </table>
 
@@ -93,9 +93,9 @@ If you do not want that many charts on one screen, use “Simple”. It is model
 | Categories | A card for each category. Click it to see its members, and tick what belongs to it with “Choose” |
 | App and website details | The time as bars and a calendar of the month. For a website also every page you viewed |
 
-**How to switch**: Tai asks once whether you want “Simple” or “Full”, when you first open version 2.7.0 or later. Change it at any time: in “Full” under Settings → Appearance → Layout, in “Simple” under Settings → More → Layout. Both use the same data, so nothing gets lost.
+**How to switch**: Tai asks once whether you want “1.x style” or “Full”, when you first open version 2.7.0 or later. Change it at any time: in “Full” under Settings → Appearance → Layout, in “1.x style” under Settings → More → Layout. Both use the same data, so nothing gets lost.
 
-**What only “Full” has**: insights, the hours heat map, the windows of an app and the color themes. “Simple” lets you pick one accent color, as Tai 1.x did. Tracking, reminders, backups and dark mode are in both. Settings that Tai 1.x did not have are under Settings → More in “Simple”.
+**What only “Full” has**: insights, the hours heat map, the windows of an app and the color themes. “1.x style” lets you pick one accent color, as Tai 1.x did. Tracking, reminders, backups and dark mode are in both. Settings that Tai 1.x did not have are under Settings → More in “1.x style”.
 
 ## Features
 
@@ -115,7 +115,7 @@ If you do not want that many charts on one screen, use “Simple”. It is model
 | Backup and merging | Saves a copy to a folder of your choice automatically, a cloud folder works too. Records of another computer can be merged in without counting anything twice |
 | Export | Saves any period as CSV (UTF-8 with BOM, opens in Excel), or copies it as a table to paste |
 | Languages | English and Simplified Chinese. New installs follow Windows, and you can change it in Settings → General |
-| Two layouts | “Full” shows many charts on one screen, “[Simple](#simple-layout)” has the pages of Tai 1.x. Both use the same data |
+| Two layouts | “Full” shows many charts on one screen, “[1.x style](#1x-style)” has the pages of Tai 1.x. Both use the same data |
 | Appearance | Light, dark or like Windows, with several color themes. Chart colors come from the icons of your apps and websites. Zoom, font and corners can be changed |
 
 ## Getting started

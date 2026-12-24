@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > **投票：Tai 的 logo 用哪个？** 有人提了一个新 logo，来[讨论 #439](https://github.com/woijfwefw/Tai/discussions/439) 选一个你喜欢的。
 >
-> **极简界面来了。** 觉得一页东西太多，可以换回 1.x 的那几页，见[极简界面](#极简界面)。还缺什么，欢迎到 [#432](https://github.com/woijfwefw/Tai/issues/432) 里说说。
+> **1.x 风格来了。** 觉得一页东西太多，可以换回 1.x 的那几页，见 [1.x 风格](#1x-风格)。还缺什么，欢迎到 [#432](https://github.com/woijfwefw/Tai/issues/432) 里说说。
 
 <div align="center">
     <p><a href="README.md">English</a> | 简体中文</p>
@@ -62,9 +62,9 @@
   </tr>
 </table>
 
-## 极简界面
+## 1.x 风格
 
-不想一屏看那么多图表，可以用「极简」。它照着 Tai 1.x 做：页面、布局、配色和操作方式都和 1.x 一样，记录和数据用的是新版。
+不想一屏看那么多图表，可以用「1.x 风格」（2.7.0 里叫「极简」）。它照着 Tai 1.x 做：页面、布局、配色和操作方式都和 1.x 一样，记录和数据用的是新版。
 
 <table>
   <tr>
@@ -72,16 +72,16 @@
     <td align="center"><b>统计</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/simple_overview.png" alt="极简界面 · 概览" width="400"/></td>
-    <td><img src="docs/screenshots/simple_stats.png" alt="极简界面 · 统计" width="400"/></td>
+    <td><img src="docs/screenshots/simple_overview.png" alt="1.x 风格 · 概览" width="400"/></td>
+    <td><img src="docs/screenshots/simple_stats.png" alt="1.x 风格 · 统计" width="400"/></td>
   </tr>
   <tr>
     <td align="center"><b>详细</b></td>
     <td align="center"><b>应用详情</b></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/simple_data.png" alt="极简界面 · 详细" width="400"/></td>
-    <td><img src="docs/screenshots/simple_app.png" alt="极简界面 · 应用详情" width="400"/></td>
+    <td><img src="docs/screenshots/simple_data.png" alt="1.x 风格 · 详细" width="400"/></td>
+    <td><img src="docs/screenshots/simple_app.png" alt="1.x 风格 · 应用详情" width="400"/></td>
   </tr>
 </table>
 
@@ -93,9 +93,9 @@
 | 分类 | 每个分类一张卡片，点进去看成员；点「选择」打勾就能归类 |
 | 应用和网站详情 | 时长统计和按月的日历；网站还会列出看过的每个网页 |
 
-**怎么切换**：第一次打开 2.7.0 或更新的版本时会问你用「极简」还是「完整」，以后随时能换：「完整」里是 设置 → 外观 → 界面，「极简」里是 设置 → 更多 → 界面。两种界面用的是同一份数据，换来换去不会丢东西。
+**怎么切换**：第一次打开 2.7.0 或更新的版本时会问你用「1.x 风格」还是「完整」，以后随时能换：「完整」里是 设置 → 外观 → 界面，「1.x 风格」里是 设置 → 更多 → 界面。两种界面用的是同一份数据，换来换去不会丢东西。
 
-**和「完整」的区别**：洞察、时段热力、窗口明细和多套配色只在「完整」里有；「极简」和 1.x 一样，可以选一个主题色。记录、提醒、备份和深色模式两边都有，1.x 没有的设置都放在「极简」的 设置 → 更多 里。
+**和「完整」的区别**：洞察、时段热力、窗口明细和多套配色只在「完整」里有；「1.x 风格」和以前一样，可以选一个主题色。记录、提醒、备份和深色模式两边都有，1.x 没有的设置都放在「1.x 风格」的 设置 → 更多 里。
 
 ## 功能
 
@@ -115,7 +115,7 @@
 | 备份与合并 | 自动备份到你选的文件夹（可以放在网盘里）；另一台电脑的记录可以合并进来，不会重复计算 |
 | 数据导出 | 把指定时间段的数据导出为 CSV（UTF-8 带 BOM，Excel 可直接打开），也可以复制成表格直接粘贴 |
 | 语言 | 简体中文和英文。新安装时跟随 Windows，可以在 设置 → 常规 里切换 |
-| 两种界面 | 「完整」一屏放很多图表，「[极简](#极简界面)」是 1.x 的那几页；两种用的是同一份数据 |
+| 两种界面 | 「完整」一屏放很多图表，「[1.x 风格](#1x-风格)」是 1.x 的那几页；两种用的是同一份数据 |
 | 外观 | 浅色 / 深色 / 跟随系统，有多套配色，图表颜色取自各应用和网站的图标；可以调界面缩放、字体和圆角 |
 
 ## 快速开始
