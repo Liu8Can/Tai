@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// 设置 › 分类整理: 整理未分类, the switch for new apps and websites (off by default), and one row for every run that can be
-// taken back (lib/sorting.ts).
+// 设置 › 分类整理: 整理未分类, the switch for new apps and websites (off by default), 重新整理全部, and one row for every run
+// that can be taken back (lib/sorting.ts).
 import { computed, onMounted, watch } from "vue";
 import { t } from "../../i18n";
 import { dataGen } from "../../lib/api";
-import { askUndo, batchFacts, batches, loadBatches, openSort, setAutoSort } from "../../lib/sorting";
+import { askUndo, batchFacts, batches, loadBatches, openResort, openSort, setAutoSort } from "../../lib/sorting";
 import { state } from "../../lib/store";
 import { Button, Switch } from "../ui";
 import SettingRow from "./SettingRow.vue";
@@ -23,6 +23,9 @@ watch(dataGen, loadBatches);
     </SettingRow>
     <SettingRow icon="tag" :label="t('sort.auto')" :description="t('set.sort.auto.d')" :keywords="t('set.sort.kw')">
       <template #control><Switch :model-value="on" size="sm" @update:model-value="setAutoSort" /></template>
+    </SettingRow>
+    <SettingRow icon="refresh" :label="t('resort.title')" :description="t('set.sort.all.d')" :keywords="t('set.sort.kw')">
+      <template #control><Button size="sm" variant="ghost" @click="openResort">{{ t("sort.open") }}</Button></template>
     </SettingRow>
     <SettingRow v-for="b in batches" :key="b.id" icon="history" :label="t(`sort.undo.${b.kind}`)" :description="batchFacts(b)" :keywords="t('set.sort.kw')">
       <template #control><Button size="sm" @click="askUndo(b)">{{ t("common.undo") }}</Button></template>

@@ -197,9 +197,66 @@ export interface SortHint { kind: CatalogKind; id: number; category: string }
 /** `batch` 0: nothing was sorted. */
 export interface Sorted { batch: number; items: number; skipped: number; categories: number }
 /** A run that can be taken back; `at` = yyyy-MM-dd HH:mm:ss, for `auto` when it began. */
-export interface SortBatch { id: number; kind: "unsorted" | "auto" | "import"; at: string; items: number }
+export interface SortBatch { id: number; kind: "unsorted" | "auto" | "import" | "all"; at: string; items: number }
 export interface SortUndone { kind: SortBatch["kind"]; items: number; kept: number; categories: number }
 export interface SortedBy { reason: string; byHand: boolean }
+/** 重新整理全部, see tai-core `resort.rs`. */
+export interface ResortGroup {
+  kind: CatalogKind;
+  /** `id` 0: what has no category. */
+  look: SortLook;
+  /** The new category it becomes as a whole; "" = its items go one by one. */
+  whole: string;
+  choose: boolean;
+}
+export interface ResortLine extends Omit<SortItem, "kind"> {
+  /** `share`: a website that counts in an app category. */
+  kind: CatalogKind | "share";
+  group: number;
+  from: number;
+  byHand: boolean;
+  /** The rule or folder it follows, in `owned`. */
+  follows: number | null;
+  canShare: boolean;
+}
+export interface ResortOwned {
+  what: "rule" | "folder" | "title" | "reminder";
+  group: number;
+  id: number;
+  text: string;
+  process: string;
+  minutes: number;
+  active: boolean;
+  goal: SortGoal;
+}
+export interface ResortPlan {
+  id: number;
+  choice: SortChoice;
+  groups: ResortGroup[];
+  lines: ResortLine[];
+  owned: ResortOwned[];
+  targets: SortPlan["targets"];
+  unknown: number;
+}
+/** What the user has changed, by the position in the plan. The own category as the goal = it stays. */
+export interface ResortChanges {
+  groups: Record<number, SortGoal>;
+  lines: Record<number, SortGoal>;
+  owned: Record<number, SortGoal>;
+  countSites: boolean;
+  keepEmpty: boolean;
+}
+/** What would come out; `lines` and `owned` as in the plan. */
+export interface Resolved {
+  lines: { goal: SortGoal; moves: boolean; byHand: boolean; share: boolean }[];
+  owned: { goal: SortGoal; moves: boolean; dropped: boolean }[];
+  renamed: { group: number; key: string }[];
+  removed: number[];
+  made: string[];
+  items: number;
+  seconds: number;
+}
+export interface Resorted { batch: number; items: number; skipped: number; made: number; renamed: number; removed: number }
 export interface MergeReport {
   /** App time and website time. */
   addedSeconds: number;
@@ -927,6 +984,12 @@ export const api = {
   sortHints: () => call<SortHint[]>("sort_hints"),
   sortApply: (choice: SortChoice, picks: SortPick[]) => call<Sorted>("sort_apply", { choice, picks }),
   setSorting: (enabled: boolean, choice?: SortChoice) => call<Sorting>("set_sorting", { enabled, choice: choice ?? null }),
+  /** Writes nothing. */
+  resortPlan: (choice: SortChoice) => call<ResortPlan>("resort_plan", { choice }),
+  /** Writes nothing. null: there is a newer plan. */
+  resortPreview: (plan: number, changes: ResortChanges) => call<Resolved | null>("resort_preview", { plan, changes }),
+  resortApply: (plan: number, changes: ResortChanges) => call<Resorted>("resort_apply", { plan, changes }),
+  resortClose: (plan: number) => call<void>("resort_close", { plan }),
   sortBatches: () => call<SortBatch[]>("sort_batches"),
   sortUndo: (batch: number) => call<SortUndone>("sort_undo", { batch }),
   /** Why Tai has put it into its category; null when the user has. */

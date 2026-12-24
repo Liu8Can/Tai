@@ -13,7 +13,7 @@ use crate::models::{App, Category, WebCategory};
 use crate::sort_log::{self, ItemKind};
 use crate::url;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RuleKind {
     App,
@@ -187,6 +187,11 @@ impl Compiled {
     fn folder(dir: &str, category_id: i64) -> Option<Self> {
         let p = clean_folder(dir)?;
         Some(Self::new((Target::Path, path_key(&p)), p, category_id, i64::MAX))
+    }
+
+    /// The folder, when this is one of a category and no rule.
+    pub(crate) fn as_folder(&self) -> Option<&str> {
+        (self.rule_id == i64::MAX).then_some(self.source.as_str())
     }
 
     fn matches(&self, s: &[char]) -> bool {
@@ -390,6 +395,7 @@ fn write_rules(tx: &Connection, kind: RuleKind, id: i64, rules: &[String]) -> Re
     }
     for (_, pattern) in want {
         tx.execute("INSERT INTO CategoryRuleModels (Kind, CategoryID, Pattern) VALUES (?1,?2,?3)", params![kind.name(), id, pattern])?;
+        sort_log::new_rule(tx, tx.last_insert_rowid())?;
     }
     Ok(())
 }

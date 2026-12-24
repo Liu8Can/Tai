@@ -6,7 +6,7 @@ use super::*;
 use crate::db::parse_dt;
 use crate::i18n::with_lang;
 use crate::models::{Category, WebCategory};
-use crate::sort_log::InUse;
+use crate::config::Config;
 
 const AT: &str = "2026-12-01 10:00:00";
 const APP: ItemKind = ItemKind::App;
@@ -68,7 +68,7 @@ fn sort_sure(db: &Db, choice: &Choice) -> Sorted {
 }
 
 fn undo(db: &Db, batch: i64) -> sort_log::Undone {
-    db.undo_sort(batch, &InUse::default()).unwrap()
+    db.undo_sort(batch, &mut Config::default()).unwrap()
 }
 
 /// Every row of every table.
@@ -89,7 +89,7 @@ fn dump(db: &Db) -> BTreeMap<String, Vec<String>> {
 
 /// Rows in the tables of `sort_log.rs`.
 fn log_rows(db: &Db) -> usize {
-    let mine = ["SortBatchModels", "SortItemModels", "SortNoneModels", "SortCategoryModels", "CategoryClassModels"];
+    let mine = ["SortBatchModels", "SortItemModels", "SortNoneModels", "SortCategoryModels", "SortUndoModels", "CategoryClassModels"];
     dump(db).iter().filter(|(t, _)| mine.contains(&t.as_str())).map(|(_, r)| r.len()).sum()
 }
 
@@ -109,7 +109,7 @@ fn a_list_is_made_and_applied() {
         for n in ["javaw", "ChromeSetup"] {
             app(&db, n);
         }
-        let [bili, git, below] = ["www.bilibili.com", "github.com", "t.bilibili.com"].map(|d| site(&db, d));
+        let [bili, git, below] = ["www.bilibili.com", "github.com", "something.bilibili.com"].map(|d| site(&db, d));
         for d in ["localhost:3000", "nobody.example"] {
             site(&db, d);
         }
@@ -123,8 +123,8 @@ fn a_list_is_made_and_applied() {
             ("WINWORD", true, "office"),
             ("github.com", true, "dev"),
             ("infuse", false, "media"),
+            ("something.bilibili.com", false, "media"),
             ("steam", true, "game"),
-            ("t.bilibili.com", false, "media"),
             ("www.bilibili.com", true, "media"),
         ];
         assert_eq!(got, want);
@@ -208,7 +208,7 @@ fn switched_off_nothing_is_different() {
             for n in ["WINWORD", "steam", "infuse", "javaw", "Code"] {
                 new_app(db, n);
             }
-            for d in ["bilibili.com", "t.bilibili.com", "creator.douyin.com", "nobody.example"] {
+            for d in ["bilibili.com", "something.bilibili.com", "creator.douyin.com", "nobody.example"] {
                 site(db, d);
             }
         };
@@ -459,11 +459,11 @@ fn sub_domains() {
         let bili = site(&db, "bilibili.com");
         db.set_site_category(&[bili], mine).unwrap();
         on(&db);
-        let [www, manga, member, t] = ["www.bilibili.com", "manga.bilibili.com", "member.bilibili.com", "t.bilibili.com"].map(|d| site(&db, d));
-        assert_eq!([www, manga, member, t].map(|s| at(&db, SITE, s)), ["Mine", "Mine", "Office & business", ""]);
+        let [www, manga, member, other] = ["www.bilibili.com", "manga.bilibili.com", "member.bilibili.com", "something.bilibili.com"].map(|d| site(&db, d));
+        assert_eq!([www, manga, member, other].map(|s| at(&db, SITE, s)), ["Mine", "Mine", "Office & business", ""]);
         assert_eq!(db.sorted_by(SITE, www).unwrap().unwrap().reason, "follow:bilibili.com");
         let p = plan(&db, &Choice::default());
-        assert_eq!(p.items.iter().map(|i| (i.about.as_str(), i.sure, i.goal.category)).collect::<Vec<_>>(), [("t.bilibili.com", false, mine)]);
+        assert_eq!(p.items.iter().map(|i| (i.about.as_str(), i.sure, i.goal.category)).collect::<Vec<_>>(), [("something.bilibili.com", false, mine)]);
     });
 }
 

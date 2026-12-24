@@ -1,9 +1,11 @@
 //! Sorting by the category library: 整理未分类, the switch for new apps and websites, and taking it back
 //! (`tai_core::sorter`, `tai_core::sort_log`).
 
+use parking_lot::Mutex;
 use serde_json::json;
-use tai_core::config::{Config, ReminderKind, Sorting};
-use tai_core::sort_log::{BatchKind, InUse, ItemKind, SortBatch, Undone};
+use tai_core::config::{Config, Sorting};
+use tai_core::resort::{self, Changes, Resolved, ResortError, ResortPlan, Resorted};
+use tai_core::sort_log::{BatchKind, ItemKind, SortBatch, Undone};
 use tai_core::sorter::{self, Choice, Options, Pick, SortHint, SortPlan, Sorted, SortedBy};
 use tauri::{AppHandle, Emitter, State};
 
@@ -37,6 +39,22 @@ fn update(st: &AppState, change: impl FnOnce(&mut Sorting)) -> anyhow::Result<So
     Ok(new)
 }
 
+/// `work` changes the database and then the settings that go with it.
+fn with_settings<T, E>(st: &AppState, cmd: &str, work: impl FnOnce(&mut Config) -> Result<T, E>) -> Result<T, E> {
+    let _w = st.config_write.lock();
+    let old = st.shared.config.read().clone();
+    let mut config = old.clone();
+    let done = work(&mut config)?;
+    if config != old {
+        // The database is changed: the settings must follow, for now at least.
+        if let Err(e) = config.save(&st.config_path) {
+            log::error!("{cmd}: save config: {e:#}");
+        }
+        st.shared.set_config(config);
+    }
+    Ok(done)
+}
+
 fn keep(s: &mut Sorting, choice: Choice) {
     (s.set, s.own, s.count_sites) = (choice.set, choice.own, choice.count_sites);
 }
@@ -52,19 +70,23 @@ pub fn sort_options() -> Options {
     sorter::options()
 }
 
-/// What 整理未分类 would do. Writes nothing.
-#[tauri::command(async)]
-pub fn sort_plan(st: State<AppState>, choice: Choice) -> R<SortPlan> {
+/// Product name and company of a program, from its file.
+fn about() -> impl Fn(&str) -> (String, String) {
     // A share that does not answer would hold up the list.
     let disks = tai_core::win::fixed_drives();
-    let about = |path: &str| {
+    move |path| {
         if !path.get(..3).is_some_and(|p| disks.iter().any(|d| d.eq_ignore_ascii_case(p))) {
             return Default::default();
         }
         let a = tai_core::win::file_about(path);
         (a.product, a.company)
-    };
-    st.shared.db.sort_plan(&choice, about).map_err(ipc_err("sort_plan"))
+    }
+}
+
+/// What 整理未分类 would do. Writes nothing.
+#[tauri::command(async)]
+pub fn sort_plan(st: State<AppState>, choice: Choice) -> R<SortPlan> {
+    st.shared.db.sort_plan(&choice, about()).map_err(ipc_err("sort_plan"))
 }
 
 /// What the library knows of the items without a category, for the category page.
@@ -97,6 +119,55 @@ pub fn set_sorting(st: State<AppState>, enabled: bool, choice: Option<Choice>) -
     .map_err(ipc_err("set_sorting"))
 }
 
+/// The list of 重新整理全部 that is open. What the user changes and confirms is about this one.
+static RESORT: Mutex<Option<ResortPlan>> = Mutex::new(None);
+
+/// What 重新整理全部 would do. Writes nothing.
+#[tauri::command(async)]
+pub fn resort_plan(st: State<AppState>, choice: Choice) -> R<ResortPlan> {
+    let reminders = st.shared.config.read().reminders.clone();
+    let plan = st.shared.db.resort_plan(&choice, &reminders, about()).map_err(ipc_err("resort_plan"))?;
+    *RESORT.lock() = Some(plan.clone());
+    Ok(plan)
+}
+
+/// What comes out with the changes of the user. Writes nothing. `plan`: its id; None = there is a newer one.
+#[tauri::command(async)]
+pub fn resort_preview(plan: u64, changes: Changes) -> Option<Resolved> {
+    RESORT.lock().as_ref().filter(|p| p.id == plan).map(|p| resort::resolve(p, &changes))
+}
+
+/// The list is closed.
+#[tauri::command]
+pub fn resort_close(plan: u64) {
+    RESORT.lock().take_if(|p| p.id == plan);
+}
+
+/// Do it, after a copy of the database.
+#[tauri::command(async)]
+pub fn resort_apply(app: AppHandle, st: State<AppState>, plan: u64, changes: Changes) -> R<Resorted> {
+    const CMD: &str = "resort_apply";
+    let Some(_one) = crate::legacy::Importing::begin() else { return Err(coded(CMD, "busy", json!({}))) };
+    // A backup in between would keep half of it.
+    let _no_backup = st.backup.hold();
+    let changed_since = || coded(CMD, "resortChanged", json!({}));
+    let Some(plan) = RESORT.lock().clone().filter(|p| p.id == plan) else { return Err(changed_since()) };
+    let shared = &st.shared;
+    let done = with_settings(&st, CMD, |config| resort::resort_with_backup(&shared.db, &shared.data_dir, &plan, &changes, config));
+    let done = done.map_err(|e| match e {
+        ResortError::Changed => changed_since(),
+        ResortError::NoSpace { need } => coded(CMD, "diskFull", json!({ "size": crate::backup::size_text(need) })),
+        ResortError::Failed(x) => {
+            log::error!("{CMD}: {x:#}");
+            coded(CMD, "resortFailed", json!({}))
+        }
+    })?;
+    *RESORT.lock() = None;
+    crate::tray::refresh_tooltip(&app);
+    changed(&app);
+    Ok(done)
+}
+
 /// The runs that can be taken back, newest first.
 #[tauri::command(async)]
 pub fn sort_batches(st: State<AppState>) -> R<Vec<SortBatch>> {
@@ -113,11 +184,8 @@ pub fn sort_undo(app: AppHandle, st: State<AppState>, batch: i64) -> R<Undone> {
     if kind == Some(BatchKind::Auto) {
         update(&st, |s| s.is_enabled = false).map_err(ipc_err("sort_undo"))?;
     }
-    // A category with a reminder stays, with the reminder.
-    let reminders = st.shared.config.read().reminders.clone();
-    let of = |k: ReminderKind| reminders.iter().filter(|r| r.kind == k).map(|r| r.target_id).collect();
-    let in_use = InUse { app: of(ReminderKind::Category), site: of(ReminderKind::SiteCategory) };
-    let done = db.undo_sort(batch, &in_use).map_err(ipc_err("sort_undo"))?;
+    // A category with a reminder stays. 重新整理全部 has changed reminders too: they go back with it.
+    let done = with_settings(&st, "sort_undo", |config| db.undo_sort(batch, config)).map_err(ipc_err("sort_undo"))?;
     changed(&app);
     Ok(done)
 }

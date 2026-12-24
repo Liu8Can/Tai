@@ -16,7 +16,9 @@ use chrono::Local;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use crate::config::{Config, ReminderKind};
 use crate::db::{fmt_dt, Db};
+use crate::resort_undo;
 use crate::rules::RuleKind;
 
 /// `SortBatchModels`: one run. `Items` = how many it sorted.
@@ -24,12 +26,15 @@ use crate::rules::RuleKind;
 /// `SortNoneModels`: items Tai had sorted and the user has put back to no category.
 /// `SortCategoryModels`: the categories a run has made, as they were made.
 /// `CategoryClassModels`: the category a class of the library goes to. 0 = the user has deleted it.
+/// `SortUndoModels`: what 重新整理全部 has changed besides, see `resort_undo.rs`. A category it has removed is a row there;
+/// `SortItemModels` names it by the negative id of that row, because SQLite gives its own id out again.
 pub(crate) const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS "SortBatchModels" ([ID] INTEGER PRIMARY KEY,[Kind] nvarchar NOT NULL,[At] datetime NOT NULL,[Items] INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS "SortItemModels" ([ID] INTEGER PRIMARY KEY,[BatchID] INTEGER NOT NULL,[Kind] nvarchar NOT NULL,[ItemID] INTEGER NOT NULL,[Name] nvarchar NOT NULL,[OldCategoryID] INTEGER NOT NULL DEFAULT 0,[NewCategoryID] INTEGER NOT NULL,[Class] nvarchar NOT NULL DEFAULT '',[Reason] nvarchar NOT NULL DEFAULT '',[ByHand] INTEGER NOT NULL DEFAULT 0,UNIQUE (Kind,ItemID,BatchID));
 CREATE TABLE IF NOT EXISTS "SortNoneModels" ([Kind] nvarchar NOT NULL,[ItemID] INTEGER NOT NULL,[Name] nvarchar NOT NULL,PRIMARY KEY (Kind,ItemID)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS "SortCategoryModels" ([ID] INTEGER PRIMARY KEY,[BatchID] INTEGER NOT NULL,[Kind] nvarchar NOT NULL,[CategoryID] INTEGER NOT NULL,[Name] nvarchar NOT NULL,[IconFile] nvarchar NOT NULL,[Color] nvarchar NOT NULL);
 CREATE TABLE IF NOT EXISTS "CategoryClassModels" ([Kind] nvarchar NOT NULL,[Class] nvarchar NOT NULL,[CategoryID] INTEGER NOT NULL,[BatchID] INTEGER NOT NULL DEFAULT 0,PRIMARY KEY (Kind,Class)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS "SortUndoModels" ([ID] INTEGER PRIMARY KEY,[BatchID] INTEGER NOT NULL,[What] nvarchar NOT NULL,[Kind] nvarchar NOT NULL DEFAULT '',[ItemID] INTEGER NOT NULL DEFAULT 0,[OldCategoryID] INTEGER NOT NULL DEFAULT 0,[NewCategoryID] INTEGER NOT NULL DEFAULT 0,[Data] nvarchar NOT NULL DEFAULT '');
 "#;
 
 /// Condition for a category (`c`, of the kind `?`) that Tai has made and nobody has changed.
@@ -281,6 +286,22 @@ pub(crate) fn made_classes(c: &Connection, kind: RuleKind) -> Result<std::collec
     Ok(v)
 }
 
+/// The categories the user has seen as part of the new set, with their classes: Tai has made them, or 重新整理全部 has put
+/// them there. What is in one of them by hand was put there on purpose.
+pub(crate) fn settled(c: &Connection, kind: RuleKind) -> Result<std::collections::HashMap<i64, Vec<String>>> {
+    let mut s = c.prepare(
+        "SELECT l.CategoryID, l.Class FROM CategoryClassModels l WHERE l.Kind=?1 AND l.CategoryID>0
+         AND (EXISTS(SELECT 1 FROM SortBatchModels b WHERE b.ID=l.BatchID AND b.Kind IN ('all','past'))
+              OR EXISTS(SELECT 1 FROM SortCategoryModels m WHERE m.Kind=l.Kind AND m.CategoryID=l.CategoryID)) ORDER BY l.Class",
+    )?;
+    let mut rows = s.query([kind.name()])?;
+    let mut out: std::collections::HashMap<i64, Vec<String>> = std::collections::HashMap::new();
+    while let Some(r) = rows.next()? {
+        out.entry(r.get(0)?).or_default().push(r.get(1)?);
+    }
+    Ok(out)
+}
+
 /// The category here for a class such as `dev.code`: that of a link for just this class, else that of its first half.
 /// A link can stand for several (`dev+office`).
 pub(crate) fn linked(links: &std::collections::HashMap<(RuleKind, String), i64>, kind: RuleKind, class: &str) -> Option<i64> {
@@ -318,17 +339,29 @@ pub(crate) fn made_categories(c: &Connection, kind: RuleKind) -> Result<std::col
     Ok(v)
 }
 
+/// Condition for the rows of `SortItemModels` with categories of this kind.
+pub(crate) fn rows_of(kind: RuleKind) -> &'static str {
+    match kind {
+        RuleKind::App => "Kind IN ('app','share')",
+        RuleKind::Site => "Kind='site'",
+    }
+}
+
 /// The category `id` is gone, or it is new and has the id of one that is gone. What Tai had put into it is without a
 /// category now, and Tai does not make it again by itself.
 pub(crate) fn forget_category(c: &Connection, kind: RuleKind, id: i64) -> Result<()> {
-    let of = match kind {
-        RuleKind::App => "Kind IN ('app','share')",
-        RuleKind::Site => "Kind='site'",
-    };
+    let of = rows_of(kind);
     c.execute(&format!("DELETE FROM SortItemModels WHERE {of} AND NewCategoryID=?1"), [id])?;
     c.execute(&format!("UPDATE SortItemModels SET OldCategoryID=0 WHERE {of} AND OldCategoryID=?1"), [id])?;
     c.execute("DELETE FROM SortCategoryModels WHERE Kind=?1 AND CategoryID=?2", params![kind.name(), id])?;
     c.execute("UPDATE CategoryClassModels SET CategoryID=0, BatchID=0 WHERE Kind=?1 AND CategoryID=?2", params![kind.name(), id])?;
+    c.execute("DELETE FROM SortUndoModels WHERE Kind=?1 AND What<>'gone' AND (OldCategoryID=?2 OR NewCategoryID=?2)", params![kind.name(), id])?;
+    Ok(())
+}
+
+/// A rule was added: it can have the id of one that is gone.
+pub(crate) fn new_rule(c: &Connection, id: i64) -> Result<()> {
+    c.prepare_cached("DELETE FROM SortUndoModels WHERE What='rule' AND ItemID=?1")?.execute([id])?;
     Ok(())
 }
 
@@ -363,6 +396,8 @@ pub enum BatchKind {
     Auto,
     /// Came in with an import: Tai had sorted it there.
     Import,
+    /// 重新整理全部. Only the last one can be taken back; those before are `past`.
+    All,
 }
 
 impl BatchKind {
@@ -371,11 +406,12 @@ impl BatchKind {
             BatchKind::Unsorted => "unsorted",
             BatchKind::Auto => "auto",
             BatchKind::Import => "import",
+            BatchKind::All => "all",
         }
     }
 
     fn of(name: &str) -> Option<Self> {
-        [BatchKind::Unsorted, BatchKind::Auto, BatchKind::Import].into_iter().find(|k| k.name() == name)
+        [BatchKind::Unsorted, BatchKind::Auto, BatchKind::Import, BatchKind::All].into_iter().find(|k| k.name() == name)
     }
 }
 
@@ -404,8 +440,13 @@ pub(crate) struct Put<'a> {
 
 /// Set a category as part of a run. False = it has it already, or there is no such item.
 pub(crate) fn put(c: &Connection, batch: i64, p: &Put) -> Result<bool> {
+    put_or_note(c, batch, p, false)
+}
+
+/// [`put`]. `note`: also when it has the category already, because the category itself has become another one.
+pub(crate) fn put_or_note(c: &Connection, batch: i64, p: &Put, note: bool) -> Result<bool> {
     let Some((name, old)) = current(c, p.kind, p.item)? else { return Ok(false) };
-    if old == p.category {
+    if old == p.category && !note {
         return Ok(false);
     }
     // 1.x has changed it, or its category is gone: the rows from before are no part of this.
@@ -431,9 +472,11 @@ pub(crate) fn close_batch(c: &Connection, batch: i64, items: usize) -> Result<()
 /// Apps and websites; one with both of its categories set is one.
 const COUNT: &str = "COUNT(DISTINCT (CASE i.Kind WHEN 'app' THEN 'a' ELSE 's' END)||i.ItemID)";
 
+/// One of 重新整理全部 also stays for its links: [`settled`] looks at them.
 fn drop_empty_batches(c: &Connection) -> Result<()> {
     c.execute(
-        "DELETE FROM SortBatchModels WHERE ID NOT IN (SELECT BatchID FROM SortItemModels) AND ID NOT IN (SELECT BatchID FROM SortCategoryModels)",
+        "DELETE FROM SortBatchModels WHERE ID NOT IN (SELECT BatchID FROM SortItemModels) AND ID NOT IN (SELECT BatchID FROM SortCategoryModels)
+         AND ID NOT IN (SELECT BatchID FROM SortUndoModels) AND NOT (Kind IN ('all','past') AND ID IN (SELECT BatchID FROM CategoryClassModels))",
         [],
     )?;
     Ok(())
@@ -447,11 +490,12 @@ pub(crate) fn tidy(c: &Connection) -> Result<()> {
     if !c.query_row(used, [], |r| r.get::<_, bool>(0))? {
         return Ok(());
     }
+    resort_undo::tidy(c)?;
     for kind in KINDS {
         let (k, now, cats) = (kind.name(), kind.now(), kind.categories().categories());
         c.execute_batch(&format!(
             "DELETE FROM SortItemModels AS i WHERE i.Kind='{k}' AND ({now} IS NULL
-               OR i.BatchID NOT IN (SELECT ID FROM SortBatchModels) OR i.NewCategoryID NOT IN (SELECT ID FROM {cats}));
+               OR i.BatchID NOT IN (SELECT ID FROM SortBatchModels) OR (i.NewCategoryID>=0 AND i.NewCategoryID NOT IN (SELECT ID FROM {cats})));
              UPDATE SortItemModels SET OldCategoryID=0 WHERE Kind='{k}' AND OldCategoryID>0 AND OldCategoryID NOT IN (SELECT ID FROM {cats});
              DELETE FROM SortItemModels AS i WHERE i.Kind='{k}' AND {now}<>
                (SELECT t.NewCategoryID FROM SortItemModels t WHERE t.Kind=i.Kind AND t.ItemID=i.ItemID ORDER BY t.ID DESC LIMIT 1);
@@ -495,11 +539,10 @@ pub struct Undone {
     pub categories: i64,
 }
 
-/// Categories that something outside of the database points at (reminders): they stay.
-#[derive(Debug, Clone, Default)]
-pub struct InUse {
-    pub app: Vec<i64>,
-    pub site: Vec<i64>,
+/// The categories of a kind with a reminder: they stay.
+fn reminded(cfg: &Config, kind: RuleKind) -> Vec<i64> {
+    let of = if kind == RuleKind::App { ReminderKind::Category } else { ReminderKind::SiteCategory };
+    cfg.reminders.iter().filter(|r| r.kind == of).map(|r| r.target_id).collect()
 }
 
 struct Row {
@@ -535,16 +578,13 @@ fn undo_row(c: &Connection, r: &Row) -> Result<()> {
 
 /// Another run that has something to do with a category.
 fn other_run(c: &Connection, kind: RuleKind, category: i64) -> Result<Option<i64>> {
-    let of = match kind {
-        RuleKind::App => "Kind IN ('app','share')",
-        RuleKind::Site => "Kind='site'",
-    };
+    let of = rows_of(kind);
     let sql = format!("SELECT MIN(BatchID) FROM SortItemModels WHERE {of} AND (NewCategoryID=?1 OR OldCategoryID=?1)");
     Ok(c.query_row(&sql, [category], |r| r.get(0))?)
 }
 
 /// Whether nothing is in a category and nothing belongs to it.
-fn is_empty(c: &Connection, kind: RuleKind, category: i64) -> Result<bool> {
+pub(crate) fn is_empty(c: &Connection, kind: RuleKind, category: i64) -> Result<bool> {
     let sql = match kind {
         RuleKind::App => {
             "SELECT NOT (EXISTS(SELECT 1 FROM AppModels WHERE CategoryID=?1) OR EXISTS(SELECT 1 FROM SiteAppCategoryModels WHERE CategoryID=?1)
@@ -559,7 +599,7 @@ fn is_empty(c: &Connection, kind: RuleKind, category: i64) -> Result<bool> {
 }
 
 /// Remove the categories the run has made, as far as they are empty and as they were made. Returns their number.
-fn undo_categories(c: &Connection, batch: i64, in_use: &InUse) -> Result<i64> {
+fn undo_categories(c: &Connection, batch: i64, cfg: &Config) -> Result<i64> {
     let mut gone = 0;
     for kind in [RuleKind::App, RuleKind::Site] {
         let ids: Vec<i64> = c
@@ -567,7 +607,7 @@ fn undo_categories(c: &Connection, batch: i64, in_use: &InUse) -> Result<i64> {
             .query_map(params![batch, kind.name()], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
         let unchanged = made_categories(c, kind)?;
-        let reminded = if kind == RuleKind::App { &in_use.app } else { &in_use.site };
+        let reminded = reminded(cfg, kind);
         for id in ids {
             if let Some(other) = other_run(c, kind, id)? {
                 c.execute("UPDATE SortCategoryModels SET BatchID=?3 WHERE Kind=?1 AND CategoryID=?2", params![kind.name(), id, other])?;
@@ -612,8 +652,9 @@ impl Db {
     pub fn sort_batches(&self) -> Result<Vec<SortBatch>> {
         let c = self.conn();
         let mut s = c.prepare(&format!(
-            "SELECT b.ID, b.Kind, b.At, {COUNT} FROM SortBatchModels b JOIN SortItemModels i ON i.BatchID=b.ID AND {}
-             GROUP BY b.ID ORDER BY b.At DESC, b.ID DESC",
+            "SELECT b.ID, b.Kind, b.At, {COUNT} n FROM SortBatchModels b LEFT JOIN SortItemModels i ON i.BatchID=b.ID AND {}
+             GROUP BY b.ID HAVING n>0 OR (b.Kind='all' AND EXISTS(SELECT 1 FROM SortUndoModels u WHERE u.BatchID=b.ID AND u.What<>'choice'))
+             ORDER BY b.At DESC, b.ID DESC",
             undoable()
         ))?;
         let v: Vec<(i64, String, String, i64)> =
@@ -622,8 +663,10 @@ impl Db {
         Ok(v.into_iter().filter_map(|(id, kind, at, items)| Some(SortBatch { id, kind: BatchKind::of(&kind)?, at, items })).collect())
     }
 
-    /// Take a run back: every item that is still where it was put goes to where it was before.
-    pub fn undo_sort(&self, batch: i64, in_use: &InUse) -> Result<Undone> {
+    /// Take a run back: every item that is still where it was put goes to where it was before. `cfg` = the settings: a
+    /// category with a reminder stays, and those 重新整理全部 has changed go back. The caller saves them.
+    pub fn undo_sort(&self, batch: i64, cfg: &mut Config) -> Result<Undone> {
+        let mut new = cfg.clone();
         let mut c = self.conn();
         let tx = c.transaction()?;
         let Some((kind, sorted)) = tx
@@ -634,6 +677,10 @@ impl Db {
             bail!("there is no run {batch} to take back");
         };
         let items: i64 = tx.query_row(&format!("SELECT {COUNT} FROM SortItemModels i WHERE i.BatchID=?1 AND {}", undoable()), [batch], |r| r.get(0))?;
+        // First: the items go back into them.
+        if kind == BatchKind::All {
+            resort_undo::bring_back(&tx, batch)?;
+        }
         let mut rows: Vec<Row> = Vec::new();
         for k in KINDS {
             let mut s = tx.prepare("SELECT ID, ItemID, OldCategoryID, NewCategoryID FROM SortItemModels WHERE BatchID=?1 AND Kind=?2")?;
@@ -643,11 +690,16 @@ impl Db {
         for r in &rows {
             undo_row(&tx, r)?;
         }
-        let categories = undo_categories(&tx, batch, in_use)?;
+        if kind == BatchKind::All {
+            resort_undo::undo(&tx, batch, &mut new)?;
+        }
+        let categories = undo_categories(&tx, batch, &new)?;
         tx.execute("DELETE FROM SortBatchModels WHERE ID=?1", [batch])?;
         tx.commit()?;
         drop(c);
+        *cfg = new;
         self.web_changed();
+        self.titles_changed();
         let out = Undone { kind, items, kept: (sorted - items).max(0), categories };
         log::info!("sorting taken back: {out:?}");
         Ok(out)

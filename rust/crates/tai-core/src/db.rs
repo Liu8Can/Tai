@@ -82,6 +82,7 @@ pub const RUST_TABLES: &[&str] = &[
     "SortItemModels",
     "SortNoneModels",
     "SortCategoryModels",
+    "SortUndoModels",
     "CategoryClassModels",
     "LinkLogModels",
     "CategoryRuleModels",

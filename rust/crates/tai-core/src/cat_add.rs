@@ -183,6 +183,7 @@ impl<'a> Adder<'a> {
         }
         let Some(id) = self.category(kind, cat)? else { return Ok(()) };
         self.c.execute("INSERT INTO CategoryRuleModels (Kind, CategoryID, Pattern) VALUES (?1,?2,?3)", params![kind.name(), id, p])?;
+        sort_log::new_rule(self.c, self.c.last_insert_rowid())?;
         self.rules.insert(key, id);
         self.added += 1;
         Ok(())

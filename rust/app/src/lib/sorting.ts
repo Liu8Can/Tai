@@ -1,5 +1,5 @@
-// Sorting by the category library (tai-core `sorter.rs`): 整理未分类, the switch for new apps and websites, 撤销.
-// Any page opens the one SortDialog mounted in App.vue with `openSort()`.
+// Sorting by the category library (tai-core `sorter.rs`, `resort.rs`): 整理未分类, the switch for new apps and websites,
+// 重新整理全部, 撤销. Any page opens the dialogs mounted in App.vue with `openSort()` and `openResort()`.
 import { ref } from "vue";
 import { t, tn } from "../i18n";
 import { dateText } from "../i18n/fmt";
@@ -11,6 +11,12 @@ import { confirm } from "./ui";
 export const sortReq = ref<{ forSwitch: boolean } | null>(null);
 export function openSort(forSwitch = false) {
   sortReq.value = { forSwitch };
+}
+
+/** Set while the dialog of 重新整理全部 is open. */
+export const resortOpen = ref(false);
+export function openResort() {
+  resortOpen.value = true;
 }
 
 /** The choice of the last time. */
@@ -54,11 +60,11 @@ export function batchFacts(b: SortBatch): string {
 /** Take a run back, without a question. */
 export async function undoBatch(id: number) {
   const r = await api.sortUndo(id);
-  toast([tn("sort.undone", r.items), r.kept ? tn("sort.undone.kept", r.kept) : ""].filter(Boolean).join(t("common.clauseSep")));
+  toast([r.items ? tn("sort.undone", r.items) : t("common.undone"), r.kept ? tn("sort.undone.kept", r.kept) : ""].filter(Boolean).join(t("common.clauseSep")));
   await loadBatches();
 }
 export async function askUndo(b: SortBatch) {
-  const text = [batchFacts(b), t("sort.undo.ask"), b.kind === "auto" && state.config?.Sorting?.IsEnabled ? t("sort.undo.off") : ""].filter(Boolean).join("\n");
+  const text = [batchFacts(b), t("sort.undo.ask"), b.kind === "all" ? t("sort.undo.all.d") : "", b.kind === "auto" && state.config?.Sorting?.IsEnabled ? t("sort.undo.off") : ""].filter(Boolean).join("\n");
   if (!(await confirm(t(`sort.undo.${b.kind}`), text, { ok: t("common.undo") }))) return;
   try {
     await undoBatch(b.id);
@@ -67,7 +73,7 @@ export async function askUndo(b: SortBatch) {
   }
 }
 
-const WHY = ["name", "folder", "product", "similar", "engine", "domain", "word", "rule", "follow"] as const;
+const WHY = ["name", "folder", "product", "similar", "engine", "domain", "word", "rule", "follow", "with"] as const;
 /** Why an item goes into its category; `reason` = `code` or `code:text` from tai-core. */
 export function whyText(reason: string): string {
   const i = reason.indexOf(":");

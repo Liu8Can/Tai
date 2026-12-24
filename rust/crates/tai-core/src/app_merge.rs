@@ -340,17 +340,29 @@ const BEFORE_MERGE: &str = "data-before-merge-";
 pub fn merge_with_backup(db: &Db, root: &Path, source: i64, target: i64) -> Result<AppMerge, AppMergeError> {
     // Refused before anything is copied.
     db.app_merge_preview(source, target)?;
+    with_backup(db, root, BEFORE_MERGE, |need| AppMergeError::NoSpace { need }, || db.merge_apps(source, target))
+}
+
+/// `work` with a copy of the database first: `prefix` and the time in `root`'s `Data/backup`. When it fails the copy
+/// goes again. `no_space`: the error for a disk that is too full, with the bytes needed.
+pub(crate) fn with_backup<T, E: From<anyhow::Error>>(
+    db: &Db,
+    root: &Path,
+    prefix: &str,
+    no_space: impl FnOnce(u64) -> E,
+    work: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
     // The copy, and room for the database to grow.
     let need = 2 * std::fs::metadata(db.path()).map(|m| m.len()).unwrap_or(0);
     if crate::backup::free_bytes(&root.join("Data")).is_some_and(|free| free < need) {
-        return Err(AppMergeError::NoSpace { need });
+        return Err(no_space(need));
     }
-    let backup = crate::legacy::backup_path(root, BEFORE_MERGE);
-    let done = db.backup_to(&backup).map_err(AppMergeError::from).and_then(|()| db.merge_apps(source, target));
+    let backup = crate::legacy::backup_path(root, prefix);
+    let done = db.backup_to(&backup).map_err(E::from).and_then(|()| work());
     if done.is_ok() {
-        for p in to_drop(&crate::legacy::own_backups(root, BEFORE_MERGE), &backup) {
+        for p in to_drop(&crate::legacy::own_backups(root, prefix), &backup) {
             if let Err(e) = std::fs::remove_file(p) {
-                log::warn!("old backup before a merge: {e}");
+                log::warn!("old backup {prefix}: {e}");
             }
         }
     } else {
@@ -359,7 +371,7 @@ pub fn merge_with_backup(db: &Db, root: &Path, source: i64, target: i64) -> Resu
     done
 }
 
-/// Which of the backups made before a merge can go, `all` oldest first. The last two stay, and the first of the last
+/// Which of the backups made by [`with_backup`] can go, `all` oldest first. The last two stay, and the first of the last
 /// day: after ten merges in a row the records from before all of them are still there.
 fn to_drop<'a>(all: &'a [((NaiveDateTime, u32), PathBuf)], new: &Path) -> Vec<&'a PathBuf> {
     let Some(last) = all.last().map(|b| b.0 .0.date()) else { return vec![] };

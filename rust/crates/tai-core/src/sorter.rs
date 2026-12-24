@@ -77,13 +77,13 @@ struct Homes {
     made: usize,
 }
 
-const BOTH: [RuleKind; 2] = [RuleKind::App, RuleKind::Site];
+pub(crate) const BOTH: [RuleKind; 2] = [RuleKind::App, RuleKind::Site];
 
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
-fn looks(c: &Connection, kind: RuleKind) -> Result<Vec<Look>> {
+pub(crate) fn looks(c: &Connection, kind: RuleKind) -> Result<Vec<Look>> {
     let mut s = c.prepare(&format!(
         "SELECT ID, COALESCE(Name,''), COALESCE(Color,''), COALESCE(IconFile,'') FROM {} ORDER BY ID",
         kind.categories()
@@ -95,7 +95,7 @@ fn looks(c: &Connection, kind: RuleKind) -> Result<Vec<Look>> {
 }
 
 /// `color`, or one that is not in use: the website pages tell the categories apart by it.
-fn free_color(used: &HashSet<String>, color: &str) -> String {
+pub(crate) fn free_color(used: &HashSet<String>, color: &str) -> String {
     let free = |c: &String| !used.contains(&c.to_lowercase());
     let first = std::iter::once(color).chain(COLORS).map(str::to_string).find(free);
     // Darker and darker ones of the same twelve.
@@ -108,7 +108,7 @@ fn free_color(used: &HashSet<String>, color: &str) -> String {
         .unwrap_or_else(|| color.to_string())
 }
 
-fn free_icon(used: &HashSet<String>, icon: String) -> String {
+pub(crate) fn free_icon(used: &HashSet<String>, icon: String) -> String {
     if !used.contains(&icon) {
         return icon;
     }
@@ -177,36 +177,11 @@ impl Homes {
         Ok(homes)
     }
 
-    /// How the categories would look that are not there. The two halves of one get the same look.
     fn plan_new(&mut self, cats: &HashMap<RuleKind, Vec<Look>>, links: &HashMap<(RuleKind, String), i64>) {
-        let used = |kind: RuleKind, what: fn(&Look) -> String| cats[&kind].iter().map(what).collect::<HashSet<String>>();
-        let mut colors: HashMap<RuleKind, HashSet<String>> = BOTH.map(|k| (k, used(k, |l| l.color.to_lowercase()))).into();
-        let mut icons: HashMap<RuleKind, HashSet<String>> = BOTH.map(|k| (k, used(k, |l| l.icon_file.clone()))).into();
-        for t in &self.targets {
-            let new: Vec<RuleKind> = BOTH.into_iter().filter(|k| !self.at.contains_key(&(*k, t.key.clone()))).collect();
-            let there = BOTH.into_iter().find_map(|k| self.at.get(&(k, t.key.clone()))).map(|h| h.look.clone());
-            let own = Look { id: 0, name: name_of(t).into(), color: t.color.into(), icon_file: emoji_file(t.icon) };
-            // The half that is there can have a name that another category has in the other half.
-            let taken = |name: &str| new.iter().any(|k| cats[k].iter().any(|x| same(&x.name, name)));
-            let base = there.map_or(own.clone(), |l| Look {
-                id: 0,
-                name: if l.name.trim().is_empty() || taken(&l.name) { own.name } else { l.name },
-                color: if l.color.is_empty() { own.color } else { l.color },
-                icon_file: if l.icon_file.is_empty() { own.icon_file } else { l.icon_file },
-            });
-            let all = |of: &HashMap<RuleKind, HashSet<String>>| new.iter().flat_map(|k| of[k].iter().cloned()).collect::<HashSet<String>>();
-            let look = Look {
-                id: 0,
-                name: base.name,
-                color: free_color(&all(&colors), &base.color),
-                icon_file: free_icon(&all(&icons), base.icon_file),
-            };
-            for kind in new {
-                colors.entry(kind).or_default().insert(look.color.to_lowercase());
-                icons.entry(kind).or_default().insert(look.icon_file.clone());
-                let deleted = links.get(&(kind, t.key.clone())) == Some(&0);
-                self.at.insert((kind, t.key.clone()), Home { look: look.clone(), linked: false, deleted });
-            }
+        let there = self.at.iter().map(|(at, h)| (at.clone(), h.look.clone())).collect();
+        for (at, look) in new_looks(&self.targets, &there, cats) {
+            let deleted = links.get(&at) == Some(&0);
+            self.at.insert(at, Home { look, linked: false, deleted });
         }
     }
 
@@ -233,8 +208,47 @@ impl Homes {
     }
 }
 
+/// How the categories of `targets` would look that are not `there`, next to `cats`. The two halves of one get the same
+/// look.
+pub(crate) fn new_looks(
+    targets: &[Target],
+    there: &HashMap<(RuleKind, String), Look>,
+    cats: &HashMap<RuleKind, Vec<Look>>,
+) -> HashMap<(RuleKind, String), Look> {
+    let used = |kind: RuleKind, what: fn(&Look) -> String| cats[&kind].iter().map(what).collect::<HashSet<String>>();
+    let mut colors: HashMap<RuleKind, HashSet<String>> = BOTH.map(|k| (k, used(k, |l| l.color.to_lowercase()))).into();
+    let mut icons: HashMap<RuleKind, HashSet<String>> = BOTH.map(|k| (k, used(k, |l| l.icon_file.clone()))).into();
+    let mut out = HashMap::new();
+    for t in targets {
+        let new: Vec<RuleKind> = BOTH.into_iter().filter(|k| !there.contains_key(&(*k, t.key.clone()))).collect();
+        let half = BOTH.into_iter().find_map(|k| there.get(&(k, t.key.clone()))).cloned();
+        let own = Look { id: 0, name: name_of(t).into(), color: t.color.into(), icon_file: emoji_file(t.icon) };
+        // The half that is there can have a name that another category has in the other half.
+        let taken = |name: &str| new.iter().any(|k| cats[k].iter().any(|x| same(&x.name, name)));
+        let base = half.map_or(own.clone(), |l| Look {
+            id: 0,
+            name: if l.name.trim().is_empty() || taken(&l.name) { own.name } else { l.name },
+            color: if l.color.is_empty() { own.color } else { l.color },
+            icon_file: if l.icon_file.is_empty() { own.icon_file } else { l.icon_file },
+        });
+        let all = |of: &HashMap<RuleKind, HashSet<String>>| new.iter().flat_map(|k| of[k].iter().cloned()).collect::<HashSet<String>>();
+        let look = Look {
+            id: 0,
+            name: base.name,
+            color: free_color(&all(&colors), &base.color),
+            icon_file: free_icon(&all(&icons), base.icon_file),
+        };
+        for kind in new {
+            colors.entry(kind).or_default().insert(look.color.to_lowercase());
+            icons.entry(kind).or_default().insert(look.icon_file.clone());
+            out.insert((kind, t.key.clone()), look.clone());
+        }
+    }
+    out
+}
+
 /// The name of a new category, in the language of the pages. The user can change it: it is linked by its id.
-fn name_of(t: &Target) -> &'static str {
+pub(crate) fn name_of(t: &Target) -> &'static str {
     in_lang(t.zh, t.en)
 }
 
@@ -335,10 +349,27 @@ fn learned(c: &Connection, lib: &Library, targets: &[Target], kind: RuleKind, ta
     Ok(best.into_iter().map(|(key, (_, id))| (key.to_string(), id)).collect())
 }
 
+/// What the library says of a program. `about` reads the product name and the company from its file, when the rest is
+/// not enough.
+pub(crate) fn find_app(lib: &Library, name: &str, file: &str, description: &str, about: impl Fn(&str) -> (String, String)) -> Option<Found> {
+    let facts = Facts { path: file, description, ..Default::default() };
+    let found = lib.app(name, &facts);
+    if found.as_ref().is_some_and(|f| f.sure) || file.is_empty() || is_installer(name, description, file) {
+        return found;
+    }
+    let (product, company) = about(file);
+    lib.app(name, &Facts { product: &product, company: &company, ..facts })
+}
+
+/// All time of a website (`s`), at most an hour in a clock hour.
+pub(crate) fn site_time() -> String {
+    format!("(SELECT COALESCE(SUM(h),0) FROM (SELECT MIN(SUM(COALESCE(l.Duration,0)),{HOUR_CAP}) h FROM WebBrowseLogModels l WHERE l.SiteId=s.ID GROUP BY l.LogTime))")
+}
+
 // ------------------------------------------------------------------ one item
 
 /// Where an item goes: the category of a target (`key`), or one that is there.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Goal {
     pub key: String,
@@ -371,7 +402,7 @@ fn is_open(c: &Connection, kind: ItemKind, item: i64, name: &str) -> Result<bool
     Ok(none(kind)? && !sort_log::is_none_on_purpose(c, kind, item)? && (kind != ItemKind::Site || none(ItemKind::Share)?))
 }
 
-fn exists(c: &Connection, kind: RuleKind, category: i64) -> Result<Option<i64>> {
+pub(crate) fn exists(c: &Connection, kind: RuleKind, category: i64) -> Result<Option<i64>> {
     Ok(c.prepare_cached(&format!("SELECT ID FROM {} WHERE ID=?1", kind.categories()))?.query_row([category], |r| r.get(0)).optional()?)
 }
 
@@ -541,11 +572,7 @@ impl Db {
         let hidden = self.stats_hidden(&c)?;
         let mut s = c.prepare(&format!("SELECT {} FROM AppModels a WHERE {}", app_cols("a"), RuleKind::App.unsorted()))?;
         let mut apps: Vec<App> = s.query_map([], row_app)?.collect::<rusqlite::Result<_>>()?;
-        let time = if with_time {
-            format!("(SELECT COALESCE(SUM(h),0) FROM (SELECT MIN(SUM(COALESCE(l.Duration,0)),{HOUR_CAP}) h FROM WebBrowseLogModels l WHERE l.SiteId=s.ID GROUP BY l.LogTime))")
-        } else {
-            "0".into()
-        };
+        let time = if with_time { site_time() } else { "0".into() };
         let mut s = c.prepare(&format!(
             "SELECT s.ID, COALESCE(s.Domain,''), COALESCE(NULLIF(s.Alias,''),NULLIF(s.Title,''),s.Domain,''), COALESCE(s.IconFile,''), {time}
              FROM WebSiteModels s WHERE {} AND s.ID NOT IN (SELECT m.SiteID FROM SiteAppCategoryModels m JOIN CategoryModels c ON c.ID=m.CategoryID)",
@@ -596,15 +623,8 @@ impl Db {
         for a in &o.apps {
             let proposal = match o.app_rules.best_app(&a.name, &a.file) {
                 Some(r) => Some(of_rule(r.category_id)),
-                None => {
-                    let facts = Facts { path: &a.file, description: &a.description, ..Default::default() };
-                    let mut found = lib.app(&a.name, &facts);
-                    if !found.as_ref().is_some_and(|f| f.sure) && !a.file.is_empty() && !is_installer(&a.name, &a.description, &a.file) {
-                        let (product, company) = about(&a.file);
-                        found = lib.app(&a.name, &Facts { product: &product, company: &company, ..facts });
-                    }
-                    found.and_then(|f| Some((f.sure, f.class.to_string(), f.reason, Goal { key: target_of(targets, f.class)?.key.clone(), category: 0 })))
-                }
+                None => find_app(&lib, &a.name, &a.file, &a.description, &about)
+                    .and_then(|f| Some((f.sure, f.class.to_string(), f.reason, Goal { key: target_of(targets, f.class)?.key.clone(), category: 0 }))),
             };
             let Some((sure, class, reason, goal)) = proposal else {
                 out.unknown_apps += !is_installer(&a.name, &a.description, &a.file) as usize;

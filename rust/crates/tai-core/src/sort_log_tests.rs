@@ -5,6 +5,7 @@ use std::path::Path;
 
 use super::*;
 use crate::cat_io::{export_categories, import_categories, CategoryFile};
+use crate::config::Reminder;
 use crate::db::parse_dt;
 use crate::legacy::{import_data, merge_data, Source};
 use crate::models::{Category, WebCategory};
@@ -49,7 +50,7 @@ fn by_tai(db: &Db, kind: ItemKind, item: i64) -> bool {
 
 /// Rows in the tables of this module.
 fn rows(db: &Db) -> Vec<i64> {
-    ["SortBatchModels", "SortItemModels", "SortNoneModels", "SortCategoryModels", "CategoryClassModels"]
+    ["SortBatchModels", "SortItemModels", "SortNoneModels", "SortCategoryModels", "SortUndoModels", "CategoryClassModels"]
         .map(|t| q(db, &format!("SELECT COUNT(*) FROM {t}")))
         .to_vec()
 }
@@ -87,7 +88,7 @@ fn sort(db: &Db, kind: BatchKind, items: &[(i64, i64)]) -> i64 {
 }
 
 fn undo(db: &Db, batch: i64) -> Undone {
-    db.undo_sort(batch, &InUse::default()).unwrap()
+    db.undo_sort(batch, &mut Config::default()).unwrap()
 }
 
 /// Three apps and a website in one run, into categories that were made for it.
@@ -126,8 +127,8 @@ fn a_run_is_taken_back() {
     assert_eq!(s.apps.map(|a| now(&s.db, APP, a)), [0; 3]);
     assert_eq!((now(&s.db, SITE, s.site), now(&s.db, SHARE, s.site)), (0, 0));
     assert_eq!(q(&s.db, "SELECT (SELECT COUNT(*) FROM CategoryModels)+(SELECT COUNT(*) FROM WebSiteCategoryModels)"), 0);
-    assert_eq!(rows(&s.db), [0; 5]);
-    assert!(s.db.sort_batches().unwrap().is_empty() && s.db.undo_sort(s.batch, &InUse::default()).is_err());
+    assert_eq!(rows(&s.db), [0; 6]);
+    assert!(s.db.sort_batches().unwrap().is_empty() && s.db.undo_sort(s.batch, &mut Config::default()).is_err());
 }
 
 /// Alias, time, icon and records of today are not touched, and everything still works after a restart.
@@ -186,7 +187,8 @@ fn categories_the_user_uses_or_has_changed_stay() {
     }
     // a reminder is outside of the database
     let s = sorted();
-    let u = s.db.undo_sort(s.batch, &InUse { app: vec![s.games], site: vec![] }).unwrap();
+    let reminder = Reminder { kind: ReminderKind::Category, target_id: s.games, ..Default::default() };
+    let u = s.db.undo_sort(s.batch, &mut Config { reminders: vec![reminder], ..Default::default() }).unwrap();
     assert_eq!((u.items, u.categories, q(&s.db, "SELECT COUNT(*) FROM CategoryModels")), (4, 1, 1));
 }
 
@@ -240,7 +242,7 @@ fn runs_are_taken_back_in_any_order() {
     assert_eq!(undo(&db, first).items, 0);
     assert_eq!(now(&db, APP, a), z);
     undo(&db, second);
-    assert_eq!((now(&db, APP, a), rows(&db)), (x, vec![0; 5]));
+    assert_eq!((now(&db, APP, a), rows(&db)), (x, vec![0; 6]));
 }
 
 /// A category made by the first run and used by the second goes with the last one of them.
@@ -251,7 +253,7 @@ fn a_category_of_two_runs() {
     let auto = sort(&s.db, BatchKind::Auto, &[(extra, s.games)]);
     assert_eq!(undo(&s.db, s.batch).categories, 1);
     assert_eq!((now(&s.db, APP, extra), links(&s.db.conn()).unwrap().len()), (s.games, 1));
-    assert_eq!((undo(&s.db, auto).categories, rows(&s.db)), (1, vec![0; 5]));
+    assert_eq!((undo(&s.db, auto).categories, rows(&s.db)), (1, vec![0; 6]));
 }
 
 /// What the switch sorts belongs to one run for as long as it is not taken back.
@@ -493,7 +495,7 @@ fn replacing_everything() {
         db.set_app_category(&[id], work).unwrap();
     });
     import_data(&s.db, dir.path(), &src).unwrap();
-    assert_eq!((rows(&s.db), name_of(&s.db, "steam")), (vec![0; 5], "Work".to_string()));
+    assert_eq!((rows(&s.db), name_of(&s.db, "steam")), (vec![0; 6], "Work".to_string()));
     assert!(s.db.sort_batches().unwrap().is_empty());
 }
 
