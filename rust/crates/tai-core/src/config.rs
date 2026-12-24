@@ -63,6 +63,10 @@ pub struct General {
 
 /// Smallest window size restored on start (the window's own minimum, `tauri.conf.json` minWidth / minHeight).
 pub const MIN_WINDOW_SIZE: (f64, f64) = (860.0, 560.0);
+/// The same for 极简: the window of 1.x.
+pub const MIN_WINDOW_SIZE_SIMPLE: (f64, f64) = (814.0, 585.0);
+/// How large the window of 1.x opens.
+const WINDOW_SIZE_SIMPLE: (f64, f64) = (815.0, 585.0);
 
 /// Range of `General.UiZoom`.
 pub const UI_ZOOM_RANGE: std::ops::RangeInclusive<u32> = 100..=125;
@@ -79,12 +83,27 @@ impl General {
         self.ui_zoom.clamp(*UI_ZOOM_RANGE.start(), *UI_ZOOM_RANGE.end())
     }
 
+    /// The pages of 1.x are chosen.
+    pub fn is_simple(&self) -> bool {
+        self.ui_mode == UI_SIMPLE
+    }
+
+    fn smallest(&self) -> (f64, f64) {
+        if self.is_simple() { MIN_WINDOW_SIZE_SIMPLE } else { MIN_WINDOW_SIZE }
+    }
+
     /// Smallest window size that gives the page the same room as [`MIN_WINDOW_SIZE`] does at 100 %, but never more
     /// than `screen` (the usable part of the monitor, logical).
     pub fn min_window_size(&self, screen: Option<(f64, f64)>) -> (f64, f64) {
         let f = self.zoom_percent() as f64 / 100.0;
-        let (w, h) = (MIN_WINDOW_SIZE.0 * f, MIN_WINDOW_SIZE.1 * f);
-        screen.map_or((w, h), |(sw, sh)| (w.min(sw), h.min(sh)))
+        let (w, h) = self.smallest();
+        screen.map_or((w * f, h * f), |(sw, sh)| ((w * f).min(sw), (h * f).min(sh)))
+    }
+
+    /// The size the window opens with every time, as in 1.x: only in 极简, and unless the size is kept.
+    pub fn opening_size(&self) -> Option<(f64, f64)> {
+        let f = self.zoom_percent() as f64 / 100.0;
+        (self.is_simple() && !self.is_save_window_size).then_some((WINDOW_SIZE_SIMPLE.0 * f, WINDOW_SIZE_SIMPLE.1 * f))
     }
 
     /// The font choice for the log, without the name.
@@ -121,7 +140,8 @@ impl General {
     pub fn set_window(&mut self, size: Option<(f64, f64)>, maximized: bool) -> bool {
         let mut changed = self.is_window_maximized != maximized;
         self.is_window_maximized = maximized;
-        if let Some((w, h)) = size.filter(|&(w, h)| w >= MIN_WINDOW_SIZE.0 && h >= MIN_WINDOW_SIZE.1) {
+        let least = self.smallest();
+        if let Some((w, h)) = size.filter(|&(w, h)| w >= least.0 && h >= least.1) {
             let (w, h) = ((w * 10.0).round() / 10.0, (h * 10.0).round() / 10.0);
             if (self.window_width - w).abs() > 0.05 || (self.window_height - h).abs() > 0.05 {
                 self.window_width = w;
@@ -133,13 +153,13 @@ impl General {
     }
 
     /// `(size to restore, maximize)` on start: None when `IsSaveWindowSize` is off; the size is None when the stored
-    /// one is below [`MIN_WINDOW_SIZE`] (the default 815×585 of 1.x is).
+    /// one is below the minimum (the default 815×585 of 1.x is, in 完整).
     pub fn window_to_restore(&self) -> Option<(Option<(f64, f64)>, bool)> {
         if !self.is_save_window_size {
             return None;
         }
-        let size = (self.window_width >= MIN_WINDOW_SIZE.0 && self.window_height >= MIN_WINDOW_SIZE.1)
-            .then_some((self.window_width, self.window_height));
+        let least = self.smallest();
+        let size = (self.window_width >= least.0 && self.window_height >= least.1).then_some((self.window_width, self.window_height));
         Some((size, self.is_window_maximized))
     }
 }
@@ -639,6 +659,22 @@ mod tests {
         assert!(text.contains(r#""IsWindowMaximized":true"#), "{text}");
         let old: Config = serde_json::from_str(r#"{"General":{"IsSaveWindowSize":true,"WindowWidth":1000.0,"WindowHeight":700.0}}"#).unwrap();
         assert_eq!(old.general.window_to_restore(), Some((Some((1000.0, 700.0)), false)), "1.x config: not maximized");
+    }
+
+    /// 极简 has the window of 1.x: its minimum, and its size at every start unless 保留窗口大小 is on.
+    #[test]
+    fn window_of_simple_mode() {
+        let mut g = General::default();
+        assert_eq!(g.opening_size(), None);
+        g.ui_mode = UI_SIMPLE.into();
+        assert_eq!((g.min_window_size(None), g.opening_size()), ((814.0, 585.0), Some((815.0, 585.0))));
+        g.ui_zoom = 125;
+        assert_eq!(g.min_window_size(Some((1000.0, 1000.0))), (1000.0, 731.25));
+        g.ui_zoom = 100;
+        g.is_save_window_size = true;
+        assert_eq!((g.opening_size(), g.window_to_restore()), (None, Some((Some((815.0, 585.0)), false))));
+        assert!(!g.set_window(Some((800.0, 585.0)), false));
+        assert!(g.set_window(Some((820.0, 585.0)), false));
     }
 
     #[test]

@@ -54,7 +54,7 @@ export interface TopRow { key: string; from: string; to: string; hours: (TopCell
 export interface HourTops { rows: TopRow[]; apps: App[]; sites: WebSite[] }
 export type HourTopsKind = "app" | "site";
 export type HourTopsBucket = "day" | "week" | "month" | "quarter";
-export interface PageVisit { url: string; title: string; logTime: string; seconds: number }
+export interface PageVisit { id: number; url: string; title: string; logTime: string; seconds: number }
 export interface Summary {
   totalSeconds: number;
   appCount: number;
@@ -870,6 +870,7 @@ export const api = {
   /** `dryRun`: only count what the file would add. */
   importCategories: (path: string, dryRun: boolean) => call<CategoryImport>("import_categories", { path, dryRun }),
   openPath: (path: string) => call<void>("open_path", { path }),
+  fileExists: (path: string) => call<boolean>("file_exists", { path }),
   revealInFolder: (path: string) => call<void>("reveal_in_folder", { path }),
   openUrl: (url: string) => call<void>("open_url", { url }),
   quit: () => call<void>("quit"),
