@@ -6,6 +6,7 @@
 - corp intranet inner internal staging uat
 own www m mobile wap h5
 same en zh cn hk tw jp ja kr ko de fr es it pt br ru us uk au ca mx in sg my th vn ph nl pl tr ar
+same at be ch cl cz dk fi gr hu id ie il no nz pe ro se sk ua za ae sa
 same zh-cn zh-tw zh-hk en-us en-gb
 same old new account accounts login passport passport2 auth sso signin user
 life.job career careers job jobs campus zhaopin talent recruit recruiting xiaozhao hiring

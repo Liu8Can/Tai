@@ -6,19 +6,23 @@ chrome; chrome_proxy | Google Chrome; chromium; ungoogled-chromium
 # Firefox family
 firefox; waterfox; seamonkey; mullvadbrowser; firefox-portable; FirefoxPortable; Betterfox
 | firefox developer edition; librewolf; palemoon; k-meleon; Mullvad Browser; tor browser
-floorp; basilisk; zen; mercury; icecat; Midori | | need firefox/mozilla/floorp/waterfox/librewolf/pale/basilisk/sea/zen/mercury/ice/meleon/mullvad/tor/browser/midori
+floorp; icecat
+basilisk; zen; mercury; Midori | | need firefox/mozilla/floorp/waterfox/librewolf/pale/basilisk/sea/zen/mercury/ice/meleon/mullvad/tor/browser/midori/zen browser/zen team/mercury team/basilisk team/moonchild
 # Other browsers
-opera_autoupdate; vivaldi; iexplore; Wavebox; SigmaOS; qutebrowser; Iridium; Slimjet; Maxthon; AvastBrowser; AVGBrowser; CCleanerBrowser; Lunascape
-Sleipnir; Orbitum; Ladybird
+opera_autoupdate; vivaldi; iexplore; Wavebox; SigmaOS; qutebrowser; Slimjet; Maxthon; AvastBrowser; AVGBrowser; CCleanerBrowser; Lunascape
+Orbitum; Ladybird
 | opera_gx; YandexBrowser; duckduckgo; ChatGPT Atlas_b; Cromite; supermium; CentBrowser; SRWare Iron; Avast Secure Browser; UR Browser; Naver Whale
 | Samsung Internet
-opera; brave; Arc; whale; yandex; browser; thorium; Sidekick; Shift; Min; Falkon; Epic; Dia; Mx3; Citrio; CocCoc; Torch; Puffin; Orion | Comet; Helium; Coc Coc | need opera/brave/vivaldi/browser company/arc/internet explorer/microsoft/whale/naver/yandex/thorium/duckduckgo/sidekick/wavebox/shift/sigma/min/falkon/qute/epic/comet/perplexity/dia/helium/cromite/supermium/cent/iridium/iron/slim/maxthon/avast/avg/ccleaner/ur/luna/sleipnir/orbitum/citrio/coc/torch/puffin/samsung/ladybird/orion/browser
+Falkon; Citrio; CocCoc | Coc Coc
+opera; brave; Arc; whale; yandex; browser; thorium; Sidekick; Shift; Min; Epic; Dia; Mx3; Torch; Puffin; Orion | Comet; Helium | need opera/brave/vivaldi/browser company/arc/internet explorer/microsoft/whale/naver/yandex/thorium/duckduckgo/sidekick/wavebox/shift/sigma/min/falkon/qute/epic/comet/perplexity/dia/helium/cromite/supermium/cent/iridium/iron/slim/maxthon/avast/avg/ccleaner/ur/luna/sleipnir/orbitum/citrio/coc/torch/puffin/samsung/ladybird/orion/browser/opera software/opera norway/brave software/yandex llc/the browser company/arc browser/thorium browser/naver corp/min browser/epic privacy/kagi
 # Chinese browsers
 360se; 360se6; 360chrome; 360chromex; 360browser; 360EntBrowser; QQBrowser; SogouExplorer; 2345Explorer; 2345Chrome; liebao; UCBrowser; Quark
 SLBrowser; twinkstar; Redcore; qaxbrowser; qaxbrowser-safe; baidubrowser; 115browser; HTBrowser; Catsxp
 | 360极速浏览器; 360安全浏览器; 360极速浏览器X; QQ浏览器; 搜狗高速浏览器; 搜狗浏览器; 2345加速浏览器; 猎豹安全浏览器; 猎豹浏览器; 傲游; 傲游浏览器; UC浏览器; 夸克; 夸克浏览器; 联想浏览器; 小智双核浏览器; 星愿浏览器; 华为浏览器
 | HuaweiBrowser; 小米浏览器; 红芯; 红莲花; 奇安信可信浏览器; 奇安信浏览器; 双核浏览器; theworld; 世界之窗; 世界之窗浏览器; 枫树; ChromePlus; 百度浏览器; 淘宝浏览器; 115浏览器_b; 蚂蚁浏览器; 绿色浏览器; 火狐; 谷歌浏览器
 | 豆包浏览器; 小白浏览器; 金山浏览器; 海泰方圆; 赢达信; 遨游; 政务浏览器; 猫眼浏览器; 百分浏览器; 小号浏览器; 飞牛浏览器; 糖果浏览器; X浏览器; 网易浏览器; 飞跃浏览器
+# Longer names that several products share
+Iridium; Sleipnir | | need browser/fenrir/chromium
 
 [web.search sites]
 baidu.com! m.baidu.com image.baidu.com google.com! google.com.hk! google.cn! google.co.jp! google.co.uk! google.com.tw! google.de! google.fr!

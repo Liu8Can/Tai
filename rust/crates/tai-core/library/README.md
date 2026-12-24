@@ -7,7 +7,7 @@ domains of websites, written by hand, each with one of 49 classes. Tai never goe
 
 ```bash
 python tools/build.py     # Python 3.10 or newer, nothing else
-python tools/check.py     # the cases in cases.txt
+python tools/check.py     # the cases in cases.txt, and whether every entry can be found
 ```
 
 | File | Content |

@@ -9,12 +9,14 @@ DeepSeek; yuanbao; ErnieBot; iFlySpark; SparkDesk; 智谱清言; ChatGLM; Skywor
 Character.AI; Writesonic; NotebookLM; OpenClaw; Clawdbot; WorkBuddy
 | Kimi 智能助手; 腾讯元宝; 通义千问; 文心一言; 文小言; 讯飞星火; Spark Desk; 天工AI; 海螺AI; MiniMax Agent; 百小应; 秘塔AI搜索; 纳米AI; 纳米AI搜索; 360智脑; 360AI搜索; 360AI办公; 360AI浏览器; 问小白; 阶跃AI
 | 夸克AI; 小浣熊; 办公小浣熊; Google AI; Merlin AI; AutoClaw; EasyClaw; Highlight AI; Raycast AI
-Kimi; Tongyi; Zhipu; Z.ai; Hailuo; MiniMax; Raccoon; Manus; Copilot; Grok; Mistral; Pi; Sider; MaxAI; HARPA; You.com; Jasper; Copy.ai; Hermes; CoWork; Cluely; Friday | 元宝; 通义; Qwen; 千问; 文心; 天工; 秘塔; 跃问; 商量; 扣子; Coze; 小艺; Gemini; Poe; Le Chat; Monica; QClaw | need kimi/moonshot/deepseek/深度求索/元宝/tencent/腾讯/通义/阿里/alibaba/qwen/千问/文心/baidu/百度/讯飞/iflytek/智谱/zhipu/天工/昆仑/skywork/minimax/海螺/百小/百川/秘塔/纳米/360/qihoo/问小白/跃问/阶跃/step/夸克/商汤/sense/浣熊/manus/扣子/coze/小艺/microsoft/google/perplexity/xai/grok/poe/quora/mistral/character/inflection/monica/sider/merlin/maxai/harpa/you/jasper/copy/write/notebook/claw/hermes/cowork/workbuddy/highlight/cluely/ai
+Tongyi; Zhipu; MaxAI
+Kimi; Z.ai; Hailuo; MiniMax; Raccoon; Manus; Copilot; Grok; Mistral; Pi; Sider; HARPA; You.com; Jasper; Copy.ai; Hermes; CoWork; Cluely; Friday | 元宝; 通义; Qwen; 千问; 文心; 天工; 秘塔; 跃问; 商量; 扣子; Coze; 小艺; Gemini; Poe; Le Chat; Monica; QClaw | need kimi/moonshot/deepseek/深度求索/元宝/tencent/腾讯/通义/阿里/alibaba/qwen/千问/文心/baidu/百度/讯飞/iflytek/智谱/zhipu/天工/昆仑/skywork/minimax/海螺/百小/百川/秘塔/纳米/360/qihoo/问小白/跃问/阶跃/step/夸克/商汤/sense/浣熊/manus/扣子/coze/小艺/microsoft/google/perplexity/xai/grok/poe/quora/mistral/character/inflection/monica/sider/merlin/maxai/harpa/you/jasper/copy/write/notebook/claw/hermes/cowork/workbuddy/highlight/cluely/ai/manus ai/xai corp/mistral ai/raccoonai/genspark
 # AI chat clients
 Cherry Studio; cherry-studio; Chatbox; LobeChat; lobehub-desktop; ChatGPT-Next-Web; ChatHub; ChatALL; AnythingLLM; anythingllm-desktop; TypingMind
 DeepChat; BetterGPT; OpenCat; SillyTavern; koboldcpp; KoboldAI; ima.copilot
 | CherryStudio; LobeHub; NextChat; ChatGPT Next Web; Open WebUI; GPT4All; HyperChat; RikkaHub; Backyard AI; ima知识库; ima copilot; 腾讯ima; AI助手
-chat; BoltAI; Kobold; Faraday; aichat | Jan; Msty; Witsy; AionUi; 5ire; 酒馆; ima | need cherry/chatbox/lobe/next/chat/llm/jan/web/msty/gpt/witsy/bolt/typing/deep/aion/5ire/hyper/better/opencat/rikka/tavern/kobold/酒馆/backyard/faraday/ima/腾讯/tencent
+BoltAI | Msty; Witsy; AionUi; 5ire
+chat; Kobold; Faraday; aichat | Jan; 酒馆; ima | need cherry/chatbox/lobe/next/chat/llm/jan/web/msty/gpt/witsy/bolt/typing/deep/aion/5ire/hyper/better/opencat/rikka/tavern/kobold/酒馆/backyard/faraday/ima/腾讯/tencent
 
 [ai.chat sites]
 chatgpt.com chat.openai.com claude.ai gemini.google.com bard.google.com copilot.microsoft.com copilot.cloud.microsoft perplexity.ai grok.com x.ai
@@ -33,7 +35,8 @@ LM Studio; ollama app; StabilityMatrix.Avalonia; StabilityMatrix; Fooocus; Diffu
 FastGPT; Xinference; llama-server; ChatRTX; PaddleX; LabelImg; labelme; X-AnyLabeling; Roboflow
 | lmstudio; ComfyUI; ComfyUI Desktop; Stability Matrix; 绘世启动器; A启动器; 秋葉aaaki; InvokeAI; Invoke Community Edition; Draw Things; Easy Diffusion
 | NMKD Stable Diffusion GUI; Pinokio; Krita AI; 即梦AI; 可灵AI; 哩布哩布; 触手AI; llama.cpp; Nvidia ChatRTX; NVIDIA AI Workbench; Teachable Machine
-ollama; Jimeng; Kling; Liblib; Whisk; Suno; Udio; Dify; MaxKB; CVAT | 即梦; 可灵; 堆友 | need lm studio/element/ollama/comfy/stab/绘世/秋葉/fooocus/invoke/diffusion/draw/nmkd/pinokio/krita/midjourney/即梦/jimeng/可灵/kling/kuaishou/lib/哩布/堆友/触手/whisk/suno/udio/dify/gpt/kb/infer/llama/nvidia/paddle/label/cvat/roboflow/teachable
+ollama; Jimeng; Liblib; MaxKB
+Kling; Whisk; Suno; Udio; Dify; CVAT | 即梦; 可灵; 堆友 | need lm studio/element/ollama/comfy/stab/绘世/秋葉/fooocus/invoke/diffusion/draw/nmkd/pinokio/krita/midjourney/即梦/jimeng/可灵/kling/kuaishou/lib/哩布/堆友/触手/whisk/suno/udio/dify/gpt/kb/infer/llama/nvidia/paddle/label/cvat/roboflow/teachable/openai/langgenius
 
 [ai.model sites]
 openai.com platform.openai.com anthropic.com console.anthropic.com platform.claude.com ai.google.dev deepmind.google ai.google mistral.ai cohere.com

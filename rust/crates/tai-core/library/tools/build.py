@@ -118,7 +118,7 @@ for f in sorted(os.listdir(at('src'))):
         elif kind == 'sites':
             for d in l.split():
                 flag = d[-1] if d[-1] in '!?' else ''; k = d.rstrip('!?')
-                if k != k.lower() or not re.fullmatch(r'[^\s/:.]+(\.[^\s/:.]+)+', k) or k.startswith('www.'): errors.append(f'{w}: {d} is no host name (lower case, no www., no path)')
+                if k != k.lower() or not re.fullmatch(r'[^\s/:.]+(\.[^\s/:.]+)+', k) or k.startswith('www.') or k.split('.')[-1].isdigit(): errors.append(f'{w}: {d} is no host name (lower case, no www., no path, no number)')
                 elif k in sites: errors.append(f'{w}: {k} twice, see {sites[k][2]}')
                 else: sites[k] = (cls, flag, w)
         elif kind == 'notgames': notgames |= {x.strip().lower() for x in l.split(';')}
