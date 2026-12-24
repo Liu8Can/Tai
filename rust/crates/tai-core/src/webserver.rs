@@ -359,7 +359,12 @@ pub(crate) fn want_icon(shared: &Shared, page_url: &str, icon: &str) {
 /// Candidate icon URLs, best first: the reported icon (a PNG variant first
 /// when it is SVG, which is saved under an `.ico` name and served as
 /// `image/x-icon`, so the webview would not render it), then the site's
-/// conventional icon paths. Only http(s) URLs are kept.
+/// conventional icon paths, and finally DuckDuckGo's icon cache. The cache
+/// is last because it only knows the domain (never the page URL), and it
+/// answers 404 for sites it does not know, which the caller treats as a
+/// failed download rather than saving its placeholder. It covers the case
+/// where the site itself cannot be reached directly (blocked CDN, filtered
+/// network) even though the browser shows it fine. Only http(s) URLs are kept.
 fn favicon_candidates(icon_url: &str, page_url: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut add = |u: &str| {
@@ -383,6 +388,12 @@ fn favicon_candidates(icon_url: &str, page_url: &str) -> Vec<String> {
         for suffix in ["/favicon.ico", "/apple-touch-icon.png", "/favicon.png"] {
             add(&format!("{origin}{suffix}"));
         }
+    }
+    // The cache only knows public hostnames; IPs and localhost would 404.
+    let domain = crate::url::domain(page_url);
+    let host = domain.split(':').next().unwrap_or_default();
+    if host.contains('.') && !crate::url::is_address_host(&domain) {
+        add(&format!("https://icons.duckduckgo.com/ip3/{host}.ico"));
     }
     out
 }
@@ -603,6 +614,7 @@ mod tests {
                     "https://muse.ai/favicon.ico",
                     "https://muse.ai/apple-touch-icon.png",
                     "https://muse.ai/favicon.png",
+                    "https://icons.duckduckgo.com/ip3/muse.ai.ico",
                 ],
                 "icon={icon}"
             );
@@ -612,10 +624,17 @@ mod tests {
         assert_eq!(c[0], "https://example.com/icon.png?v=2");
         assert_eq!(c[1], "https://example.com/icon.svg?v=2");
         assert!(c.contains(&"https://example.com/favicon.ico".to_string()));
-        // A real icon keeps priority and is not duplicated by the fallback.
+        // A real icon keeps priority and is not duplicated by the fallback;
+        // the icon cache is always last.
         let c = favicon_candidates("https://example.com/favicon.ico", "https://example.com/");
         assert_eq!(c[0], "https://example.com/favicon.ico");
-        assert_eq!(c.len(), 3);
+        assert_eq!(c.len(), 4);
+        assert_eq!(c[3], "https://icons.duckduckgo.com/ip3/example.com.ico");
+        // IPs and localhost have no cache entry and must not be asked about.
+        for page in ["http://127.0.0.1:8908/x", "http://localhost:3000/x"] {
+            let c = favicon_candidates("", page);
+            assert!(!c.iter().any(|u| u.contains("duckduckgo")), "page={page}");
+        }
     }
 
     #[test]

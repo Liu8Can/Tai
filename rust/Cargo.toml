@@ -20,7 +20,10 @@ regex = "1"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 parking_lot = "0.12"
 tungstenite = "0.27"
-ureq = "3"
+# win-system-proxy: on Windows, fall back to the system proxy settings (the
+# registry values Edge/Chrome use) when no *_PROXY env var is set, so favicon
+# downloads work behind a local proxy instead of always going direct.
+ureq = { version = "3", features = ["win-system-proxy"] }
 png = "0.17"
 tempfile = "3"
 
