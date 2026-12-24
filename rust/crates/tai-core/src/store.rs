@@ -20,6 +20,7 @@ use crate::ledger::{clear_slots, id_csv, rows_text, Items};
 use crate::models::*;
 use crate::rules::{category_for, RuleKind};
 use crate::site_share::moved;
+use crate::sort_log::{self, ItemKind};
 use crate::timeutil::{day_floor, split_days, split_hours};
 
 /// `(bucket time, app, seconds)` rows for export.
@@ -215,6 +216,7 @@ impl Db {
                 return Ok(a);
             }
             c.execute("UPDATE AppModels SET Name=?2 WHERE ID=?1", params![a.id, name])?;
+            sort_log::app_renamed(&c, a.id, name)?;
             self.apps_changed();
             return Ok(App { name: name.into(), ..a });
         }
@@ -255,7 +257,7 @@ impl Db {
         let mut c = self.conn();
         let tx = c.transaction()?;
         for id in app_ids {
-            tx.execute("UPDATE AppModels SET CategoryID=?2 WHERE ID=?1", params![id, category_id])?;
+            sort_log::by_hand(&tx, ItemKind::App, *id, category_id)?;
         }
         tx.commit()?;
         Ok(())
@@ -904,6 +906,7 @@ pub(crate) fn forget_category(tx: &Connection, id: i64) -> Result<usize> {
     let apps = tx.execute("UPDATE AppModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
     tx.execute("DELETE FROM CategoryRuleModels WHERE Kind IN ('app','title') AND CategoryID=?1", [id])?;
     tx.execute("DELETE FROM SiteAppCategoryModels WHERE CategoryID=?1", [id])?;
+    sort_log::forget_category(tx, RuleKind::App, id)?;
     Ok(apps)
 }
 

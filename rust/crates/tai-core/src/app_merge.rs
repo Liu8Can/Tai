@@ -22,6 +22,7 @@ use crate::db::Db;
 use crate::filter::process_key;
 use crate::ledger::{slot_of, slot_text, SlotItem, SlotKind, DAILY, SLOT_KINDS};
 use crate::models::App;
+use crate::sort_log::{self, ItemKind};
 use crate::store::{app_cols, row_app};
 use crate::title_store::{drop_unused, fit_hour, OTHER};
 use crate::web_insights::is_browser_process;
@@ -82,6 +83,8 @@ pub(crate) struct Plan {
     tables: Vec<Table>,
     /// The hours of the target afterwards.
     hours: Secs,
+    /// The target gets the category of the source.
+    category_of_s: bool,
     pub result: AppMerge,
 }
 
@@ -159,16 +162,18 @@ pub(crate) fn plan(c: &Connection, s: i64, t: i64) -> Result<Plan> {
         tables.push(Table { kind, new, stale });
     }
     let sorted = |a: &App| c.query_row("SELECT EXISTS(SELECT 1 FROM CategoryModels WHERE ID=?1)", [a.category_id], |r| r.get::<_, bool>(0));
-    out.category_id = if sorted(&t)? {
-        t.category_id
-    } else if sorted(&s)? {
-        s.category_id
-    } else {
-        0
+    let free = |a: &App| sort_log::is_free(c, ItemKind::App, a.id);
+    let (of_s, of_t) = (sorted(&s)?, sorted(&t)?);
+    // That of the target, unless Tai has set it and the user that of the source.
+    let category_of_s = of_s && (!of_t || (free(&t)? && !free(&s)?));
+    out.category_id = match (category_of_s, of_t) {
+        (true, _) => s.category_id,
+        (false, true) => t.category_id,
+        (false, false) => 0,
     };
     out.icon_file = if t.icon_file.is_empty() { s.icon_file.clone() } else { t.icon_file.clone() };
     out.titles = c.query_row("SELECT COUNT(*) FROM WindowTitleModels WHERE AppModelID=?1", [s.id], |r| r.get(0))?;
-    Ok(Plan { s, t, tables, hours, result: out })
+    Ok(Plan { s, t, tables, hours, category_of_s, result: out })
 }
 
 /// Merge the app `s` into `t`, inside of a transaction.
@@ -205,6 +210,7 @@ fn write(c: &Connection, p: Plan) -> Result<AppMerge> {
          IconFile=?5, CategoryID=?6, TotalTime=(SELECT COALESCE(SUM(Time),0) FROM DailyLogModels WHERE AppModelID=?1) WHERE ID=?1",
         params![t, p.s.alias, p.s.description, p.s.file, p.result.icon_file, p.result.category_id],
     )?;
+    sort_log::app_merged(c, s, t, p.category_of_s)?;
     c.execute("UPDATE AppAliasModels SET AppID=?2 WHERE AppID=?1", [s, t])?;
     // 1.x can have made its row again after it was merged away: now it is an app of its own.
     c.execute("DELETE FROM AppAliasModels WHERE Name=?1", [&p.t.name])?;

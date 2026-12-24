@@ -11,6 +11,7 @@ use crate::db::{fmt_dt, parse_dt, Db};
 use crate::ledger::{clear_ledger, id_csv, range_sql, Items};
 use crate::models::*;
 use crate::rules::{category_for, RuleKind};
+use crate::sort_log::{self, ItemKind};
 use crate::store::{range_text, HOUR_CAP};
 use crate::timeutil::{day_floor, hour_floor, split_hours};
 use crate::url;
@@ -150,7 +151,7 @@ impl Db {
         let mut c = self.conn();
         let tx = c.transaction()?;
         for id in site_ids {
-            tx.execute("UPDATE WebSiteModels SET CategoryID=?2 WHERE ID=?1", params![id, category_id])?;
+            sort_log::site_by_hand(&tx, ItemKind::Site, *id, category_id)?;
         }
         tx.commit()?;
         drop(c);
@@ -428,6 +429,7 @@ impl Db {
 pub(crate) fn forget_web_category(tx: &Connection, id: i64) -> Result<usize> {
     let sites = tx.execute("UPDATE WebSiteModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
     tx.execute("DELETE FROM CategoryRuleModels WHERE Kind='site' AND CategoryID=?1", [id])?;
+    sort_log::forget_category(tx, RuleKind::Site, id)?;
     Ok(sites)
 }
 

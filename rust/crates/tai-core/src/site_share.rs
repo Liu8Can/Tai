@@ -24,6 +24,7 @@ use crate::catalog::{app_hours, de, ds, first_month, id_list, last_used_of, mont
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::Filter;
 use crate::models::WebSite;
+use crate::sort_log::{self, ItemKind};
 use crate::store::{DAY_CAP, HOUR_CAP};
 use crate::timeutil::hour_floor;
 use crate::web_insights::is_browser_process;
@@ -520,20 +521,15 @@ impl Db {
             bail!("there is no app category {category_id}");
         }
         for id in app_ids {
-            tx.execute("UPDATE AppModels SET CategoryID=?2 WHERE ID=?1", params![id, category_id])?;
+            sort_log::by_hand(&tx, ItemKind::App, *id, category_id)?;
         }
         for id in site_ids {
-            if category_id == 0 {
-                tx.execute("DELETE FROM SiteAppCategoryModels WHERE SiteID=?1", [id])?;
-            } else {
-                tx.execute(
-                    "INSERT OR REPLACE INTO SiteAppCategoryModels (SiteID, CategoryID) SELECT ID, ?2 FROM WebSiteModels WHERE ID=?1",
-                    params![id, category_id],
-                )?;
-            }
+            sort_log::site_by_hand(&tx, ItemKind::Share, *id, category_id)?;
         }
         tx.commit()?;
         if !site_ids.is_empty() {
+            // The website category can have followed.
+            self.web_changed();
             log::info!("site app category: {} site(s) -> {category_id}", site_ids.len());
         }
         Ok(())
@@ -633,17 +629,21 @@ impl Db {
 }
 
 /// Put the new website `id` into the app category its main domain is in (`t.bilibili.com` after `bilibili.com` or
-/// `www.bilibili.com`). Otherwise a category would slowly lose time to new sub-domains.
+/// `www.bilibili.com`). Otherwise a category would slowly lose time to new sub-domains. Only a choice of the user is
+/// followed: what the library says about a main domain need not hold for all below it (`creator.douyin.com`).
 pub(crate) fn inherit(c: &Connection, id: i64, domain: &str) -> Result<()> {
     let main = crate::detail::main_domain(domain);
-    let category: Option<i64> = c.query_row(
-        "SELECT MIN(m.CategoryID) FROM SiteAppCategoryModels m JOIN WebSiteModels s ON s.ID=m.SiteID JOIN CategoryModels c ON c.ID=m.CategoryID
-         WHERE s.Domain IN (?1, ?2)",
-        params![main, format!("www.{main}")],
-        |r| r.get(0),
-    )?;
-    if let Some(category) = category {
-        c.execute("INSERT OR REPLACE INTO SiteAppCategoryModels (SiteID, CategoryID) VALUES (?1,?2)", params![id, category])?;
+    let above: Vec<(i64, i64)> = c
+        .prepare_cached(
+            "SELECT m.SiteID, m.CategoryID FROM SiteAppCategoryModels m JOIN WebSiteModels s ON s.ID=m.SiteID JOIN CategoryModels c ON c.ID=m.CategoryID
+             WHERE s.Domain IN (?1, ?2) ORDER BY m.CategoryID",
+        )?
+        .query_map(params![main, format!("www.{main}")], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (site, category) in above {
+        if !sort_log::is_free(c, ItemKind::Share, site)? {
+            return sort_log::set(c, ItemKind::Share, id, category);
+        }
     }
     Ok(())
 }

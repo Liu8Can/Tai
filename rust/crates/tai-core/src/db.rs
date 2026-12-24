@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvar
 /// `WindowTitleModels`, `TitleHourLogModels`: window titles and their share of an app's hour, see `title_store.rs`.
 /// `AppAliasModels`: process names of apps that were merged into another one, see `app_names.rs`.
 ///
+/// `Sort…Models`, `CategoryClassModels`: what Tai has sorted by itself, see `sort_log.rs`.
+///
 /// The names end in `s` like all others: 1.x derives table names from its class names that way.
 const RUST_SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS "LinkLogModels" ([ID] INTEGER PRIMARY KEY,[DataTime] datetime NULL DEFAULT '',[Time] int NULL DEFAULT 0,[AppModelID] int NULL DEFAULT 0);
@@ -74,8 +76,13 @@ CREATE TABLE IF NOT EXISTS "TitleHourLogModels" ([AppModelID] INTEGER NOT NULL,[
 CREATE TABLE IF NOT EXISTS "AppAliasModels" ([ID] INTEGER PRIMARY KEY,[Name] nvarchar NOT NULL UNIQUE,[AppID] INTEGER NOT NULL);
 "#;
 
-/// The tables of [`RUST_SCHEMA`].
+/// The tables of [`RUST_SCHEMA`] and [`crate::sort_log`].
 pub const RUST_TABLES: &[&str] = &[
+    "SortBatchModels",
+    "SortItemModels",
+    "SortNoneModels",
+    "SortCategoryModels",
+    "CategoryClassModels",
     "LinkLogModels",
     "CategoryRuleModels",
     "SiteAppCategoryModels",
@@ -260,6 +267,7 @@ impl Db {
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(INDEXES)?;
         conn.execute_batch(RUST_SCHEMA)?;
+        conn.execute_batch(crate::sort_log::SCHEMA)?;
         Ok(Self::with_conn(PathBuf::from(":memory:"), conn))
     }
 
@@ -307,15 +315,15 @@ impl Db {
         self.importing.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// True when any app, daily or browse row or a category exists.
+    /// True when any app, daily or browse row or a category of the user exists.
     pub fn has_rows(&self) -> Result<bool> {
         let c = self.conn();
-        Ok(c.query_row(
-            "SELECT EXISTS(SELECT 1 FROM AppModels) OR EXISTS(SELECT 1 FROM DailyLogModels) OR EXISTS(SELECT 1 FROM WebBrowseLogModels) \
-             OR EXISTS(SELECT 1 FROM CategoryModels) OR EXISTS(SELECT 1 FROM WebSiteCategoryModels)",
+        let rows: bool = c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM AppModels) OR EXISTS(SELECT 1 FROM DailyLogModels) OR EXISTS(SELECT 1 FROM WebBrowseLogModels)",
             [],
-            |r| r.get::<_, bool>(0),
-        )?)
+            |r| r.get(0),
+        )?;
+        Ok(rows || crate::sort_log::has_own_categories(&c)?)
     }
 
     /// Copy the live database to the new file `dst`. It appears under that name when it is complete.
@@ -538,8 +546,10 @@ pub(crate) fn complete_tables(conn: &Connection) -> Result<()> {
 
 fn add_rust_tables(conn: &Connection, rep: &mut MigrateReport) -> Result<()> {
     conn.execute_batch(RUST_SCHEMA).context("create 2.0 tables")?;
+    conn.execute_batch(crate::sort_log::SCHEMA).context("create the tables of the sorting")?;
     add_columns(conn, RUST_LATE_COLUMNS, rep)?;
-    conn.execute_batch(DROP_OWNERLESS).context("drop rows without an owner")
+    conn.execute_batch(DROP_OWNERLESS).context("drop rows without an owner")?;
+    crate::sort_log::tidy(conn).context("tidy what was sorted")
 }
 
 fn add_tables(conn: &Connection, rep: &mut MigrateReport) -> Result<()> {

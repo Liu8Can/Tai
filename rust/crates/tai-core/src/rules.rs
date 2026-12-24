@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::Db;
 use crate::models::{App, Category, WebCategory};
+use crate::sort_log::{self, ItemKind};
 use crate::url;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
@@ -395,10 +396,14 @@ fn write_rules(tx: &Connection, kind: RuleKind, id: i64, rules: &[String]) -> Re
 
 /// Move `items` into the category, except what was sorted since the preview.
 fn move_unsorted(tx: &Connection, kind: RuleKind, id: i64, items: &[i64]) -> Result<Vec<i64>> {
-    let mut s = tx.prepare(&format!("UPDATE {} SET CategoryID=?2 WHERE ID=?1 AND {}", kind.items(), kind.unsorted()))?;
+    let mut s = tx.prepare(&format!("SELECT EXISTS(SELECT 1 FROM {} WHERE ID=?1 AND {})", kind.items(), kind.unsorted()))?;
     let mut moved = Vec::new();
     for item in items {
-        if s.execute([*item, id])? > 0 {
+        if s.query_row([*item], |r| r.get(0))? {
+            match kind {
+                RuleKind::App => sort_log::by_hand(tx, ItemKind::App, *item, id)?,
+                RuleKind::Site => sort_log::site_by_hand(tx, ItemKind::Site, *item, id)?,
+            }
             moved.push(*item);
         }
     }

@@ -31,6 +31,7 @@ pub(crate) mod pending;
 pub mod web_insights;
 pub mod models;
 mod proxy;
+pub mod sort_log;
 pub mod reminders;
 pub mod rules;
 pub mod session;
