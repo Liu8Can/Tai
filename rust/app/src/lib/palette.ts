@@ -472,8 +472,9 @@ export function generatePalette(seed?: number): Palette {
  *  means "default". */
 export const DEFAULT_SEED = 330342467;
 
-/** TimeTrail logo colours (design/logo/mark.svg, 13 §3): amber→orange plate #FFC94D→#FF6A2B, navy #262A66 / #3B3F8F /
- *  #22255C, red head #FF6A84→#E8123A, cream tape #FFEBD6. */
+/** Logo colours (13 §3). The current mark (design/logo/mark.svg) keeps the amber→orange plate #FFC94D→#FF6A2B and the
+ *  navy #262A66; navy #3B3F8F / #22255C, red #FF6A84→#E8123A and cream #FFEBD6 come from the earlier TimeTrail mark
+ *  and stay in the palette. */
 export const LOGO = {
   orange: "#ff6a2b",
   amber: "#ffc94d",
