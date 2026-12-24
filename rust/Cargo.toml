@@ -21,6 +21,7 @@ rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 parking_lot = "0.12"
 tungstenite = "0.27"
 ureq = "3"
+sha2 = "0.11"
 png = "0.17"
 tempfile = "3"
 

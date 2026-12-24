@@ -203,9 +203,14 @@ export interface RuleHit { id: number; name: string; iconFile: string; rule: str
 export interface RulePreview { matched: number; hits: RuleHit[] }
 export interface SavedCategory { id: number; moved: number[] }
 
-/** A published version newer than the running one, and its download page (检查更新). */
-/** A newer version. `notes` = Markdown in both languages (lib/notes.ts); `told`: its dialog was open already. */
-export interface Update { version: string; url: string; notes: string; current: string; told: boolean; skipped: boolean }
+/** How this copy of Tai gets a new version: the setup, a new program for a portable copy, `scoop update`, or only the
+ *  download page. */
+export type UpdateHow = "setup" | "portable" | "scoop" | "page";
+/** A newer version. `notes` = Markdown in both languages (lib/notes.ts); `url` = its download page; `size` = bytes to
+ *  download; `told`: its dialog was open already. */
+export interface Update { version: string; url: string; notes: string; current: string; told: boolean; skipped: boolean; how: UpdateHow; size: number }
+/** 下载并更新 at work. `error`: see lib/err.ts. */
+export interface UpdateJob { version: string; phase: "downloading" | "ready" | "installing" | "failed"; done: number; total: number; error: string | null }
 
 export interface Link { Name: string; ProcessList: string[] }
 /** App and site categories are separate tables: `category` = app category, `siteCategory` = site category. */
@@ -874,6 +879,15 @@ export const api = {
   knownUpdate: () => call<Update | null>("known_update"),
   updateTold: (version: string) => call<void>("update_told", { version }),
   skipUpdate: (version: string) => call<void>("skip_update", { version }),
+  updateJob: () => call<UpdateJob | null>("update_job"),
+  /** Download the newest version; `tai://update-job` tells how it goes. */
+  updateStart: () => call<void>("update_start"),
+  /** Stop the download, or forget the one that failed. */
+  updateCancel: () => call<void>("update_cancel"),
+  /** Put the downloaded version in place: Tai closes and opens again. */
+  updateInstall: () => call<void>("update_install"),
+  /** How the update went that this start of Tai comes from; told once. */
+  updateOutcome: () => call<{ ok: boolean; update: Update } | null>("update_outcome"),
   /** Whether to ask about 启动时检查更新 now; true only once. */
   askUpdateCheck: () => call<boolean>("ask_update_check"),
   /** 启动时检查更新; `saveConfig` does not change it. */

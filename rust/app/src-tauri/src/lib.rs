@@ -22,6 +22,7 @@ mod notify;
 mod page;
 mod tray;
 mod update;
+mod update_job;
 mod zoom;
 
 use std::borrow::Cow;
@@ -44,6 +45,8 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 pub const SELF_START_ARG: &str = "--selfStart";
+/// 打开 Tai at the end of the setup: with the window, also when 启动时显示主窗口 is off.
+const SHOW_ARG: &str = "--show";
 
 pub struct AppState {
     pub shared: Arc<Shared>,
@@ -434,11 +437,23 @@ pub fn run() {
     tai_core::i18n::set_lang(lang::pick(&config.general.language));
     diagnostics::apply_level(&config);
     let self_start = std::env::args().any(|a| a == SELF_START_ARG);
+    let show = std::env::args().any(|a| a == SHOW_ARG);
     diagnostics::log_startup(&config, self_start);
     // Tauri would only panic: it makes the window when it is running already.
     if let Err(e) = tauri::webview_version() {
         let err = format!("{e}\n\nWebView2: https://go.microsoft.com/fwlink/p/?LinkId=2124703");
         diagnostics::fatal(&root, "no WebView2", "rs.fatal.window", &err);
+    }
+    let context = tauri::generate_context!();
+    // The single-instance plugin takes a Tai that runs as administrator for none, and both would record into one database.
+    #[cfg(windows)]
+    if tai_core::win::mutex_denied(&format!("{}-sim", context.config().identifier)) {
+        log::warn!("Tai is running as administrator already, this one ends");
+        if !self_start {
+            tai_core::win::error_box("Tai", tr("rs.admin"));
+        }
+        diagnostics::disable_crash_restart();
+        std::process::exit(0);
     }
     let db_path = root.join("Data").join("data.db");
     let db = match Db::open(&db_path) {
@@ -498,6 +513,7 @@ pub fn run() {
             // Before anything is recorded.
             shared.db.set_host(&tai_core::ledger::host_id(&shared.data_dir));
             tai_core::legacy::clean_tmp(&shared.data_dir);
+            let updated = update_job::finish(&handle);
             if let Err(e) = shared.db.ensure_segment(chrono::Local::now().date_naive(), false) {
                 log::error!("record sources: {e:#}");
             }
@@ -594,7 +610,8 @@ pub fn run() {
                     *app.state::<AppState>().geometry.lock() = WindowGeometry { size, maximized };
                 }
                 // Without a tray icon a start by hand has to show something.
-                if !self_start && (cfg.general.is_startup_show_main_window || !cfg.general.show_tray_icon) {
+                let by_hand = !self_start && (cfg.general.is_startup_show_main_window || !cfg.general.show_tray_icon);
+                if by_hand || show || updated {
                     show_main_window(&handle);
                 } else {
                     set_page_shown(&handle, false);
@@ -709,6 +726,11 @@ pub fn run() {
             update::skip_update,
             update::ask_update_check,
             update::set_update_check,
+            update_job::update_job,
+            update_job::update_start,
+            update_job::update_cancel,
+            update_job::update_install,
+            update_job::update_outcome,
             lang::ui_language,
             diagnostics::log_frontend,
             diagnostics::diagnostics_text,
@@ -763,7 +785,7 @@ pub fn run() {
             insight_web::insight_site_hour_matrix,
             insight_web::insight_web_daily_by_site,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .unwrap_or_else(|e| diagnostics::fatal(&root, "cannot create the window", "rs.fatal.window", &e));
 
     app.run(|handle, ev| match ev {

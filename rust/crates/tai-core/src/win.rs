@@ -637,6 +637,16 @@ pub fn free_bytes(dir: &Path) -> Option<u64> {
     Some(free)
 }
 
+/// Rename a file on the same drive, also a running program; `to` must not exist. Back only when the disk has it, so a
+/// power cut right after it does not undo it.
+pub fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_WRITE_THROUGH};
+    let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
+    let (from, to) = (wide(from), wide(to));
+    unsafe { MoveFileExW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr()), MOVEFILE_WRITE_THROUGH) }.map_err(|_| std::io::Error::last_os_error())
+}
+
 /// A `REG_SZ` / `REG_DWORD` value under `HKEY_LOCAL_MACHINE`.
 fn machine_value(key: &str, name: &str) -> Option<String> {
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ};
@@ -792,6 +802,20 @@ fn small_icon_size(dpi: u32) -> u32 {
     use windows::Win32::UI::HiDpi::GetSystemMetricsForDpi;
     use windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON;
     unsafe { GetSystemMetricsForDpi(SM_CXSMICON, dpi) }.max(16) as u32
+}
+
+/// Whether a program with more rights than this one holds the mutex `name`: it is there, but may not be opened with the
+/// rights `CreateMutex` asks for.
+pub fn mutex_denied(name: &str) -> bool {
+    use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
+    use windows::Win32::System::Threading::{OpenMutexW, MUTEX_ALL_ACCESS};
+    match unsafe { OpenMutexW(MUTEX_ALL_ACCESS, false, &windows::core::HSTRING::from(name)) } {
+        Ok(h) => {
+            let _ = unsafe { CloseHandle(h) };
+            false
+        }
+        Err(e) => e.code() == ERROR_ACCESS_DENIED.to_hresult(),
+    }
 }
 
 /// A modal error box (works before any window exists).

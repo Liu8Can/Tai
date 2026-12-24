@@ -3,7 +3,7 @@ import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { applyCorners } from "./corners";
-import { api, dataGen, isTauri, type BackupStatus, type Category, type Config, type Live, type Status, type TitleRule, type Update, type WebCategory } from "./api";
+import { api, dataGen, isTauri, type BackupStatus, type Category, type Config, type Live, type Status, type TitleRule, type Update, type UpdateJob, type WebCategory } from "./api";
 import { backupWarning } from "./backup";
 import { errText } from "./err";
 import { logError } from "./errlog";
@@ -25,6 +25,7 @@ export const state = reactive({
   dark: false,
   /** A newer version of Tai (null = none known): its dialog and the dot on 设置 (lib/update.ts). */
   update: null as Update | null,
+  updateJob: null as UpdateJob | null,
   backup: null as BackupStatus | null,
 });
 
@@ -304,6 +305,8 @@ export async function boot() {
   // The check after starting comes ~30 s later; what an earlier one found is known at once.
   await listen<Update>("tai://update", (e) => (state.update = e.payload));
   state.update = await api.knownUpdate();
+  await listen<UpdateJob | null>("tai://update-job", (e) => (state.updateJob = e.payload));
+  state.updateJob = await api.updateJob();
   await listen<BackupStatus>("tai://backup", (e) => (state.backup = e.payload));
   state.backup = await api.backupStatus();
   setPolling(true);

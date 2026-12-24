@@ -43,7 +43,7 @@ import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
 import { startPages, statusName, themeName } from "../components/settings/names";
 import { reloadUsage, sliceDays, useUsage } from "../components/settings/usage";
-import { checkNow, openUpdate, setUpdateCheck, updateNews } from "../lib/update";
+import { checkNow, installUpdate, openUpdate, setUpdateCheck, updateNews } from "../lib/update";
 import { QUERY_KEY, VIS_KEY } from "../components/settings/context";
 import { useWindowWidth } from "../components/apps/useWindowWidth";
 
@@ -628,7 +628,12 @@ async function backupNow() {
 // ------------------------------------------------------------------ 检查更新 (#294)
 const checking = ref(false);
 const checked = ref<"latest" | "failed" | null>(null);
+/** 下载并更新 is at work. */
+const updating = computed(() => (state.updateJob && state.updateJob.phase !== "failed" ? state.updateJob : null));
 const updateText = computed(() => {
+  const j = updating.value;
+  if (j?.phase === "downloading") return t("set.update.getting", { v: j.version, p: Math.floor((j.done / (j.total || 1)) * 100) });
+  if (j) return t("update.readyBar", { v: j.version });
   if (checking.value) return t("set.update.checking");
   if (checked.value === "failed") return t("set.update.failed");
   if (state.update) return t("set.update.found", { v: state.update.version });
@@ -1207,8 +1212,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           </SettingRow>
           <SettingRow icon="refresh" :label="t('set.update')" :description="updateText" :keywords="t('set.update.kw')">
             <template #control>
-              <Button v-if="state.update" size="sm" variant="primary" @click="openUpdate(state.update)">{{ t("set.update.notes") }}</Button>
-              <Button size="sm" :loading="checking" @click="checkUpdate">{{ t("set.update") }}</Button>
+              <Button v-if="state.update" size="sm" :variant="updating && updating.phase !== 'downloading' ? 'outline' : 'primary'" @click="openUpdate(state.update)">{{ t("set.update.notes") }}</Button>
+              <Button v-if="updating && updating.phase !== 'downloading'" size="sm" variant="primary" :loading="updating.phase === 'installing'" @click="installUpdate">{{ t("update.restart") }}</Button>
+              <Button v-if="!updating" size="sm" :loading="checking" @click="checkUpdate">{{ t("set.update") }}</Button>
             </template>
           </SettingRow>
           <SettingRow icon="clock" :label="t('set.updateOnStart')" :description="t('set.updateOnStart.d')" :keywords="t('set.updateOnStart.kw')">

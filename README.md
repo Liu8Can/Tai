@@ -126,9 +126,11 @@ If you do not want that many charts on one screen, use “Simple”. It has the 
 
 1. Open the releases page: https://github.com/woijfwefw/Tai/releases
 2. Pick one file under `Assets` of the latest version:
-   - `Tai_x.y.z_x64-setup.exe`: installer. It installs for your user only and needs no administrator rights. To update, install over the old version, your data is kept
+   - `Tai_x.y.z_x64-setup.exe`: installer. It installs for your user only and needs no administrator rights. To update by hand, install over the old version, your data is kept
    - `Tai_x.y.z_x64_portable.zip`: portable. Unzip it anywhere and run `tai-app.exe`. The data is saved next to the exe
 3. Tai starts and shows an icon in the system tray
+
+Later versions come from Tai itself: Settings → About → Check for updates shows what is new, and “Download and update” gets it, installs it and opens Tai again. This works from the version after 2.7.0; from 2.7.0 or older, install the new version over the old one once. If you use Scoop, see below.
 
 #### Scoop
 
@@ -278,7 +280,7 @@ The installer is `rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`, 
 
 - Everything is stored in the program folder on your PC, in `Data\data.db` (SQLite, not encrypted) and `Data\AppConfig.json`
 - Window titles (such as document or chat names) are stored only on this PC. You can turn this off in Settings or exclude single apps. Browsers and password managers are left out by default. Automatic backups contain no window titles; exported CSV and category files may
-- Tai goes online in two cases only: to download website icons when website tracking is on, and to ask GitHub for the latest version and its release notes when you click “Check for updates” or turn on “Check on start” (off by default)
+- Tai goes online in three cases only: to download website icons when website tracking is on; to ask GitHub for the latest version and its release notes when you click “Check for updates” or turn on “Check on start” (off by default); and to download the new version from GitHub when you click “Download and update”
 - Tai does not collect or upload anything about you
 - The browser extension talks only to Tai on the same PC
 

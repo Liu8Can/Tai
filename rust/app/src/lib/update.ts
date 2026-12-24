@@ -1,5 +1,6 @@
 // The dialog about a newer version (mounted in App.vue). It opens by itself once for each version, when the window is on
-// the screen; later from 设置 › 关于. Checking after the start is off by default: Tai asks about that once.
+// the screen; later from 设置 › 关于. Checking after the start is off by default: Tai asks about that once. After an update
+// Tai says how it went.
 import { computed, ref, watch } from "vue";
 import { openDialogs, openPopovers } from "../components/ui/dialogs";
 import { t } from "../i18n";
@@ -10,8 +11,8 @@ import { modeOpen } from "./mode";
 import { fail, onScreen, state, toast, toastAction, undoToast } from "./store";
 import { menu } from "./ui";
 
-/** The version the dialog is about, while it is open. */
-export const updateReq = ref<Update | null>(null);
+/** The version the dialog is about, while it is open; `done`: it is the running one, just updated. */
+export const updateReq = ref<(Update & { done?: boolean }) | null>(null);
 /** What the dot on 设置 is about: a skipped version has none, also when 检查更新 has found it again. */
 export const updateNews = computed(() => (state.update?.skipped ? null : state.update));
 /** The user asked for the check that found it: the dialog opens even if it was open before. */
@@ -20,6 +21,11 @@ const wanted = ref(false);
 export function openUpdate(u: Update) {
   wanted.value = false;
   updateReq.value = u;
+  markTold(u);
+}
+
+/** The user has seen the dialog about it. */
+export function markTold(u: Update) {
   if (u.told) return;
   if (state.update?.version === u.version) state.update.told = true;
   api.updateTold(u.version).catch((e) => logError("update told", e));
@@ -32,6 +38,22 @@ export async function checkNow(again = true): Promise<boolean> {
   state.update = u;
   wanted.value = again && !!u && u.version !== updateReq.value?.version;
   return !!u;
+}
+
+export const installUpdate = () => api.updateInstall().catch(fail);
+
+async function tellOutcome() {
+  const o = await api.updateOutcome();
+  if (!o) return;
+  if (o.ok) {
+    const text = t("update.done", { v: o.update.version });
+    if (o.update.notes) toastAction(text, t("set.update.notes"), () => void (updateReq.value = { ...o.update, done: true }));
+    else toast(text);
+  } else {
+    // The dialog tells why and can try again.
+    state.update = o.update;
+    wanted.value = true;
+  }
 }
 
 export async function setUpdateCheck(on: boolean) {
@@ -55,6 +77,8 @@ export function watchUpdates() {
   // Without notes it is what an older Tai has found: they come with the next check.
   const unread = () => !!updateNews.value?.notes && !updateNews.value.told;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The bar about the downloaded version was there. */
+  let offered = false;
   watch(
     () => free() && (wanted.value || unread()),
     (due) => {
@@ -64,6 +88,27 @@ export function watchUpdates() {
     },
     { immediate: true },
   );
+
+  // The dialog was closed in the meantime.
+  watch(
+    () => state.updateJob?.phase === "ready" && free() && !undoToast.value,
+    (due) => {
+      if (due && !offered) {
+        offered = true;
+        toastAction(t("update.readyBar", { v: state.updateJob!.version }), t("update.restart"), installUpdate, true);
+      }
+    },
+    { immediate: true },
+  );
+  watch(
+    () => state.updateJob?.phase,
+    (phase) => {
+      if (phase === "downloading") offered = false;
+      // Nobody would see why: the dialog tells it.
+      if (phase === "failed" && !updateReq.value) wanted.value = true;
+    },
+  );
+  tellOutcome().catch((e) => logError("update outcome", e));
 
   let asked = false;
   watch(
