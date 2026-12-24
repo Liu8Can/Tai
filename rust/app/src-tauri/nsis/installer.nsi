@@ -514,7 +514,7 @@ Section Uninstall
   {{#each resources_ancestors}}
   RMDir /REBOOTOK "$INSTDIR\\{{this}}"
   {{/each}}
-  RMDir "$INSTDIR"
+  ; Tai: the folder itself goes at the end, in NSIS_HOOK_POSTUNINSTALL
 
   ; Remove shortcuts if not updating
   ${If} $UpdateMode <> 1

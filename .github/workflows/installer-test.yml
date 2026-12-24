@@ -340,6 +340,37 @@ jobs:
             Press 'Close' 'uninstall_4' 'Uninstall'
             Is 'only the foreign file stays' (@(Get-ChildItem $Dir -Force -ErrorAction SilentlyContinue).Name -join ' ') 'mine.txt'
           }
+          Case 'the folder is a link to another one' {
+            Wipe
+            $real = "$Dir-real"
+            New-Item -ItemType Directory $real | Out-Null
+            New-Item -ItemType Junction $Dir -Target $real | Out-Null
+            Is 'exit code' (Silent "$In\new.exe" '/S') 0
+            New-Item -ItemType Directory "$Dir\Data" | Out-Null
+            'records' | Set-Content "$Dir\Data\data.db"
+            Go "$Dir\uninstall.exe" '/S' | Out-Null
+            Until 'uninstalled' { -not (Test-Path $Entry) -and -not (Test-Path "$real\uninstall.exe") }
+            Start-Sleep 2
+            Is 'the link stays' (Get-Item $Dir -ErrorAction SilentlyContinue).LinkType 'Junction'
+            Is 'installed again' (Silent "$In\new.exe" '/S') 0
+            Is 'beside the records' ((Test-Path "$real\tai-app.exe") -and (Get-Content "$real\Data\data.db") -eq 'records') $true
+            Wipe
+            Remove-Item $real -Recurse -Force
+          }
+          Case 'Tai 1.x is in the default folder' {
+            Wipe
+            New-Item -ItemType Directory "$Dir\Data" | Out-Null
+            'program' | Set-Content "$Dir\$Name.exe"
+            'records' | Set-Content "$Dir\Data\data.db"
+            Is 'exit code' (Silent "$In\new.exe" '/S') 0
+            Is 'in a folder of its own' (Test-Path "$Dir\$Name\tai-app.exe") $true
+            Is 'the folder of 1.x' ((Get-ChildItem $Dir | Sort-Object Name).Name -join ' ') "Data $Name $Name.exe"
+            $old = $Dir
+            $script:Dir = "$Dir\$Name"
+            try { Wipe } finally { $script:Dir = $old }
+            Is 'records of 1.x' (Get-Content "$Dir\Data\data.db") 'records'
+            Wipe
+          }
           Case 'full disk' {
             Wipe
             $home1 = $Dir
@@ -358,7 +389,13 @@ jobs:
               Is 'exit code, window' (Code $p) 2
               Is 'version' (Version) $last
               Installed $last
-              Remove-Item V:\fill
+              # The program is gone, by an antivirus for example, and cannot be put back: Tai can still be uninstalled
+              Remove-Item V:\Tai\tai-app.exe
+              fsutil file createnew V:\fill2 ([IO.DriveInfo]::new('V').AvailableFreeSpace - 10MB) | Out-Null
+              Is 'exit code without a program' (Silent "$In\new.exe" '/S') 2
+              Is 'uninstaller' (Test-Path V:\Tai\uninstall.exe) $true
+              Installed $last
+              Remove-Item V:\fill, V:\fill2
               Is 'exit code with room' (Silent "$In\new.exe" '/S') 0
               Installed $New
               Wipe

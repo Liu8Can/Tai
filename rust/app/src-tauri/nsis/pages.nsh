@@ -44,6 +44,7 @@ Var DeleteAppDataCheckboxState
 
 Var Mode        ; what the folder holds: "install" nothing, "update" an older, "same", "newer"
 Var HadExe      ; 1 = there was a program in the folder before
+Var HadRemover  ; 1 = there was an uninstaller in the folder before
 Var WantDesktop ; 1 = create the desktop shortcut (window only, /S and /P follow the template)
 Var FromTai     ; 1 = started by Tai, which ends now
 Var WasRunning  ; 1 = Tai ran and this setup closed it
@@ -55,6 +56,7 @@ Var Reason      ; why it failed, empty = the text of the progress page
 Var Windowed    ; 1 = there is a progress page
 Var Finished    ; 1 = the last page: closing the window is no cancelling
 Var Left        ; 1 = the uninstaller left records behind
+Var Unlinked    ; 1 = it removed a link to a folder, whose files stay
 
 Var Plain       ; 1 = high contrast: native controls, no own colours
 Var Dark
@@ -510,6 +512,43 @@ Function ${un}OnCloseWindow
   ${EndIf}
 FunctionEnd
 
+; Is the folder $0 a link to another one (junction, symbolic link, mounted drive)? $0 = 1 or 0. A folder in OneDrive is a
+; reparse point too, but no link: the tag tells them apart, like IsReparseTagNameSurrogate.
+Function ${un}IsLink
+  Push $1
+  Push $2
+  System::Alloc 592 ; WIN32_FIND_DATAW: attributes, 32 bytes, tag
+  Pop $1
+  System::Call 'kernel32::FindFirstFileW(w r0, p r1) p .r2'
+  StrCpy $0 0
+  ${If} $2 P<> -1
+    System::Call 'kernel32::FindClose(p r2)'
+    System::Call '*$1(i .r0, &v32, i .r2)'
+    IntOp $0 $0 & 0x400 ; FILE_ATTRIBUTE_REPARSE_POINT
+    IntOp $2 $2 & 0x20000000
+    ${If} $0 <> 0
+    ${AndIf} $2 <> 0
+      StrCpy $0 1
+    ${Else}
+      StrCpy $0 0
+    ${EndIf}
+  ${EndIf}
+  System::Free $1
+  Pop $2
+  Pop $1
+FunctionEnd
+
+; Remove the installation folder when it is empty. Not when it is a link: RMDir removes a link whatever is behind it,
+; and nobody would find the records there again.
+Function ${un}DropFolder
+  SetOutPath $TEMP
+  StrCpy $0 $INSTDIR
+  Call ${un}IsLink
+  ${If} $0 = 0
+    RMDir "$INSTDIR"
+  ${EndIf}
+FunctionEnd
+
 ; ---- the program that may be running
 
 ; Who has the exe open: $TaiRuns and $OtherName.
@@ -784,19 +823,35 @@ Function TellTai
   ${EndIf}
 FunctionEnd
 
-; The folder of an installation that was removed while its records stayed
+; Tai 1.x keeps its data under the same names: never install into its folder, but into one of our own in it.
+Function LeaveOldTai
+  ${Do}
+    ${If} ${FileExists} "$INSTDIR\${EXE}"
+    ${OrIfNot} ${FileExists} "$INSTDIR\${PRODUCTNAME}.exe"
+      ${ExitDo}
+    ${EndIf}
+    StrCpy $INSTDIR "$INSTDIR\${PRODUCTNAME}"
+  ${Loop}
+FunctionEnd
+
+; The folder of an installation that was removed while its records stayed. It is taken as it is, also with a 1.x in it:
+; this version has recorded there.
 Function FindOldRecords
   ReadRegStr $0 SHCTX "${MANUPRODUCTKEY}" ""
   ${If} $0 != ""
   ${AndIf} ${FileExists} "$0\Data\data.db"
     StrCpy $INSTDIR $0
+  ${Else}
+    Call LeaveOldTai
   ${EndIf}
 FunctionEnd
 
-; $HadExe and $ExistingVersion of the program in $INSTDIR
+; $HadExe and $ExistingVersion of the program in $INSTDIR, $HadRemover
 Function ReadExisting
   StrCpy $HadExe 0
   StrCpy $ExistingVersion ""
+  StrCpy $HadRemover 0
+  ${IfThen} ${FileExists} "$INSTDIR\uninstall.exe" ${|} StrCpy $HadRemover 1 ${|}
   ${IfNot} ${FileExists} "$INSTDIR\${EXE}"
     Return
   ${EndIf}
@@ -959,18 +1014,15 @@ Function OnFolder
   ${IfThen} $0 == "" ${|} Return ${|}
   StrCpy $1 $0 1 -1
   ${IfThen} $1 == "\" ${|} StrCpy $0 $0 -1 ${|} ; "D:\"
-  ; A folder of 2.x is taken as it is, and one with the right name. Everything else gets a folder of its own, also
-  ; that of Tai 1.x (Tai.exe): the data of both has the same names.
+  ; A folder of 2.x is taken as it is, and one with the right name. Everything else gets a folder of its own.
   ${GetFileName} $0 $1
-  ${If} ${FileExists} "$0\${EXE}"
-  ${ElseIf} ${FileExists} "$0\${PRODUCTNAME}.exe"
-    StrCpy $0 "$0\${PRODUCTNAME}"
-  ${ElseIf} $1 == "${PRODUCTNAME}"
-  ${ElseIf} ${FileExists} "$0\Data\data.db"
-  ${Else}
-    StrCpy $0 "$0\${PRODUCTNAME}"
-  ${EndIf}
   StrCpy $INSTDIR $0
+  ${IfNot} ${FileExists} "$0\${EXE}"
+  ${AndIfNot} ${FileExists} "$0\Data\data.db"
+  ${AndIf} $1 != "${PRODUCTNAME}"
+    StrCpy $INSTDIR "$0\${PRODUCTNAME}"
+  ${EndIf}
+  Call LeaveOldTai
   Call ReadExisting
   Call ShowHint
   SendMessage $RowFolder ${WM_SETTEXT} 0 "STR:$(ui_folder) $INSTDIR"
@@ -1082,9 +1134,9 @@ Function AfterFailure
   Delete "$INSTDIR\${NEW_EXE}"
   Delete "$INSTDIR\${NEW_UNINSTALLER}"
   ${IfNot} ${FileExists} "$INSTDIR\${EXE}"
-    Delete "$INSTDIR\uninstall.exe"
-    SetOutPath $TEMP
-    RMDir "$INSTDIR"
+    ; One that was there belongs to an installation without its program: Windows still lists it
+    ${IfThen} $HadRemover <> 1 ${|} Delete "$INSTDIR\uninstall.exe" ${|}
+    Call DropFolder
   ${EndIf}
   Call StartTaiAgain
 FunctionEnd
@@ -1200,8 +1252,15 @@ Function un.Drop
     ${If} $R2 = 0
       Delete "$R0"
     ${Else}
-      IntOp $R2 $R1 & 0x400 ; FILE_ATTRIBUTE_REPARSE_POINT
-      ${If} $R2 = 0
+      StrCpy $0 $R0
+      Call un.IsLink
+      ${If} $0 = 1
+        ClearErrors
+        RMDir "$R0"
+        ${IfNot} ${Errors}
+          StrCpy $Unlinked 1
+        ${EndIf}
+      ${Else}
         FindFirst $R1 $R2 "$R0\*.*"
         ${DoWhile} $R2 != ""
           ${If} $R2 != "."
@@ -1212,8 +1271,8 @@ Function un.Drop
           FindNext $R1 $R2
         ${Loop}
         FindClose $R1
+        RMDir "$R0"
       ${EndIf}
-      RMDir "$R0"
     ${EndIf}
   ${EndIf}
   Pop $R2
@@ -1244,6 +1303,7 @@ FunctionEnd
   Delete "$INSTDIR\${MAINBINARYNAME}.update-new.exe"
   Delete "$INSTDIR\${MAINBINARYNAME}.update-old.exe"
   ; Only what Tai has made. The folder may hold files of others: never RMDir /r on it.
+  StrCpy $Unlinked 0
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
     !insertmacro DropData "Data"
@@ -1251,8 +1311,7 @@ FunctionEnd
     !insertmacro DropData "WebFavicons"
     !insertmacro DropData "Log"
   ${EndIf}
-  SetOutPath $TEMP
-  RMDir "$INSTDIR"
+  Call un.DropFolder
   StrCpy $Left 0
   !insertmacro LookForData "Data"
   !insertmacro LookForData "AppIcons"
@@ -1271,6 +1330,7 @@ Function un.PageDone
     ${IfThen} $DeleteAppDataCheckboxState = 1 ${|} StrCpy $1 "$(ui_goneSome)" ${|}
   ${ElseIf} $DeleteAppDataCheckboxState = 1
     StrCpy $1 "$(ui_goneAll)"
+    ${IfThen} $Unlinked = 1 ${|} StrCpy $1 "$(ui_goneLinks)" ${|}
   ${EndIf}
   !insertmacro Heading "$(ui_goneTitle)" "$1"
   ${If} $Left = 1
@@ -1279,6 +1339,10 @@ Function un.PageDone
     System::Call 'user32::SetWindowPos(p $Ctl, p 0, i $X, i $Y, i $CX, i $CY, i 0x14)'
     !insertmacro Label 20 182 420 22 $FontBody "$INSTDIR" 0x8001 ; SS_CENTER, SS_PATHELLIPSIS
     ${InkText}
+    ${If} $Unlinked = 1
+      !insertmacro Label 20 214 420 44 $FontBody "$(ui_goneLinks)" ${SS_CENTER}
+      ${InkMuted}
+    ${EndIf}
   ${EndIf}
   !insertmacro Button $BtnSecond 40 336 380 "$(ui_close)" OnNext
   !insertmacro FocusOn $BtnSecond
