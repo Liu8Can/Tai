@@ -3,7 +3,7 @@ import { reactive, ref, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { applyCorners } from "./corners";
-import { api, dataGen, isTauri, type BackupStatus, type Category, type Config, type Live, type Status, type TitleRule, type Update, type UpdateJob, type WebCategory } from "./api";
+import { api, dataGen, isTauri, sortedGen, type BackupStatus, type Category, type Config, type Live, type Status, type TitleRule, type Update, type UpdateJob, type WebCategory } from "./api";
 import { backupWarning } from "./backup";
 import { errText } from "./err";
 import { logError } from "./errlog";
@@ -287,13 +287,14 @@ export async function boot() {
   await loadLanguage();
   // Before anything is read. Sent after a merge of apps or an import, also when another page asked for it: this one may
   // have been loaded in the middle of it, and would save the old settings later.
-  await listen("tai://changed", async () => {
+  await listen<boolean | null>("tai://changed", async (e) => {
     try {
       state.config = await api.config();
       await loadCategories();
-    } catch (e) {
-      logError("changed", e);
+    } catch (err) {
+      logError("changed", err);
     }
+    if (e.payload) sortedGen.value++;
     dataGen.value++;
   });
   state.config = await api.config();

@@ -14,9 +14,9 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { langs, t, tn } from "../i18n";
 import T from "../i18n/T";
 import { clockText, dateText, hourText } from "../i18n/fmt";
-import { api, type AppInfo, type CategoryImport, type Config } from "../lib/api";
+import { api, type AppInfo, type Config } from "../lib/api";
 import { UI_MODES, simple } from "../lib/mode";
-import { state, applySkin, fail, loadCategories, saveConfig, setDayStart, setLive, SYSTEM_FONT, toast } from "../lib/store";
+import { state, applySkin, fail, saveConfig, setDayStart, setLive, SYSTEM_FONT, toast } from "../lib/store";
 import { applyCorners, canSquircle, CORNER } from "../lib/corners";
 import { effectiveSkin, skinFullName } from "../lib/skins";
 import { confirm, copyText } from "../lib/ui";
@@ -45,6 +45,7 @@ import SortSection from "../components/settings/SortSection.vue";
 import UsageHistory from "../components/settings/UsageHistory.vue";
 import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
+import { importCategoryFile } from "../components/settings/categoryFile";
 import { startPages, statusName, themeName } from "../components/settings/names";
 import { reloadUsage, sliceDays, useUsage } from "../components/settings/usage";
 import { checkNow, installUpdate, openUpdate, setUpdateCheck, updateNews } from "../lib/update";
@@ -328,7 +329,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
             : { t: t("set.srv.off"), c: "var(--destructive)", dot: true }
         : { t: "…" },
     behavior: { t: String(b.IgnoreProcessList.length + b.IgnoreURLList.length) },
-    sort: { t: t(c.Sorting?.IsEnabled ? "set.idx.on" : "set.idx.off") },
+    sort: { t: t(state.config?.Sorting?.IsEnabled ? "set.idx.on" : "set.idx.off") },
     reminders: { t: String(c.Reminders.filter((r) => r.Enabled).length) },
     links: { t: c.Links.length ? `${liveLinks.value}/${c.Links.length}` : "0" },
     data: c.Backup.IsEnabled && state.backup?.error ? { t: t("set.idx.backupFailed"), c: "var(--destructive)", dot: true } : undefined,
@@ -565,32 +566,12 @@ async function exportCats() {
     catBusy.value = "";
   }
 }
-function catsText(r: CategoryImport): string {
-  const items = [r.apps ? tn("common.nApps", r.apps) : "", r.sites ? tn("common.nSites", r.sites) : ""].filter(Boolean);
-  return [
-    r.categories && tn("set.cats.new", r.categories),
-    r.rules && tn("set.cats.rules", r.rules),
-    items.length && t("set.cats.sort", { what: items.length > 1 ? t("set.cats.both", { a: items[0], b: items[1] }) : items[0] }),
-    r.mappedSites && tn("set.cats.mapped", r.mappedSites),
-    r.kept && tn("set.cats.kept", r.kept),
-    r.replaced && tn("set.cats.replaced", r.replaced),
-    r.skippedRules && tn("set.cats.skipped", r.skippedRules),
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
 async function importCats() {
   try {
     const path = await open({ filters: JSON_FILES, multiple: false });
     if (typeof path !== "string") return;
     catBusy.value = "in";
-    const r = await api.importCategories(path, true);
-    if (!(r.categories || r.rules || r.apps || r.sites || r.mappedSites)) return toast(t("set.cats.nothing"));
-    if (!(await confirm(t("set.cats.ask"), catsText(r), { ok: t("common.import") }))) return;
-    await api.importCategories(path, false);
-    await loadCategories();
-    state.tick++;
-    toast(t("set.cats.imported"));
+    await importCategoryFile(path);
   } catch (e) {
     fail(e);
   } finally {

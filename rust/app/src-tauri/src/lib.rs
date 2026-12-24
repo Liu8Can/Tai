@@ -529,9 +529,9 @@ pub fn run() {
             // Push "data changed" to the UI (throttled by the tracker's write cadence).
             let h2 = handle.clone();
             *shared.on_update.lock() = Some(Box::new(move || {
-                // New apps or websites were sorted: there can be new categories as well.
+                // New apps or websites were sorted: there can be new categories as well. `true`: nobody asked for it now.
                 if h2.state::<AppState>().shared.db.take_sorted() {
-                    let _ = h2.emit(CHANGED_EVENT, ());
+                    let _ = h2.emit(CHANGED_EVENT, true);
                 }
                 let _ = h2.emit("tai://updated", ());
                 tray::refresh_tooltip(&h2);

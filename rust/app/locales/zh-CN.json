@@ -1645,7 +1645,7 @@
   "resort.none": "没有要改的",
   "resort.note.copy": "开始前会先完整备份一次数据库，放在 Data\\backup 里。",
   "resort.note.past": "过去的图表也会按新分类重新显示，记录的时长不变。",
-  "resort.note.undo": "之后可以在设置和分类页撤销，直到下一次重新整理全部。",
+  "resort.note.undo": "之后可以在设置里撤销，直到下一次重新整理全部。",
   "resort.own.dropped": "合并后每个分类只留一边的提醒，这条会删除",
   "resort.own.folder": "文件夹",
   "resort.own.off": "已关闭",

@@ -5,7 +5,8 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import { langs, t, tn } from "../../i18n";
 import { clockText } from "../../i18n/fmt";
 import CategoryEditor from "../../components/CategoryEditor.vue";
-import { api, dataGen, type App, type AppInfo, type Category, type CategoryImport, type Config, type WebCategory } from "../../lib/api";
+import { importCategoryFile } from "../../components/settings/categoryFile";
+import { api, dataGen, type App, type AppInfo, type Category, type Config, type WebCategory } from "../../lib/api";
 import { displayName } from "../../lib/actions";
 import { backupLine, everyText, fileSize } from "../../lib/backup";
 import { dayStart } from "../../lib/dayStart";
@@ -13,11 +14,12 @@ import { openLegacyImport } from "../../lib/legacy";
 import { mergeReq } from "../../lib/mergeApps";
 import { UI_MODES } from "../../lib/mode";
 import { askUndo, batchFacts, batches, loadBatches, openResort, openSort, setAutoSort } from "../../lib/sorting";
-import { SYSTEM_FONT, fail, loadCategories, setDayStart, setLive, state, toast } from "../../lib/store";
+import { SYSTEM_FONT, fail, setDayStart, setLive, state, toast } from "../../lib/store";
 import { rangeOf, today, ymd } from "../../lib/time";
 import { confirm, copyText } from "../../lib/ui";
 import { setUpdateCheck } from "../../lib/update";
 import { openMenu, wrong } from "../msg";
+import { untilToday } from "../period";
 import { byName, dur } from "../text";
 import Box from "../ui/Box.vue";
 import Btn from "../ui/Btn.vue";
@@ -148,6 +150,7 @@ const askServer = () =>
 
 // ---- data
 const [from, to] = [ref(today()), ref(today())];
+untilToday(from, to);
 const daily = ref(false);
 const copyTable = () =>
   run("table", async () => {
@@ -188,29 +191,11 @@ const exportCats = () =>
     await api.exportCategories(path);
     toast(t("set.cats.exported"));
   });
-function catsText(r: CategoryImport): string {
-  const items = [r.apps ? tn("common.nApps", r.apps) : "", r.sites ? tn("common.nSites", r.sites) : ""].filter(Boolean);
-  return [
-    r.categories && tn("set.cats.new", r.categories),
-    r.rules && tn("set.cats.rules", r.rules),
-    items.length && t("set.cats.sort", { what: items.length > 1 ? t("set.cats.both", { a: items[0], b: items[1] }) : items[0] }),
-    r.mappedSites && tn("set.cats.mapped", r.mappedSites),
-    r.kept && tn("set.cats.kept", r.kept),
-    r.skippedRules && tn("set.cats.skipped", r.skippedRules),
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
 const importCats = () =>
   run("cats", async () => {
     const path = await open({ filters: FILES, multiple: false });
     if (typeof path !== "string") return;
-    const r = await api.importCategories(path, true);
-    if (!(r.categories || r.rules || r.apps || r.sites || r.mappedSites)) return toast(t("set.cats.nothing"));
-    if (!(await confirm(t("set.cats.ask"), catsText(r), { ok: t("common.import") }))) return;
-    await api.importCategories(path, false);
-    await loadCategories();
-    toast(t("set.cats.imported"));
+    await importCategoryFile(path);
   });
 /** The editor of 2.x: rules by name, address and window title. */
 const editing = shallowRef<{ kind: "app" | "web"; value: Category | WebCategory } | null>(null);

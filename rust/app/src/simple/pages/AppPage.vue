@@ -13,7 +13,7 @@ import { appRow, catsOf, latest, onOutside, own, type Series } from "../data";
 import { categoryItems, editAlias, openFolder, setIgnored, setWhite } from "../menus";
 import { ask, done, openMenu, say, wrong } from "../msg";
 import { onF5 } from "../page";
-import { usePeriod } from "../period";
+import { untilToday, usePeriod } from "../period";
 import { askDays, dur } from "../text";
 import Btn from "../ui/Btn.vue";
 import Columns from "../ui/Columns.vue";
@@ -61,6 +61,7 @@ function loadChart() {
   );
 }
 const month = ref(today());
+untilToday(month);
 const days = shallowRef<{ month: Date; by: Map<string, number>; sum: number; all: number; back: number; best: { day: string; secs: number } | null } | null>(null);
 async function loadMonth() {
   const m = month.value;

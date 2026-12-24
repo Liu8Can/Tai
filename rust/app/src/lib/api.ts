@@ -822,6 +822,8 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
 /** Bumped when records were deleted, apps merged, apps / websites moved to another category or the day starts at another
  *  hour: numbers of past days change then, which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
 export const dataGen = ref(0);
+/** How many of those were new apps and websites that Tai sorted by itself while recording. */
+export const sortedGen = ref(0);
 async function change<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const r = await call<T>(cmd, args);
   dataGen.value++;

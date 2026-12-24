@@ -1825,7 +1825,7 @@
   "resort.none": "Nothing to change",
   "resort.note.copy": "Tai first makes a full copy of the database in Data\\backup.",
   "resort.note.past": "Past charts will show the new categories too. Recorded times do not change.",
-  "resort.note.undo": "You can undo this in Settings and on the category page, until you sort everything again.",
+  "resort.note.undo": "You can undo this in Settings, until you sort everything again.",
   "resort.own.dropped": "The merged category keeps the reminders of one side. This one is deleted",
   "resort.own.folder": "Folder",
   "resort.own.off": "off",

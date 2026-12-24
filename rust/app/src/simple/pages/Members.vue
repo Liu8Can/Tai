@@ -19,7 +19,8 @@ const props = defineProps<{ kind: string; id: string }>();
 const router = useRouter();
 const kind: Kind = props.kind === "site" ? "site" : "app";
 const id = Number(props.id);
-const name = catsOf(kind).find((c) => c.id === id)?.name ?? "";
+/** Renamed or removed by 重新整理全部 and 撤销 in the settings, while this page waits below them. */
+const cat = computed(() => catsOf(kind).find((c) => c.id === id));
 
 /** With the description, never the alias, as in 1.x. */
 interface Member extends Choice { in: boolean; app?: App; site?: WebSite }
@@ -59,6 +60,7 @@ function find(c: Choice, key: string) {
 }
 async function finish(on: Set<number>) {
   picking.value = false;
+  if (!cat.value) return;
   const l = choices.value;
   const [add, out] = [l.filter((m) => !m.in && on.has(m.id)), l.filter((m) => m.in && !on.has(m.id))].map((x) => x.map((m) => m.id));
   try {
@@ -82,10 +84,10 @@ const count = computed(() => members.value?.length ?? 0);
 
 <template>
   <div class="o-p o-fill">
-    <div class="o-row o-h1 h"><span>{{ t(kind === "app" ? "remind.kind.category" : "remind.kind.siteCategory") }}</span><Ico n="ChevronRightMed" :size="12" class="ar" /><span class="o-one">{{ name }}</span></div>
+    <div class="o-row o-h1 h"><span>{{ t(kind === "app" ? "remind.kind.category" : "remind.kind.siteCategory") }}</span><Ico n="ChevronRightMed" :size="12" class="ar" /><span class="o-one">{{ cat?.name }}</span></div>
     <div class="top">
       <span>{{ t(kind === "app" ? "simple.member.apps" : "simple.member.sites") }}</span>
-      <Btn :width="150" @click="choose">{{ t("simple.choose") }}</Btn>
+      <Btn v-if="cat" :width="150" @click="choose">{{ t("simple.choose") }}</Btn>
     </div>
     <Empty v-if="members && !count" class="none" />
     <Rows v-else-if="members" class="all" :items="members" :h="69">

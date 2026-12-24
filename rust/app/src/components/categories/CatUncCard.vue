@@ -116,10 +116,10 @@ function toggle(r: Row, on: boolean) {
 watch(
   () => [props.page, props.hints],
   () => {
-    // keep the selection only for rows that are still uncategorised
-    const keep = new Set([...usedRows.value, ...recentRows.value, ...allRows.value].map((r) => r.key));
-    const m = new Map([...selected.value].filter(([k]) => keep.has(k)));
-    if (m.size !== selected.value.size) selected.value = m;
+    if (!selected.value.size) return;
+    // keep only what is still uncategorised, with the times of now: they change with the working hours
+    const now = new Map([...allRows.value, ...recentRows.value, ...usedRows.value].map((r) => [r.key, r]));
+    selected.value = new Map([...selected.value.keys()].flatMap((k) => (now.has(k) ? [[k, now.get(k)!] as const] : [])));
   },
 );
 

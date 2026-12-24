@@ -1,7 +1,7 @@
 // What the pages of 极简 read, in the shapes that the charts and lists of 1.x take.
 import { onScopeDispose, watch } from "vue";
 import { t } from "../i18n";
-import { api, dataGen, type App, type AppUsage, type CatalogKind, type CategoryBucket, type SiteUsage, type WebSite } from "../lib/api";
+import { api, dataGen, sortedGen, type App, type AppUsage, type CatalogKind, type CategoryBucket, type SiteUsage, type WebSite } from "../lib/api";
 import { displayName, siteName } from "../lib/actions";
 import { fail, state } from "../lib/store";
 import { ymd, type Range } from "../lib/time";
@@ -105,9 +105,10 @@ export async function own<T>(change: () => Promise<T>): Promise<T> {
     busy--;
   }
 }
-/** The pages of 1.x do not refresh by themselves. What the dialogs of 2.x change (merging, importing, clearing) has to show. */
+/** The pages of 1.x do not refresh by themselves. What the dialogs of 2.x change (merging, importing, clearing) has to show;
+ *  what is sorted by itself while recording does not. */
 export function onOutside(reload: () => void) {
-  watch(dataGen, () => busy || reload());
+  watch(() => dataGen.value - sortedGen.value, () => busy || reload());
 }
 
 /** In a random order, like the cards of 更多 in 1.x. */

@@ -95,7 +95,7 @@
 
 **怎么切换**：第一次打开 2.7.0 或更新的版本时会问你用「1.x 风格」还是「完整」，以后随时能换：「完整」里是 设置 → 外观 → 界面，「1.x 风格」里是 设置 → 更多 → 界面。两种界面用的是同一份数据，换来换去不会丢东西。
 
-**和「完整」的区别**：洞察、时段热力、窗口明细和多套配色只在「完整」里有；「1.x 风格」和以前一样，可以选一个主题色。记录、提醒、备份和深色模式两边都有，1.x 没有的设置都放在「1.x 风格」的 设置 → 更多 里。
+**和「完整」的区别**：洞察、时段热力、时间线、分类只看工作时间、窗口明细和多套配色只在「完整」里有；「1.x 风格」和以前一样，可以选一个主题色。记录、提醒、备份和深色模式两边都有，1.x 没有的设置都放在「1.x 风格」的 设置 → 更多 里。
 
 ## 功能
 
@@ -199,7 +199,7 @@ winget 还在准备中，暂时不能用它安装。
 - [Rust](https://www.rust-lang.org/tools/install)：版本由 `rust/rust-toolchain.toml` 固定，rustup 会自动安装
 - [Node.js](https://nodejs.org/) 20.19+ 或 22.12+
 - Microsoft C++ 生成工具和 WebView2，参考 [Tauri 环境准备](https://tauri.app/start/prerequisites/)
-- Tauri CLI（可选）：`cargo install tauri-cli --version "^2" --locked`；不装的话把下面的 `cargo tauri` 换成 `npm run tauri`
+- Tauri CLI（可选）：`cargo install tauri-cli --version 2.13.1 --locked`（更旧的版本不认识安装程序的部分设置）；不装的话把下面的 `cargo tauri` 换成 `npm run tauri`
 
 ### 克隆项目
 

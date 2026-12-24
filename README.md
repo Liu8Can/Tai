@@ -95,7 +95,7 @@ If you do not want that many charts on one screen, use “1.x style” (called �
 
 **How to switch**: Tai asks once whether you want “1.x style” or “Full”, when you first open version 2.7.0 or later. Change it at any time: in “Full” under Settings → Appearance → Layout, in “1.x style” under Settings → More → Layout. Both use the same data, so nothing gets lost.
 
-**What only “Full” has**: insights, the hours heat map, the windows of an app and the color themes. “1.x style” lets you pick one accent color, as Tai 1.x did. Tracking, reminders, backups and dark mode are in both. Settings that Tai 1.x did not have are under Settings → More in “1.x style”.
+**What only “Full” has**: insights, the hours heat map, the timeline, counting only your working hours, the windows of an app and the color themes. “1.x style” lets you pick one accent color, as Tai 1.x did. Tracking, reminders, backups and dark mode are in both. Settings that Tai 1.x did not have are under Settings → More in “1.x style”.
 
 ## Features
 
@@ -199,7 +199,7 @@ Settings → Data → Categories exports the categories, their rules and what is
 - [Rust](https://www.rust-lang.org/tools/install): the version is set in `rust/rust-toolchain.toml`, rustup installs it by itself
 - [Node.js](https://nodejs.org/) 20.19+ or 22.12+
 - Microsoft C++ Build Tools and WebView2, see the [Tauri prerequisites](https://tauri.app/start/prerequisites/)
-- Tauri CLI (optional): `cargo install tauri-cli --version "^2" --locked`. Without it, use `npm run tauri` in place of `cargo tauri` below
+- Tauri CLI (optional): `cargo install tauri-cli --version 2.13.1 --locked` (older versions do not know all settings of the installer). Without it, use `npm run tauri` in place of `cargo tauri` below
 
 ### Get the code
 

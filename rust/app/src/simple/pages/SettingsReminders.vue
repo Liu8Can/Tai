@@ -2,7 +2,7 @@
 // 提醒 (2.x): one row for each, as in components/settings/ReminderRules.vue.
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { t } from "../../i18n";
-import { api, type Reminder, type ReminderInfo } from "../../lib/api";
+import { api, dataGen, type Reminder, type ReminderInfo } from "../../lib/api";
 import { kindLabel, openReminder } from "../../lib/reminders";
 import { fail } from "../../lib/store";
 import { confirm } from "../../lib/ui";
@@ -26,7 +26,8 @@ async function load() {
     // logged by the backend; the rows show the stored name
   }
 }
-watch(() => rules.value.map((r) => r.Id).join(), load, { immediate: true });
+// their categories and times: 重新整理全部 and 一天从几点开始 on the same page change them
+watch(() => [rules.value.map((r) => r.Id).join(), dataGen.value], load, { immediate: true });
 onMounted(() => window.addEventListener("focus", load));
 onBeforeUnmount(() => window.removeEventListener("focus", load));
 const nameOf = (r: Reminder) => infos.value.get(r.Id)?.name || r.Name;

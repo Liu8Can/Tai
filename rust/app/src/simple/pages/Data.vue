@@ -6,6 +6,7 @@ import { t } from "../../i18n";
 import { rangeOf, today } from "../../lib/time";
 import { latest, onOutside, usage, type Kind, type Row } from "../data";
 import { rowMenu } from "../menus";
+import { untilToday } from "../period";
 import DateSel from "../ui/DateSel.vue";
 import List from "../ui/List.vue";
 import Pick from "../ui/Pick.vue";
@@ -17,6 +18,7 @@ const kind = ref<Kind>("app");
 const tab = ref(0);
 // every tab keeps its own date and what was read for it
 const parts = TYPES.map((type) => ({ type, date: ref(today()), rows: shallowRef<Row[] | null>(null), read: latest(), used: false }));
+untilToday(...parts.map((p) => p.date));
 function load(i: number) {
   const p = parts[i];
   p.used = true;

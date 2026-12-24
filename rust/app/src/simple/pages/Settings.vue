@@ -14,6 +14,7 @@ import { checkNow, openUpdate } from "../../lib/update";
 import { accent } from "../color";
 import { useConfig } from "../config";
 import { ask, done, wrong } from "../msg";
+import { untilToday } from "../period";
 import { askDays } from "../text";
 import Btn from "../ui/Btn.vue";
 import ColorPick from "../ui/ColorPick.vue";
@@ -57,6 +58,7 @@ const color = computed({ get: () => accent(cfg.value.General.ThemeColor, state.d
 // ---- 数据
 const now = today();
 const [delFrom, delTo, outFrom, outTo] = [ref(now), ref(now), ref(now), ref(now)];
+untilToday(delFrom, delTo, outFrom, outTo);
 const busy = ref(false);
 /** First and last day; false when the months are the wrong way round. */
 function span(from: Date, to: Date): [string, string] | false {
