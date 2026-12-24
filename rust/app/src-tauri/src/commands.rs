@@ -99,6 +99,18 @@ pub fn set_live(app: AppHandle, patch: LivePatch) -> R<Live> {
     crate::update_live(&app, &patch).map_err(e("set_live"))
 }
 
+/// The hour the day starts at now. The settings can name another one, when working out the days failed at the start.
+#[tauri::command]
+pub fn day_start() -> u32 {
+    tai_core::timeutil::day_start()
+}
+
+/// 设置 › 行为 › 一天从几点开始. Works out all days again, so it can take a moment. [`save_config`] leaves the hour alone.
+#[tauri::command(async)]
+pub fn set_day_start(app: AppHandle, hour: u32) -> R<u32> {
+    crate::update_day_start(&app, hour).map_err(e("set_day_start"))
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReminderState {

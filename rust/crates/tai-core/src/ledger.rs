@@ -19,7 +19,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::models::DateRange;
 use crate::store::{DAY_CAP, HOUR_CAP};
-use crate::timeutil::clock_bounds;
+use crate::timeutil::{clock_bounds, day_start};
 
 /// Tells this installation from others: a hash (FNV-1a, 64 bit) of the Windows installation, the computer's name and
 /// the data folder `root`. A copied folder and a cloned disk with a new name get another one.
@@ -185,25 +185,101 @@ impl Items<'_> {
 /// Mark the slots of `items` in `r` as cleared: nothing of what the sources gave is left, what they reported stays.
 /// Part of every clear, in the same transaction. Returns the changed rows.
 pub(crate) fn clear_ledger(tx: &Connection, items: Items, r: DateRange) -> Result<usize> {
-    let slots = r.map(|(a, b)| format!(" AND Slot>={} AND Slot<={}", day_slot(a), day_slot(b) + 99)).unwrap_or_default();
+    let range = |lo: u32, hi: u32| format!(" AND Slot>={lo} AND Slot<={hi}");
     let mut n = 0;
     for k in SLOT_KINDS {
         if let Some(cond) = items.sql(k.of, "ItemID") {
+            let slots = r.map(|(a, b)| {
+                let (lo, hi) = clock_bounds(a, b);
+                if k.id == DAILY { range(day_slot(a), day_slot(b)) } else { range(day_slot(lo.date()) + lo.hour(), day_slot(hi.date()) + hi.hour()) }
+            });
+            let slots = slots.unwrap_or_default();
             n += tx.execute(&format!("UPDATE ImportSlotModels SET Given=0 WHERE Kind={} AND {cond}{slots} AND Given<>0", k.id), [])?;
         }
     }
     Ok(n)
 }
 
+/// The calendar days at both ends of a cleared range of days that do not start at midnight: only a part of them goes.
+struct EdgeDays {
+    cond: String,
+    first: NaiveDate,
+    /// The day after the range: its first hours are cleared.
+    last: NaiveDate,
+    /// `(app, day row before, what it has beyond its hours)` of the two days.
+    had: [HashMap<i64, (i64, i64)>; 2],
+}
+
+impl EdgeDays {
+    /// Before anything is deleted.
+    fn read(tx: &Connection, cond: String, (a, b): (NaiveDate, NaiveDate)) -> Result<Self> {
+        let last = clock_bounds(a, b).1.date();
+        let mut out = Self { cond, first: a, last, had: Default::default() };
+        for i in 0..2 {
+            let day = [a, last][i];
+            let (days, hours) = (out.sums(tx, &SLOT_KINDS[1], day)?, out.sums(tx, &SLOT_KINDS[0], day)?);
+            out.had[i] = days.into_iter().map(|(app, v)| (app, (v, (v - hours.get(&app).copied().unwrap_or(0)).max(0)))).collect();
+        }
+        Ok(out)
+    }
+
+    /// Seconds per app on a calendar day.
+    fn sums(&self, tx: &Connection, k: &SlotKind, day: NaiveDate) -> Result<HashMap<i64, i64>> {
+        let (cond, SlotKind { table, time, cap, .. }) = (&self.cond, k);
+        let v = tx
+            .prepare(&format!(
+                "SELECT AppModelID, SUM(t) FROM (SELECT AppModelID, MIN(SUM(COALESCE(Time,0)),{cap}) t FROM {table}
+                 WHERE {cond} AND {time}>='{day} 00:00:00' AND {time}<='{day} 23:59:59' GROUP BY AppModelID, {time}) GROUP BY AppModelID"
+            ))?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(v)
+    }
+
+    /// Condition on the day table: every day that is touched.
+    fn range_sql(&self) -> String {
+        format!(" AND Date>='{} 00:00:00' AND Date<='{} 23:59:59'", self.first, self.last)
+    }
+
+    /// After the hours and the day rows are gone: what is left of the two days. What a day has beyond its hours belongs to
+    /// the day that starts on it, so it goes with the first day and stays on the last. No row gets longer.
+    fn write(&self, tx: &Connection) -> Result<()> {
+        for i in 0..2 {
+            let day = [self.first, self.last][i];
+            let left = self.sums(tx, &SLOT_KINDS[0], day)?;
+            for (app, (old, rest)) in &self.had[i] {
+                let keep = left.get(app).copied().unwrap_or(0) + if i == 1 { *rest } else { 0 };
+                let secs = keep.min(*old);
+                if secs > 0 {
+                    tx.execute("INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES (?1,?2,?3)", params![format!("{day} 00:00:00"), secs, app])?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Delete the time of `items` in `r` from every time table, with its window titles and timeline, and mark it in the ledger.
 /// Returns the deleted rows per table. The stored totals (`TotalTime`, `Duration`) are the caller's.
 pub(crate) fn clear_slots(tx: &Connection, items: Items, r: DateRange) -> Result<Vec<(&'static str, usize)>> {
     let mut out = Vec::new();
+    let apps = items.sql(SlotItem::App, "AppModelID");
+    let edges = match (r, &apps) {
+        (Some((a, b)), Some(cond)) if day_start() > 0 && a <= b => Some(EdgeDays::read(tx, cond.clone(), (a, b))?),
+        _ => None,
+    };
     for k in SLOT_KINDS {
         if let Some(cond) = items.sql(k.of, k.item) {
-            let n = tx.execute(&format!("DELETE FROM {} WHERE {cond}{}", k.table, range_sql(k.time, r)), [])?;
+            let range = edges.as_ref().filter(|_| k.id == DAILY).map_or_else(|| range_sql(k.time, r), EdgeDays::range_sql);
+            let n = tx.execute(&format!("DELETE FROM {} WHERE {cond}{range}", k.table), [])?;
             out.push((k.table, n));
         }
+    }
+    if let Some(e) = &edges {
+        e.write(tx)?;
+    }
+    if let Some(cond) = &apps {
+        crate::usage_days::refresh(tx, &format!(" AND {cond}"), edges.as_ref().map(|e| (e.first, e.last)))?;
     }
     if let Some(n) = crate::title_store::clear_title_rows(tx, items, r)? {
         out.push(("TitleHourLogModels", n));

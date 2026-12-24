@@ -108,11 +108,12 @@ async function catalog(ui) {
 async function detail(ui) {
   const m = await ui.load('lib/detail.ts');
   const { t } = await ui.load('i18n/index.ts');
+  const { hourWord } = await ui.load('i18n/fmt.ts');
   const { prevName, prevRef } = await ui.load('lib/period.ts');
   put('detail.words', { verb: [m.verb('app'), m.verb('site')], item: [t('common.app'), t('common.site')], note: m.usualNote(), runs: m.runBins(), urls: m.urlBins() });
   for (const s of LENGTHS) put(`detail.dur/${s}`, [m.dur(s), m.dur(s, true)]);
   for (const d of ['2026-12-13', '2025-06-27']) put(`detail.day/${d}`, [m.md(d), m.ymdShort(d), m.weekday(d)]);
-  put('detail.hourWord', [6, 12, 23, 24, 25, 30].map((h) => m.hourWord(h)));
+  put('detail.hourWord', [6, 12, 23, 24, 25, 30].map((h) => hourWord(h)));
   for (const k of ['2026-12-16 13', '2026-12-15 23', '2026-12-13 08', '2026-12-02 08', '2025-06-27 08']) put(`detail.relHour/${k}`, m.relHour(k));
   for (const [k, s] of sels) {
     put(`detail.period/${k}`, [m.periodShort(s), prevName(prevRef(s, 'detail'))]);
@@ -370,7 +371,6 @@ async function overview(ui) {
     const { noun, prev } = f.wordsOf(r);
     put(`fmt.range/${k}`, [{ noun, prev }, f.weekTitle(r), f.rangeTitle(r)]);
   }
-  put('fmt.spanText', [f.spanText({ first: 8, last: 24 }), f.spanText({ first: 9, last: 26 }), f.spanText({ first: 9.4, last: 22.6 }, true)]);
   put('fmt.moreLess', [f.moreLess(H, H), f.moreLess(3 * H, H), f.moreLess(H, 3 * H)]);
   put('fmt.delta', [f.deltaOf(H, null), f.deltaOf(H, H), f.deltaOf(2 * H, H), f.deltaOf(H, 2 * H), f.deltaOf(30 * H, H), f.signedDur(-1200), f.signedDur(4320)]);
   put('fmt.siteLabel', [f.siteLabel({}), f.siteLabel({ title: '0 127', domain: '127.0.0.1:5173' }), f.siteLabel({ title: 'Signin Ap-northeast-1', domain: 'ap-northeast-1.signin.aws.amazon.com' }), f.siteLabel({ title: '知乎', domain: 'zhihu.com' })]);
@@ -386,7 +386,6 @@ async function insights(ui, back) {
   const m = await ui.load('components/overview/insights.ts');
   const L = await ui.load('components/overview/load.ts');
   const { rangeFor, sd } = await ui.load('components/overview/data.ts');
-  const { MIN_HOUR_SEC } = await ui.load('components/overview/fmt.ts');
   const { clockWord } = await ui.load('i18n/fmt.ts');
 
   put('insights.clockWord', Array.from({ length: 30 }, (_, h) => clockWord(h)));
@@ -394,10 +393,6 @@ async function insights(ui, back) {
   put('insights.frac', [0.03, 0.25, 0.54, 0.75, 0.9].map((n) => m.frac(n)));
   for (const p of PAIRS) put(`insights.vs/${pairName(p)}`, ['usual', 'weeks', 'weeksNow', 'before'].map((id) => m.vs(...p, { id })));
 
-  const firstHourOf = (day, hours) => {
-    const i = (hours.get(day) ?? []).findIndex((v, k) => k >= 5 && v >= MIN_HOUR_SEC);
-    return i < 0 ? null : i;
-  };
   const wordings = new Set();
   const names = [...back.apps.map((a) => a.alias || a.description.trim() || a.name), ...back.sites.map((s) => s.alias || s.title)].sort((a, b) => b.length - a.length);
   const shape = (texts) => names.reduce((s, n) => s.replaceAll(n, 'X'), JSON.stringify(texts)).replace(/\d+(\.\d+)?/g, '0');
@@ -410,7 +405,7 @@ async function insights(ui, back) {
     L.clearCaches();
     const r = rangeFor(mode, D(a), e ? D(e) : null);
     const b = await L.loadBento(r, true);
-    const x = await L.loadInsightExtra(r, b, true, firstHourOf);
+    const x = await L.loadInsightExtra(r, b, true);
     const res = m.buildInsights({ r, b, x, now, webEnabled: true }, 400);
     const head = [res.basis, res.young, ...res.groups.map((g) => g.label)];
     if (!heads.has(JSON.stringify(head))) {

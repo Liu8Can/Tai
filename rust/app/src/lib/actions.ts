@@ -1,7 +1,8 @@
 // Context-menu actions shared by lists and detail pages.
 import type { Router } from "vue-router";
 import { t, tn } from "../i18n";
-import { dateRange } from "../i18n/fmt";
+import { dateRange, hourText } from "../i18n/fmt";
+import { dayStart } from "./dayStart";
 import { api, type App, type ClearScope, type WebSite } from "./api";
 import { periodShort } from "./detail";
 import { state, toast, toastAction, fail, loadSiteAppCats, saveConfig } from "./store";
@@ -140,8 +141,15 @@ const scopeOf = (sel?: Sel): ClearScope => {
 };
 /** Whole minutes, rounded like on the detail pages. */
 const about = (s: number) => dur(s < 60 ? s : Math.round(s / 60) * 60);
+/** What a range of days means when they do not start at midnight, behind `text`. */
+export function withDayStart(text: string): string {
+  if (!dayStart.value) return text;
+  const b = t("set.clear.dayStart", { at: hourText(0) });
+  return text ? t("common.sentences", { a: text, b }) : b;
+}
 /** Ask, saying how much goes. `more`: a sentence about what goes along. */
 function askClear(name: string, scope: ClearScope, seconds: number, more: string): Promise<boolean> {
+  if (scope.kind === "range") more = withDayStart(more);
   const p = { name, dur: about(seconds) };
   const what =
     scope.kind === "all"

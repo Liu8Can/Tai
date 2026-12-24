@@ -2,9 +2,9 @@
 // dividers) or the hour-grouped feed (day header → hour header → rows, like the old 网站 page's history feed).
 import type { WebHistoryRow } from "../../lib/insights";
 import { t } from "../../i18n";
-import { dateText } from "../../i18n/fmt";
+import { dateText, hourSpan, onDay } from "../../i18n/fmt";
 import { lastUsedBucket, normText, type CatalogItem } from "../../lib/catalog";
-import { dayTitle, pad2 } from "../web/webUtil";
+import { dayTitle } from "../web/webUtil";
 
 export type Entry =
   /** `prior`: a day before the selected single day (the feed keeps going like a browser history) */
@@ -82,7 +82,7 @@ export function groupByHour(
       dayE.n = dayIds.size;
     }
     const hh = Number(h.slice(11, 13));
-    out.push({ k: "hour", key: "h" + h, label: `${pad2(hh)}:00 – ${pad2(hh + 1)}:00`, n: j - i, secs, partial: opt.partialLast && j === list.length });
+    out.push({ k: "hour", key: "h" + h, label: onDay(hh, hourSpan(hh)), n: j - i, secs, partial: opt.partialLast && j === list.length });
     for (const g of grp) out.push(g.e);
     i = j;
   }

@@ -16,12 +16,13 @@ use chrono::{Local, NaiveDate, NaiveDateTime, Timelike};
 use rusqlite::{params, Connection};
 use serde::Serialize;
 
-use crate::catalog::{app_hours, id_list};
+use crate::catalog::{app_clock_hours, id_list};
 use crate::db::Db;
 use crate::filter::process_key;
 use crate::ledger::{day_slot, slot_text};
 use crate::rules::{has_word, wild};
 use crate::site_share::{day_end, fold_days, midnight, BrowserTaken, HourMove, Part, DIRECT_DAYS};
+use crate::timeutil::{clock_time, usage_time};
 use crate::title_store::fit_hour;
 use crate::titles::TITLE_MAX_CHARS;
 use crate::web_insights::is_browser_process;
@@ -177,7 +178,7 @@ fn read_moves(c: &Connection, rules: &TitleRules, apps: &BTreeMap<i64, Ruled>, l
         .collect::<rusqlite::Result<_>>()?;
     let (Some(first), Some(last)) = (titles.iter().map(|t| t.1).min(), titles.iter().map(|t| t.1).max()) else { return Ok(Vec::new()) };
     let mut have: HashMap<(i64, u32), i64> = HashMap::new();
-    for (app, t, v) in app_hours(c, &slot_text(first), &slot_text(last), Some(&ids))? {
+    for (app, t, v) in app_clock_hours(c, &slot_text(first), &slot_text(last), &ids)? {
         *have.entry((app, slot(t))).or_default() += v;
     }
     let mut out = Vec::new();
@@ -270,13 +271,15 @@ fn check_category(c: &Connection, id: i64) -> Result<()> {
 pub(crate) type WindowCounts = BTreeMap<(i64, i64), i64>;
 
 impl Db {
-    /// Moves by rules in each clock hour of `[lo, hi]`, by app, oldest first. Without a rule this reads one small table.
+    /// Moves by rules in each hour of `[lo, hi]` (usage time), by app, oldest first. Without a rule this reads one small
+    /// table. Titles are stored by the clock, and so is the memo.
     pub(crate) fn window_moves(&self, c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime) -> Result<Vec<HourMove>> {
         let rules = TitleRules::load(c)?;
         let apps = ruled_apps(c, &rules)?;
         if apps.is_empty() || hi < lo {
             return Ok(Vec::new());
         }
+        let (lo, hi) = (clock_time(lo), clock_time(hi));
         let today = Local::now().date_naive();
         let (first, last, now) = (slot(lo), slot(hi), day_slot(today));
         let mut all: Vec<TitleMove> = Vec::new();
@@ -294,7 +297,7 @@ impl Db {
             .filter(|m| !hidden.contains(&m.app))
             .filter_map(|m| {
                 let from = apps.get(&m.app)?.category;
-                (from != m.cat).then_some(HourMove { hour: m.hour, app: m.app, part: Part::Title(m.cat), secs: m.secs, from, to: m.cat })
+                (from != m.cat).then_some(HourMove { hour: usage_time(m.hour), app: m.app, part: Part::Title(m.cat), secs: m.secs, from, to: m.cat })
             })
             .collect())
     }
@@ -374,7 +377,7 @@ impl Db {
             .collect::<rusqlite::Result<_>>()?;
         let (Some(first), Some(last)) = (titles.first(), titles.last()) else { return Ok((ids.len() as i64, 0)) };
         let mut have: HashMap<u32, i64> = HashMap::new();
-        for (_, t, v) in app_hours(&c, &slot_text(first.0), &slot_text(last.0), Some(&[app_id]))? {
+        for (_, t, v) in app_clock_hours(&c, &slot_text(first.0), &slot_text(last.0), &[app_id])? {
             *have.entry(slot(t)).or_default() += v;
         }
         let mut sum = 0;

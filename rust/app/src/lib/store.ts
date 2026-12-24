@@ -7,6 +7,7 @@ import { api, dataGen, isTauri, type BackupStatus, type Category, type Config, t
 import { backupWarning } from "./backup";
 import { errText } from "./err";
 import { logError } from "./errlog";
+import { dayStart } from "./dayStart";
 import { refreshDay, today, ymd } from "./time";
 import { SKIN_VARIANTS, effectiveSkin } from "./skins";
 import { langs, setLang, t as tx } from "../i18n";
@@ -110,10 +111,11 @@ export async function saveConfig(c: Config) {
   // `c` can be older than the notice about what is recorded; the shell keeps it as well.
   if (before?.Behavior.IsTitleNoticeShown) saved.Behavior.IsTitleNoticeShown = true;
   if (before?.Behavior.IsTimelineNoticeShown) saved.Behavior.IsTimelineNoticeShown = true;
-  // the shell takes these from `setLive` and `setUpdateCheck` only
+  // the shell takes these from `setLive`, `setUpdateCheck` and `setDayStart` only
   if (state.config) {
     saved.Live = state.config.Live;
     saved.General.CheckUpdateOnStart = state.config.General.CheckUpdateOnStart;
+    saved.Behavior.DayStartHour = state.config.Behavior.DayStartHour;
   }
   state.config = saved;
   if (c.General.Language !== before?.General.Language) await loadLanguage();
@@ -124,6 +126,19 @@ export async function setLive(patch: Partial<Live>) {
   try {
     const live = await api.setLive(patch);
     if (state.config) state.config.Live = live;
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** 设置 › 行为 › 一天从几点开始. Every number of every page changes. */
+export async function setDayStart(hour: number) {
+  try {
+    dayStart.value = await api.setDayStart(hour);
+    if (state.config) state.config.Behavior.DayStartHour = hour;
+    refreshDay();
+    dataGen.value++;
+    state.tick++;
   } catch (e) {
     fail(e);
   }
@@ -281,6 +296,9 @@ export async function boot() {
     dataGen.value++;
   });
   state.config = await api.config();
+  // before the first page: at 2 in the night it may still be yesterday
+  dayStart.value = await api.dayStart();
+  refreshDay();
   applyTheme();
   applyFont();
   applyCorners(state.config.General);

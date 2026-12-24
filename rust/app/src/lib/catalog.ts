@@ -11,6 +11,7 @@ import {
 } from "./api";
 import { t as tx, tn, type Key } from "../i18n";
 import { compareNames, dateText } from "../i18n/fmt";
+import { clockTime, usageNow } from "./dayStart";
 import { displayName, siteName } from "./actions";
 import { nonePrev, periodIn, periodName, periodRef, vsPrev } from "./period";
 import { addDays, dayShort, isLiveRange, parseYmd, previousRange, rangeOf, spanDays, today, weekStart, ymd, type Range, type Sel } from "./time";
@@ -129,7 +130,7 @@ export const tabKind = (t: CatalogTab): CatalogKind => (t === "apps" ? "app" : "
 /** Period, previous period and cut hour for `sel` (§2.4 "live-period comparison is cut at the current hour").
  *  day → the day before; week → the 7 days before (live: up to the same weekday); month → previous month (live: up to
  *  the same day of month); year → previous year (live: up to the same date); custom → the equal-length range before. */
-export function catalogRange(sel: Sel, now: Date = new Date()): CatalogRange {
+export function catalogRange(sel: Sel, now: Date = usageNow()): CatalogRange {
   const r = rangeOf(sel.period, sel.anchor, sel.end);
   const t = today();
   const live = isLiveRange(r);
@@ -421,7 +422,7 @@ export const scopeLabel = (sel: Sel) => periodName(periodRef(sel, "scope"));
 
 /** 最近使用 divider of the table (14 §13): 今天 · 昨天 · 前天 · 本周早些时候 · 上周 · 12 月 (this year's months) ·
  *  2025 年 (older). Consecutive rows sorted by last use fall into contiguous buckets. */
-export function lastUsedBucket(lastUsed: string, now: Date = new Date()): string {
+export function lastUsedBucket(lastUsed: string, now: Date = usageNow()): string {
   const t = parseYmd(lastUsed);
   const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const dd = Math.round((day0.getTime() - t.getTime()) / 86400000);
@@ -489,12 +490,12 @@ export function parseLastUsed(s: string): Date {
 
 /** 最近使用 cell: 刚刚 / 56 分钟前 / 2 小时前 / 昨天 / 前天 / 3 天前 / 12/8 / 2025/12/17.
  *  `recent` = today or yesterday (normal ink); older is muted. */
-export function lastUsedText(lastUsed: string, now: Date = new Date()): { text: string; recent: boolean } {
+export function lastUsedText(lastUsed: string, now: Date = usageNow()): { text: string; recent: boolean } {
   const t = parseLastUsed(lastUsed);
   const mins = (now.getTime() - t.getTime()) / 60000;
-  const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tDay = new Date(t.getFullYear(), t.getMonth(), t.getDate());
-  const dd = Math.round((day0.getTime() - tDay.getTime()) / 86400000);
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  // 2 this morning may count for yesterday, and still it is hours ago
+  const dd = Math.min(...[(d: Date) => d, clockTime].map((as) => Math.round((day(as(now)) - day(as(t))) / 86400000)));
   const recent = dd <= 1;
   if (mins < 2) return { text: tx("date.justNow"), recent };
   if (mins < 60) return { text: tx("date.minAgo", { n: Math.floor(mins) }), recent };
@@ -506,7 +507,7 @@ export function lastUsedText(lastUsed: string, now: Date = new Date()): { text: 
 }
 
 /** 第一次用 cell: `5/20` this year, else `2024/5/24`. */
-export const firstDayText = (day: string, now: Date = new Date()): string => dayShort(day, now);
+export const firstDayText = (day: string, now: Date = usageNow()): string => dayShort(day, now);
 
 /** 占比 cell: `20%` · `<1%` · `—` (under 30 s or no period total). */
 export function shareText(sec: number, periodTotal: number): string {

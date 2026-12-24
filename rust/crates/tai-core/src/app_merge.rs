@@ -22,7 +22,7 @@ use crate::db::Db;
 use crate::filter::process_key;
 use crate::ledger::{slot_of, slot_text, SlotItem, SlotKind, DAILY, SLOT_KINDS};
 use crate::models::App;
-use crate::store::{app_cols, row_app};
+use crate::store::row_app;
 use crate::title_store::{drop_unused, fit_hour, OTHER};
 use crate::web_insights::is_browser_process;
 
@@ -107,7 +107,7 @@ fn of_day(m: &Secs, slot: u32) -> i64 {
 }
 
 fn row(c: &Connection, id: i64) -> Result<App> {
-    c.query_row(&format!("SELECT {} FROM AppModels a WHERE a.ID=?1", app_cols("a")), [id], row_app).optional()?.ok_or_else(|| anyhow!("app {id} is not there"))
+    c.query_row("SELECT ID, Name, Alias, Description, File, CategoryID, IconFile, 0 FROM AppModels WHERE ID=?1", [id], row_app).optional()?.ok_or_else(|| anyhow!("app {id} is not there"))
 }
 
 /// What merging the app `s` into `t` would do.
@@ -298,6 +298,7 @@ impl Db {
         let tx = c.transaction()?;
         let p = allowed(plan(&tx, source, target)?)?;
         let out = write(&tx, p)?;
+        crate::usage_days::refresh(&tx, &format!(" AND AppModelID IN ({source},{target})"), None)?;
         tx.commit()?;
         // While the connection is locked: nobody may write in between.
         self.cleared.lock().moved(source, target);

@@ -436,7 +436,6 @@
 "fmt.range/custom/past": [{"noun":"这 9 天","prev":"前 9 天"},"12月1日–9日","12月1日 – 12月9日"],
 "fmt.range/custom/one-day": [{"noun":"这 1 天","prev":"前 1 天"},"12月3日–3日","12月3日 – 12月3日"],
 "fmt.range/custom/two-years": [{"noun":"这 365 天","prev":"前 365 天"},"2025年6月1日–5月31日","2025年6月1日 – 2026年5月31日"],
-"fmt.spanText": ["8–24 点","9–次日 2 点","约 9–23 点"],
 "fmt.moreLess": [{"dir":"flat","text":"差不多"},{"dir":"up","text":"多 2h"},{"dir":"down","text":"少 2h"}],
 "fmt.delta": [null,{"dir":"flat","text":"持平"},{"dir":"up","text":"+100%"},{"dir":"down","text":"−50%"},{"dir":"up","text":"+29h"},"−20m","+1h 12m"],
 "fmt.siteLabel": ["未知网站","127.0.0.1:5173","amazon.com","知乎"],

@@ -76,6 +76,7 @@ import { iconColor } from "../../lib/iconColor";
 import { fail, state, toast } from "../../lib/store";
 import { copyText, menu, openMenu } from "../../lib/ui";
 import { periodIn, periodRef, vsPrev } from "../../lib/period";
+import { usageNow } from "../../lib/dayStart";
 import { addDays, dur, parseYmd, selToQuery, spanDays, today, ymd, type Sel } from "../../lib/time";
 import Icon from "../Icon.vue";
 import { Button, Skeleton } from "../ui";
@@ -110,7 +111,7 @@ const tier = computed<"narrow" | "mid" | "wide">(() => (ww.value >= 1800 ? "wide
 const ls = reactive<ListState>(readListState(props.syncUrl ? route.query : {}));
 const kind = computed(() => tabKind(ls.tab));
 /** "56 分钟前" stays fresh; also moves the live 比上期 cut hour forward (the range key changes once an hour). */
-const now = ref(new Date());
+const now = ref(usageNow());
 const rng = computed<CatalogRange>(() => props.range ?? catalogRange(props.sel, now.value));
 
 /** The route this list lives on: never touch another page's URL (e.g. while navigating to /app/:id). */
@@ -315,7 +316,7 @@ watch(
 let clock: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
   load(false);
-  clock = setInterval(() => (now.value = new Date()), 60_000);
+  clock = setInterval(() => (now.value = usageNow()), 60_000);
 });
 
 // ------------------------------------------------------------------ pipeline: visible → 分类 → scope → search → sort

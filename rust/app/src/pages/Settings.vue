@@ -13,15 +13,17 @@ import { useRoute } from "vue-router";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { langs, t, tn } from "../i18n";
 import T from "../i18n/T";
-import { dateText } from "../i18n/fmt";
+import { clockText, dateText, hourText } from "../i18n/fmt";
 import { api, type AppInfo, type CategoryImport, type Config } from "../lib/api";
 import { UI_MODES, simple } from "../lib/mode";
-import { state, applySkin, fail, loadCategories, saveConfig, setLive, SYSTEM_FONT, toast } from "../lib/store";
+import { state, applySkin, fail, loadCategories, saveConfig, setDayStart, setLive, SYSTEM_FONT, toast } from "../lib/store";
 import { applyCorners, canSquircle, CORNER } from "../lib/corners";
 import { effectiveSkin, skinFullName } from "../lib/skins";
 import { confirm, copyText } from "../lib/ui";
 import { openLegacyImport } from "../lib/legacy";
 import { backupLine, everyText, fileSize } from "../lib/backup";
+import { withDayStart } from "../lib/actions";
+import { dayStart } from "../lib/dayStart";
 import { ymd, today, addDays, dur } from "../lib/time";
 import { Button, EmptyState, IconButton, Input, SearchInput, Segmented, Select, Skeleton, Slider, Switch, type SegOption, type SelectOption } from "../components/ui";
 import { durShort } from "../lib/charts";
@@ -163,6 +165,8 @@ const range = (n: number): SelectOption<number>[] => Array.from({ length: n }, (
 const FREQ = range(10); // C# GeneralModel Options "1..10" (stored as index 0–9)
 const MORE = range(30);
 const awayMinutes = computed<SelectOption<number>[]>(() => [1, 3, 5, 10, 15, 30].map((n) => ({ value: n, label: t("common.nMin", { n }) })));
+const dayStarts = computed<SelectOption<number>[]>(() => [0, 1, 2, 3, 4, 5, 6].map((h) => ({ value: h, label: clockText(h) })));
+const pickDayStart = (h: string | number | null) => setDayStart(Number(h)).then(() => void reloadUsage());
 
 const ZOOMS: SegOption<number>[] = [100, 110, 125].map((v) => ({ value: v, label: `${v}%` }));
 const uiModes = computed<SegOption[]>(() => UI_MODES.map((v) => ({ value: v, label: t(`mode.${v}`) })));
@@ -467,11 +471,16 @@ async function copyTable() {
     copyingTable.value = false;
   }
 }
+const exportNote = computed(() => {
+  if (!expDays.value) return t("set.range.invalid");
+  const note = tn("set.export.d", expDays.value);
+  return dayStart.value ? `${note} · ${t("set.export.dayStart", { at: hourText(0) })}` : note;
+});
 async function clearData() {
   if (clearStart.value > clearEnd.value) return toast(t("set.range.wrong"), "error");
   const ok = await confirm(
     t("set.clear"),
-    tn("set.clear.ask", clearDays.value, { a: dateText("date.iso", clearStart.value), b: dateText("date.iso", clearEnd.value) }),
+    withDayStart(tn("set.clear.ask", clearDays.value, { a: dateText("date.iso", clearStart.value), b: dateText("date.iso", clearEnd.value) })),
     { ok: t("common.clear"), danger: true },
   );
   if (!ok) return;
@@ -980,6 +989,11 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
             </template>
           </SettingRow>
           <BackgroundApps v-model="cfg.Behavior.BackgroundApps" />
+          <SettingRow icon="sunrise" :label="t('set.dayStart')" :description="t('set.dayStart.d')" :keywords="t('set.dayStart.kw')">
+            <template #control>
+              <Select :model-value="dayStart" :options="dayStarts" size="sm" :width="88" placement="bottom-end" @update:model-value="pickDayStart" />
+            </template>
+          </SettingRow>
           <SettingRow icon="filter" :label="t('set.hideIgnored')" :description="t('set.hideIgnored.d')" :keywords="t('set.hideIgnored.kw')">
             <template #control><Switch v-model="cfg.General.HideIgnoredInStats" size="sm" /></template>
           </SettingRow>
@@ -1139,7 +1153,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
           </template>
           <SettingRow icon="download" :label="t('set.export')" :keywords="t('set.export.kw')">
             <template #description>
-              <span class="tnum">{{ expDays ? tn("set.export.d", expDays) : t("set.range.invalid") }}</span>
+              <span class="tnum">{{ exportNote }}</span>
             </template>
             <template #control>
               <DateRange v-model:start="expStart" v-model:end="expEnd">

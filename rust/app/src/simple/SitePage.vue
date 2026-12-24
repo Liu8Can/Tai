@@ -3,7 +3,7 @@
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t, tn } from "../i18n";
-import { dateText } from "../i18n/fmt";
+import { dateText, timeWord } from "../i18n/fmt";
 import { api, type PageVisit } from "../lib/api";
 import { catalogRange } from "../lib/catalog";
 import { catInfos } from "../lib/categories";
@@ -49,7 +49,7 @@ const { data: visits, busy, reload: reloadVisits } = useData(
 );
 const cleared = () => Promise.all([time.value?.reload(), reloadVisits()]);
 /** Records are kept by the hour. */
-const when = (v: PageVisit) => `${dateText("date.mdw", v.logTime.slice(0, 10))} ${v.logTime.slice(11, 13)}:00`;
+const when = (v: PageVisit) => `${dateText("date.mdw", v.logTime.slice(0, 10))} ${timeWord(+v.logTime.slice(11, 13))}`;
 const openPage = (v: PageVisit) => void api.openUrl(v.url).catch(fail);
 function menu(ev: MouseEvent, v: PageVisit) {
   const copy = (s: string) => copyText(s).then(() => toast(t("common.copied")), fail);

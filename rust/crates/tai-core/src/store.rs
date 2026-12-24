@@ -20,7 +20,8 @@ use crate::ledger::{clear_slots, id_csv, rows_text, Items};
 use crate::models::*;
 use crate::rules::{category_for, RuleKind};
 use crate::site_share::moved;
-use crate::timeutil::{day_floor, split_days, split_hours};
+use crate::timeutil::{clock_bounds, day_floor, split_days, split_hours};
+use crate::usage_days::{usage_in, usage_sql};
 
 /// `(bucket time, app, seconds)` rows for export.
 pub type ExportRow = (String, App, i64);
@@ -51,6 +52,8 @@ pub(crate) fn row_app(r: &Row) -> rusqlite::Result<App> {
 
 /// The 8 columns [`row_app`] reads, for `AppModels` aliased as `alias`.
 ///
+/// Only for the connection of a [`Db`], like [`merged_days`]: others have no `UsageDays`.
+///
 /// `TotalTime` is derived from the daily rows instead of the stored column: the C# app
 /// overwrote that column from a cache loaded at startup whenever it refreshed an app's
 /// icon/description, so on long-lived databases it lags far behind (on a 2.5-year real
@@ -58,7 +61,7 @@ pub(crate) fn row_app(r: &Row) -> rusqlite::Result<App> {
 pub(crate) fn app_cols(alias: &str) -> String {
     format!(
         "{a}.ID, {a}.Name, {a}.Alias, {a}.Description, {a}.File, {a}.CategoryID, {a}.IconFile, \
-         (SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(dl.Time,0)), {DAY_CAP}) x FROM DailyLogModels dl \
+         (SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(dl.Time,0)), {DAY_CAP}) x FROM UsageDays dl \
           WHERE dl.AppModelID = {a}.ID GROUP BY dl.Date))",
         a = alias
     )
@@ -69,10 +72,10 @@ pub(crate) fn app_cols(alias: &str) -> String {
 /// The writer caps each app-day at 86400 s ([`upsert_capped`]), but 1.x wrote duplicate / oversized day rows
 /// (issue #375: "设置" with 10000 h in one month); reads apply the same cap so imported data cannot show more than
 /// 24 h per app per day. `extra` is an additional `AND` condition applied before grouping. Same shape as
-/// [`merged_hours`].
+/// [`merged_hours`]. The days are those of [`crate::usage_days`].
 pub(crate) fn merged_days(extra: &str) -> String {
     format!(
-        "SELECT Date, AppModelID, MIN(SUM(COALESCE(Time,0)), {DAY_CAP}) AS Time FROM DailyLogModels \
+        "SELECT Date, AppModelID, MIN(SUM(COALESCE(Time,0)), {DAY_CAP}) AS Time FROM UsageDays \
          WHERE Date >= ?1 AND Date <= ?2 {extra} GROUP BY Date, AppModelID"
     )
 }
@@ -98,10 +101,21 @@ pub(crate) type StatsMemo = ((u64, u64), Arc<HashSet<i64>>);
 /// thread pool); they are summed and capped at one hour, which is exactly what
 /// `upsert_capped` turns them into the next time the bucket is written. `extra` is an
 /// additional `AND` condition (e.g. an app filter) applied before grouping.
+///
+/// The bounds and the times returned are usage time ([`crate::usage_days`]).
 pub(crate) fn merged_hours(extra: &str) -> String {
+    hours_sql(&usage_sql("DataTime"), &usage_in("DataTime"), extra)
+}
+
+/// [`merged_hours`] by the clock, as it is stored.
+pub(crate) fn merged_clock_hours(extra: &str) -> String {
+    hours_sql("DataTime", "DataTime >= ?1 AND DataTime <= ?2", extra)
+}
+
+fn hours_sql(time: &str, range: &str, extra: &str) -> String {
     format!(
-        "SELECT DataTime, AppModelID, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) AS Time FROM HoursLogModels \
-         WHERE DataTime >= ?1 AND DataTime <= ?2 {extra} GROUP BY DataTime, AppModelID"
+        "SELECT {time} AS DataTime, AppModelID, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) AS Time FROM HoursLogModels \
+         WHERE {range} {extra} GROUP BY HoursLogModels.DataTime, AppModelID"
     )
 }
 
@@ -321,6 +335,7 @@ impl Db {
         for (start, seconds) in times {
             crate::timeline::add_piece(&tx, app.id, start, seconds)?;
         }
+        let touched = parts.first().zip(parts.last()).map(|(a, b)| (a.0.date(), (b.0 + Duration::seconds(b.1 - 1)).date()));
         for (start, seconds) in parts {
             tx.execute("UPDATE AppModels SET TotalTime = COALESCE(TotalTime,0) + ?2 WHERE ID=?1", params![app.id, seconds])?;
             for (day, secs) in split_days(start, seconds) {
@@ -329,6 +344,9 @@ impl Db {
             for (hour, secs) in split_hours(start, seconds) {
                 upsert_capped(&tx, "HoursLogModels", "DataTime", app.id, hour, secs, HOUR_CAP)?;
             }
+        }
+        if touched.is_some() {
+            crate::usage_days::refresh(&tx, &format!(" AND AppModelID={}", app.id), touched)?;
         }
         tx.commit()?;
         Ok(true)
@@ -429,7 +447,7 @@ impl Db {
     pub(crate) fn app_count_in(&self, c: &Connection, start: NaiveDate, end: NaiveDate) -> Result<i64> {
         let v = c.query_row(
             &format!(
-                "SELECT COUNT(DISTINCT AppModelID) FROM DailyLogModels WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0{}",
+                "SELECT COUNT(DISTINCT AppModelID) FROM UsageDays WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0{}",
                 self.stats_excl(c, "AppModelID")?
             ),
             params![date_start(start), date_end(end)],
@@ -850,21 +868,23 @@ impl Db {
         Ok(before)
     }
 
-    /// Daily and hourly rows for export, capped like every read (#375).
+    /// Daily and hourly rows for export, capped like every read (#375). The days are those of the pages; the hours are
+    /// written as on the clock.
     pub fn export_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<(Vec<ExportRow>, Vec<ExportRow>)> {
         let c = self.conn();
         let cols = app_cols("a");
-        let q = |rows: String, col: &str| -> Result<Vec<ExportRow>> {
+        let q = |rows: String, col: &str, (lo, hi): (String, String)| -> Result<Vec<ExportRow>> {
             let mut s = c.prepare(&format!(
                 "SELECT {cols}, l.{col}, l.Time FROM ({rows}) l JOIN AppModels a ON a.ID=l.AppModelID
                  WHERE l.Time>0 ORDER BY l.{col}, l.Time DESC, a.ID"
             ))?;
             let v = s
-                .query_map(params![date_start(start), date_end(end)], |r| Ok((r.get(8)?, row_app(r)?, r.get(9)?)))?
+                .query_map(params![lo, hi], |r| Ok((r.get(8)?, row_app(r)?, r.get(9)?)))?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok(v)
         };
-        Ok((q(merged_days(""), "Date")?, q(merged_hours(""), "DataTime")?))
+        let (lo, hi) = clock_bounds(start, end);
+        Ok((q(merged_days(""), "Date", (date_start(start), date_end(end)))?, q(merged_clock_hours(""), "DataTime", (fmt_dt(lo), fmt_dt(hi)))?))
     }
 
     /// `(yyyy-MM-dd, app id, seconds)` per app and day, each capped at one day like every read. Like the export, with
@@ -886,13 +906,15 @@ impl Db {
 pub(crate) const LINKED: &str = "LinkLogModels";
 pub(crate) const BACKGROUND: &str = "BackgroundLogModels";
 
-/// `(clock hour, seconds)` of one app's linked or background time in `[lo, hi]`, merged per hour and capped.
+/// `(hour, seconds)` of one app's linked or background time in `[lo, hi]`, merged per hour and capped. In usage time.
 pub(crate) fn side_hour_rows(c: &Connection, table: &str, app_id: i64, lo: &str, hi: &str) -> Result<Vec<(NaiveDateTime, i64)>> {
     let mut s = c.prepare(&format!(
-        "SELECT DataTime, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) FROM {table}
-         WHERE AppModelID = ?1 AND DataTime >= ?2 AND DataTime <= ?3 GROUP BY DataTime"
+        "SELECT {}, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) FROM {table}
+         WHERE AppModelID = ?3 AND {} GROUP BY DataTime",
+        usage_sql("DataTime"),
+        usage_in("DataTime")
     ))?;
-    let mut rows = s.query(params![app_id, lo, hi])?;
+    let mut rows = s.query(params![lo, hi, app_id])?;
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {
         let t: Option<String> = r.get(0)?;
@@ -916,7 +938,8 @@ fn app_clear_counts(c: &Connection, app_id: i64, r: DateRange) -> Result<AppClea
         c.query_row(
             &format!(
                 "SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) x FROM {table}
-                 WHERE DataTime>=?1 AND DataTime<=?2 AND AppModelID=?3 GROUP BY DataTime)"
+                 WHERE {} AND AppModelID=?3 GROUP BY DataTime)",
+                usage_in("DataTime")
             ),
             params![lo, hi, app_id],
             |r| r.get(0),

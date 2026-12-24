@@ -19,6 +19,7 @@ import {
 } from "./api";
 import { t as tx, tn } from "../i18n";
 import { dateRange, dateText } from "../i18n/fmt";
+import { dawn, dayStart } from "./dayStart";
 import { siteName } from "./actions";
 import { appItem, catalogRange, durShort, loadCatalog, shortName, siteItem, type CatalogItem, type CatalogRange } from "./catalog";
 import { appCats, webCats } from "./charts";
@@ -857,16 +858,17 @@ export function hourPeaks(v: number[]): number[] {
   const p2 = order.find(([, h]) => Math.min(Math.abs(h - p1), 24 - Math.abs(h - p1)) >= 4);
   return p2 ? [p1, p2[1]] : [p1];
 }
-/** §8.2 foot parts: start hour (first >= 30 % of the peak from 5 h), peak vs everything, the hour it fades after 18 h. */
+/** §8.2 foot parts: start hour (first >= 30 % of the peak once the night is over), peak vs everything, the hour it fades
+ *  after 18 on the clock. */
 export function hourFoot(cat: number[], all: number[]): { start: number | null; peak: number | null; allPeak: number | null; fade: number | null } {
   const max = Math.max(0, ...cat);
   if (max <= 0) return { start: null, peak: null, allPeak: null, fade: null };
   const peak = cat.indexOf(max);
   const allPeak = all.indexOf(Math.max(...all));
   let start: number | null = null;
-  for (let h = 5; h < 24; h++) if (cat[h] >= 0.3 * max) { start = h; break; }
+  for (let h = dawn(); h < 24; h++) if (cat[h] >= 0.3 * max) { start = h; break; }
   let fade: number | null = null;
-  for (let h = 18; h < 24; h++) if (cat.slice(h).every((x) => x < 0.3 * max)) { fade = h; break; }
+  for (let h = 18 - dayStart.value; h < 24; h++) if (cat.slice(h).every((x) => x < 0.3 * max)) { fade = h; break; }
   return { start, peak, allPeak, fade };
 }
 

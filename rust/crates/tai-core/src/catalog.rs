@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::{is_background_app, is_local_site, Filter};
 use crate::models::{App, WebSite};
-use crate::store::{merged_days, merged_hours, row_app, ALL_HI, ALL_LO, DAY_CAP, HOUR_CAP};
+use crate::store::{merged_clock_hours, merged_days, merged_hours, row_app, ALL_HI, ALL_LO, DAY_CAP, HOUR_CAP};
+use crate::timeutil::{clock_bounds, clock_time, usage_time};
+use crate::usage_days::{usage_in, usage_sql, usage_to};
 use crate::web::{row_site, SITE_COLS};
 
 /// A gap between two active days at least this long is drawn as "停了 N 天".
@@ -264,8 +266,10 @@ pub(crate) fn site_hours(c: &Connection, lo: &str, hi: &str, ids: Option<&[i64]>
         None => "AND SiteId <> 0".into(),
     };
     let mut s = c.prepare(&format!(
-        "SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
-         WHERE LogTime >= ?1 AND LogTime <= ?2 {only} GROUP BY SiteId, LogTime"
+        "SELECT SiteId, {}, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) FROM WebBrowseLogModels
+         WHERE {} {only} GROUP BY SiteId, LogTime",
+        usage_sql("LogTime"),
+        usage_in("LogTime")
     ))?;
     let mut rows = s.query(params![lo, hi])?;
     let mut out = Vec::new();
@@ -280,11 +284,20 @@ pub(crate) fn site_hours(c: &Connection, lo: &str, hi: &str, ids: Option<&[i64]>
 
 /// `(AppModelID, hour, merged seconds)` for real apps in `[lo, hi]`, optionally restricted to `ids`.
 pub(crate) fn app_hours(c: &Connection, lo: &str, hi: &str, ids: Option<&[i64]>) -> Result<Vec<(i64, NaiveDateTime, i64)>> {
+    read_app_hours(c, merged_hours, lo, hi, ids)
+}
+
+/// [`app_hours`] by the clock, as they are stored: window titles are kept that way.
+pub(crate) fn app_clock_hours(c: &Connection, lo: &str, hi: &str, ids: &[i64]) -> Result<Vec<(i64, NaiveDateTime, i64)>> {
+    read_app_hours(c, merged_clock_hours, lo, hi, Some(ids))
+}
+
+fn read_app_hours(c: &Connection, sql: fn(&str) -> String, lo: &str, hi: &str, ids: Option<&[i64]>) -> Result<Vec<(i64, NaiveDateTime, i64)>> {
     let only = match ids {
         Some(v) => format!("AND AppModelID IN ({}) AND AppModelID <> 0", id_list(v)),
         None => "AND AppModelID <> 0".into(),
     };
-    let mut s = c.prepare(&merged_hours(&only))?;
+    let mut s = c.prepare(&sql(&only))?;
     let mut rows = s.query(params![lo, hi])?;
     let mut out = Vec::new();
     while let Some(r) = rows.next()? {
@@ -417,7 +430,7 @@ struct Acc {
     last_hour: Option<(NaiveDateTime, i64)>,
 }
 
-/// Range bounds of one site-catalogue pass (stored date-time strings, compared as text).
+/// Range bounds of one site-catalogue pass, by the clock (stored date-time strings, compared as text).
 struct SiteBounds<'a> {
     p_lo: &'a str,
     p_hi: &'a str,
@@ -428,7 +441,7 @@ struct SiteBounds<'a> {
 /// One `(site, clock hour)` of the site-catalogue pass: `secs` = the hour's summed seconds (capped here).
 /// Rows arrive ordered by `(site, time)`; `cur` tracks the last `(site, day)` to count active days.
 fn site_hour(acc: &mut HashMap<i64, Acc>, cur: &mut (i64, Option<NaiveDate>), b: &SiteBounds, id: i64, ts: &str, secs: i64) {
-    let Some(t) = parse_dt(ts) else { return };
+    let Some(t) = parse_dt(ts).map(usage_time) else { return };
     let v = secs.min(HOUR_CAP);
     let a = acc.entry(id).or_default();
     let d = t.date();
@@ -563,7 +576,7 @@ impl Db {
             let mut rows = s.query([])?;
             while let Some(r) = rows.next()? {
                 let id: i64 = r.get(0)?;
-                let t = r.get::<_, Option<String>>(1)?.as_deref().and_then(parse_dt);
+                let t = r.get::<_, Option<String>>(1)?.as_deref().and_then(parse_dt).map(usage_time);
                 if let (Some(a), Some(t)) = (acc.get_mut(&id), t) {
                     a.last_hour = Some((t, r.get::<_, Option<i64>>(2)?.unwrap_or(0)));
                 }
@@ -610,9 +623,13 @@ impl Db {
         filter: Option<&Filter>,
     ) -> Result<Vec<SiteCatalogRow>> {
         let c = self.conn();
-        let (p_lo, p_hi) = (ds(start), de(end));
-        let q_lo = ds(prev_start);
+        let clock = |a: NaiveDate, b: NaiveDate| {
+            let (lo, hi) = clock_bounds(a, b);
+            (fmt_dt(lo), fmt_dt(hi))
+        };
+        let ((p_lo, p_hi), (q_lo, _)) = (clock(start, end), clock(prev_start, prev_end));
         let q_hi = if prev_start <= prev_end { prev_bounds(prev_end, prev_cut_hour) } else { None };
+        let q_hi = q_hi.and_then(|t| parse_dt(&t)).map(|t| fmt_dt(clock_time(t)));
         let b = SiteBounds { p_lo: &p_lo, p_hi: &p_hi, q_lo: &q_lo, q_hi: q_hi.as_deref() };
         let mut acc: HashMap<i64, Acc> = HashMap::new();
         let mut cur: (i64, Option<NaiveDate>) = (0, None);
@@ -787,12 +804,16 @@ impl Db {
         let (lo, hi) = (ds(start), de(end));
         let days: i64 = match kind {
             Kind::App => c.query_row(
-                "SELECT COUNT(DISTINCT substr(Date,1,10)) FROM DailyLogModels WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0",
+                "SELECT COUNT(DISTINCT substr(Date,1,10)) FROM UsageDays WHERE Date >= ?1 AND Date <= ?2 AND AppModelID <> 0 AND Time > 0",
                 params![lo, hi],
                 |r| r.get(0),
             )?,
             Kind::Site => c.query_row(
-                "SELECT COUNT(DISTINCT substr(LogTime,1,10)) FROM WebBrowseLogModels WHERE LogTime >= ?1 AND LogTime <= ?2 AND Duration > 0",
+                &format!(
+                    "SELECT COUNT(DISTINCT substr({},1,10)) FROM WebBrowseLogModels WHERE {} AND Duration > 0",
+                    usage_sql("LogTime"),
+                    usage_in("LogTime")
+                ),
                 params![lo, hi],
                 |r| r.get(0),
             )?,
@@ -962,15 +983,17 @@ impl Db {
             let sql = match kind {
                 Kind::App => format!(
                     "SELECT AppModelID, MAX(Date), SUM(Time) FROM (
-                       SELECT Date, AppModelID, MIN(SUM(Time), {DAY_CAP}) Time FROM DailyLogModels
+                       SELECT Date, AppModelID, MIN(SUM(Time), {DAY_CAP}) Time FROM UsageDays
                        WHERE Date <= ?1 AND AppModelID <> 0 AND Time > 0 GROUP BY Date, AppModelID)
                      GROUP BY AppModelID"
                 ),
                 Kind::Site => format!(
-                    "SELECT SiteId, MAX(LogTime), SUM(s) FROM (
+                    "SELECT SiteId, {}, SUM(s) FROM (
                        SELECT SiteId, LogTime, MIN(SUM(COALESCE(Duration,0)), {HOUR_CAP}) s FROM WebBrowseLogModels
-                       WHERE LogTime <= ?1 AND SiteId <> 0 GROUP BY SiteId, LogTime HAVING s > 0)
-                     GROUP BY SiteId"
+                       WHERE {} AND SiteId <> 0 GROUP BY SiteId, LogTime HAVING s > 0)
+                     GROUP BY SiteId",
+                    usage_sql("MAX(LogTime)"),
+                    usage_to("LogTime", "?1")
                 ),
             };
             let mut last: HashMap<i64, (NaiveDate, i64)> = HashMap::new();
@@ -996,10 +1019,10 @@ impl Db {
 
 pub(crate) fn first_month(c: &Connection, kind: Kind) -> Result<Option<NaiveDate>> {
     let sql = match kind {
-        Kind::App => "SELECT MIN(Date) FROM DailyLogModels WHERE AppModelID <> 0 AND Time > 0",
-        Kind::Site => "SELECT MIN(LogTime) FROM WebBrowseLogModels WHERE SiteId <> 0 AND Duration > 0",
+        Kind::App => "SELECT MIN(Date) FROM UsageDays WHERE AppModelID <> 0 AND Time > 0".to_string(),
+        Kind::Site => format!("SELECT {} FROM WebBrowseLogModels WHERE SiteId <> 0 AND Duration > 0", usage_sql("MIN(LogTime)")),
     };
-    let v: Option<String> = c.query_row(sql, [], |r| r.get(0))?;
+    let v: Option<String> = c.query_row(&sql, [], |r| r.get(0))?;
     Ok(v.as_deref().and_then(day_of).and_then(|d| d.with_day(1)))
 }
 

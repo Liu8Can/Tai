@@ -104,7 +104,7 @@ If you do not want that many charts on one screen, use “Simple”. It has the 
 | App time | Records how long each window is in front, added up by hour. It pauses when you leave the PC (you can turn this off or choose after how many minutes). A gamepad counts as using the PC |
 | Website time | With the browser extension (Chrome / Edge / Firefox) it records the time and title of each page |
 | Windows of an app | Shows how long you used each document, mini program or emulator window of an app. Windows can count in another category by their title |
-| Periods | Every page can show a day, week, month, year or your own range, compared with the period before |
+| Periods | Every page can show a day, week, month, year or your own range, compared with the period before. A day can start as late as 6 AM, so a late night counts for the day before |
 | Insights | Says in plain words what is different today, such as “1.5 hours more than usual” |
 | Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo |
 | Merge apps | When a renamed program shows up twice, right-click to merge the two. Time under the old name counts there from then on. A backup is saved first |

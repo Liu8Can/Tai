@@ -317,6 +317,8 @@ export interface Config {
     IsTitleNoticeShown: boolean;
     /** Record from when to when each app is used (default true), but only once IsTimelineNoticeShown is set. */
     IsTimelineEnabled: boolean;
+    /** The day starts at this hour, 0 to 6 (lib/dayStart.ts has the one in force). Only `setDayStart` changes it. */
+    DayStartHour: number;
     /** The user was told about it. Never goes back to false. */
     IsTimelineNoticeShown: boolean;
     /** Apps that are also timed while they are not in front (后台计时). */
@@ -705,8 +707,8 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
 }
 
-/** Bumped when records were deleted, apps merged or apps / websites moved to another category: numbers of past days
- *  change then, which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
+/** Bumped when records were deleted, apps merged, apps / websites moved to another category or the day starts at another
+ *  hour: numbers of past days change then, which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
 export const dataGen = ref(0);
 async function change<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const r = await call<T>(cmd, args);
@@ -720,9 +722,13 @@ export const api = {
   setPaused: (paused: boolean) => call<Status>("set_paused", { paused }),
   config: () => call<Config>("get_config"),
   uiLanguage: () => call<UiLanguage>("ui_language"),
-  /** Everything but `Live` and `General.CheckUpdateOnStart`. */
+  /** Everything but `Live`, `General.CheckUpdateOnStart` and `Behavior.DayStartHour`. */
   saveConfig: (config: Config) => call<void>("save_config", { config }),
   setLive: (patch: Partial<Live>) => call<Live>("set_live", { patch }),
+  /** The hour the day starts at now. */
+  dayStart: () => call<number>("day_start"),
+  /** Works out all days again; returns the hour in force. Use setDayStart of lib/store. */
+  setDayStart: (hour: number) => call<number>("set_day_start", { hour }),
   reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
   /** `retry`: start the extension server again first when it should run but does not. */
   info: (retry = false) => call<AppInfo>("app_info", { retry }),

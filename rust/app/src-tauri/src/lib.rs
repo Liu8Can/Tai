@@ -189,6 +189,31 @@ pub fn update_live(app: &AppHandle, patch: &LivePatch) -> anyhow::Result<Live> {
     Ok(new.live)
 }
 
+/// Let the day start at another hour. Returns the one in force.
+pub fn update_day_start(app: &AppHandle, hour: u32) -> anyhow::Result<u32> {
+    let st = app.state::<AppState>();
+    {
+        let _w = st.config_write.lock();
+        let old = st.shared.config.read().clone();
+        let mut new = old.clone();
+        new.behavior.day_start_hour = hour;
+        let (hour, before) = (new.behavior.day_start(), tai_core::timeutil::day_start());
+        st.shared.db.set_day_start(hour)?;
+        if let Err(e) = new.save(&st.config_path) {
+            st.shared.db.set_day_start(before)?;
+            return Err(e);
+        }
+        let diff = new.switch_diff(&old);
+        st.shared.set_config(new);
+        if !diff.is_empty() {
+            log::info!("settings saved: {}", diff.join(", "));
+        }
+    }
+    // The panel notices it by itself.
+    tray::refresh_tooltip(app);
+    Ok(tai_core::timeutil::day_start())
+}
+
 /// Give the tray entries of the live displays the marks of the settings. Waits for the main thread.
 fn mark_tray(app: &AppHandle) {
     let st = app.state::<AppState>();
@@ -652,6 +677,8 @@ pub fn run() {
             commands::get_config,
             commands::save_config,
             commands::set_live,
+            commands::day_start,
+            commands::set_day_start,
             commands::reminder_state,
             commands::app_info,
             commands::app_usage,

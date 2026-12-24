@@ -7,6 +7,7 @@
 // (`fallback`), plus a warning chip when recording stopped ≥ 2 days ago.
 import { computed, ref } from "vue";
 import { t, tn } from "../../i18n";
+import { dateHour } from "../../i18n/fmt";
 import { catWords, nRows, recordsStopped, takenText, type CatMember, type CatPage, type CatRow, type CatalogKind } from "../../lib/categories";
 import { tip, tipRow, tipTitle } from "../../lib/charts";
 import type { Sel } from "../../lib/time";
@@ -36,7 +37,7 @@ const lastRec = computed(() => {
 const warn = computed(() => {
   const l = props.page?.timeline.last || lastRec.value.slice(0, 10);
   if (!props.low || !l || !recordsStopped(l)) return "";
-  const when = lastRec.value.slice(0, 10) === l ? t("clock.dateHour", { date: md(l), h: +lastRec.value.slice(11, 13) }) : md(l);
+  const when = lastRec.value.slice(0, 10) === l ? dateHour(md(l), +lastRec.value.slice(11, 13)) : md(l);
   return t(`cats.stopped.${props.kind}`, { when });
 });
 

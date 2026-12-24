@@ -19,7 +19,8 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vu
 import { useRoute, useRouter } from "vue-router";
 import { t as tx, tn } from "../i18n";
 import { cap } from "../i18n/core";
-import { clockWord, dateRange, dateText } from "../i18n/fmt";
+import { clockWord, dateRange, dateText, dayAxis } from "../i18n/fmt";
+import { usageNow } from "../lib/dayStart";
 import { api, dataGen, type App, type CategoryBucket, type WebSite } from "../lib/api";
 import { state, fail } from "../lib/store";
 import { appMenu, displayName, siteMenu } from "../lib/actions";
@@ -34,7 +35,7 @@ import { REST_ID } from "../components/charts/TreemapChart.vue";
 import HourPopover from "../components/overview/HourPopover.vue";
 import { catInfos } from "../lib/categories";
 import { daysBetween, rangeFor, sd, sum, type CRange, type Mode } from "../components/overview/data";
-import { dayId, dayTitle, deltaOf, durShort, md, pctOf, rangeTitle, signedDur, siteLabel, weekId, weekTitle, weekdayOf, wordsOf, MIN_HOUR_SEC } from "../components/overview/fmt";
+import { dayId, dayTitle, deltaOf, durShort, md, pctOf, rangeTitle, signedDur, siteLabel, weekId, weekTitle, weekdayOf, wordsOf } from "../components/overview/fmt";
 import { clearCaches, loadBento, loadInsightExtra, type BData, type InsightExtra } from "../components/overview/load";
 import { buildInsights, markShown, type Insight, type InsightResult } from "../components/overview/insights";
 import BCard from "../components/overview/BCard.vue";
@@ -184,7 +185,7 @@ async function load(silent = false) {
     loaded.value = true;
     resolveIcons(d);
     loadCatNorm(rr, d).then((n) => s === ticket && (catNorm.value = n), () => s === ticket && (catNorm.value = { cut: new Map(), full: new Map(), n: 0 }));
-    const x = await loadInsightExtra(rr, d, webEnabled.value, firstHourOf);
+    const x = await loadInsightExtra(rr, d, webEnabled.value);
     if (s === ticket) extra.value = x;
   } catch (e) {
     if (s === ticket) fail(e);
@@ -192,12 +193,6 @@ async function load(silent = false) {
     clearTimeout(t);
     if (s === ticket) dim.value = false;
   }
-}
-function firstHourOf(day: string, hours: Map<string, number[]>): number | null {
-  const h = hours.get(day);
-  if (!h) return null;
-  const i = h.findIndex((v, k) => k >= 5 && v >= MIN_HOUR_SEC);
-  return i < 0 ? null : i;
 }
 /** resolve icon colours of everything on screen, then re-colour once */
 function resolveIcons(d: BData) {
@@ -319,7 +314,7 @@ async function pickACustom(c: { s: string; e: string }) {
   }
 }
 const hourlyA = computed(() => !isWeek.value && aRange.value === "p");
-const nowHour = computed(() => (r.value.live && !isWeek.value ? new Date().getHours() : 23));
+const nowHour = computed(() => (r.value.live && !isWeek.value ? usageNow().getHours() : 23));
 const dayVal = (day: string): number | null => {
   if (day > r.value.today) return null;
   const v = d.value?.daily.get(day) ?? aExtra.value.get(day) ?? 0;
@@ -465,7 +460,7 @@ const insight = computed<InsightResult | null>(() => {
   const x = extra.value;
   const b = d.value;
   if (!x || !b || !insLimit.value) return null;
-  return buildInsights({ r: r.value, b, x, now: new Date(), webEnabled: webEnabled.value }, insLimit.value);
+  return buildInsights({ r: r.value, b, x, now: usageNow(), webEnabled: webEnabled.value }, insLimit.value);
 });
 watch(insight, (v) => v && r.value.live && markShown(v.groups.flatMap((g) => g.rows), r.value.today));
 function insFallback(l: Insight, i: number): string {
@@ -588,7 +583,7 @@ const laneAxis = computed(() => {
     };
   }
   return {
-    ticks: [0, 6, 12, 18, 24].map((h) => ({ at: h, t: h === 24 ? tx("clock.h", { h }) : String(h) })),
+    ticks: [0, 6, 12, 18, 24].map((h) => ({ at: h, t: dayAxis(h) })),
     names: Array.from({ length: 24 }, (_, h) => clockWord(h)),
     future: r.value.live ? nowHour.value + 1 : 24,
     full: 3600,

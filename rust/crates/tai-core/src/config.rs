@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::timeutil::DAY_STARTS;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct General {
@@ -209,6 +211,8 @@ pub struct Behavior {
     pub is_timeline_notice_shown: bool,
     /// Apps that are also timed while they are not in front, see [`crate::background`]. New in the Rust version.
     pub background_apps: Vec<BackgroundApp>,
+    /// Hour at which a day starts, see [`Behavior::day_start`]. New in the Rust version.
+    pub day_start_hour: u32,
 }
 
 /// An entry of `Behavior.BackgroundApps`.
@@ -230,6 +234,11 @@ impl Behavior {
     pub fn away_ms(&self) -> u64 {
         let m = self.away_minutes.clamp(*AWAY_MINUTES_RANGE.start(), *AWAY_MINUTES_RANGE.end());
         m as u64 * 60 * 1000
+    }
+
+    /// Use before this hour counts for the day before (`usage_days.rs`); a hand-edited value is clamped.
+    pub fn day_start(&self) -> u32 {
+        self.day_start_hour.min(*DAY_STARTS.end())
     }
 
     /// Window titles are recorded only once the user knows about it.
@@ -269,6 +278,7 @@ impl Default for Behavior {
             is_timeline_enabled: true,
             is_timeline_notice_shown: false,
             background_apps: vec![],
+            day_start_hour: 0,
         }
     }
 }
@@ -477,7 +487,7 @@ impl Config {
         let on = |v: bool| if v { "on" } else { "off" };
         let told = |v: bool, told: bool| if v && !told { "on (notice pending)" } else { on(v) };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -489,6 +499,7 @@ impl Config {
             b.ignore_url_list.len(),
             b.overlay_process_list.len(),
             b.background_apps.len(),
+            b.day_start(),
             told(b.is_window_title_enabled, b.is_title_notice_shown),
             b.title_ignore_process_list.len(),
             told(b.is_timeline_enabled, b.is_timeline_notice_shown),
@@ -520,6 +531,7 @@ impl Config {
     pub fn keep_switches(&mut self, now: &Config) {
         self.behavior.is_title_notice_shown |= now.behavior.is_title_notice_shown;
         self.behavior.is_timeline_notice_shown |= now.behavior.is_timeline_notice_shown;
+        self.behavior.day_start_hour = now.behavior.day_start_hour;
         self.general.check_update_on_start = now.general.check_update_on_start;
         self.live = now.live.clone();
     }
@@ -567,6 +579,9 @@ impl Config {
         }
         if ob.away_ms() != nb.away_ms() {
             out.push(format!("away after {} -> {} min", ob.away_ms() / 60_000, nb.away_ms() / 60_000));
+        }
+        if ob.day_start() != nb.day_start() {
+            out.push(format!("day starts at {} -> {}", ob.day_start(), nb.day_start()));
         }
         if og.mode_kind() != ng.mode_kind() {
             out.push(format!("pages {} -> {}", og.mode_kind(), ng.mode_kind()));
@@ -736,6 +751,22 @@ mod tests {
         // what a later version may write does not cost the other settings
         let later: Config = serde_json::from_str(r#"{"Behavior":{"AwayMinutes":7,"BackgroundApps":[{"Process":"a","When":"new","More":1},{}]}}"#).unwrap();
         assert_eq!((later.behavior.away_minutes, later.behavior.background_apps.len()), (7, 2));
+    }
+
+    #[test]
+    fn start_of_the_day() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsSleepWatch":false}}"#).unwrap();
+        assert_eq!((old.behavior.day_start_hour, old.behavior.day_start()), (0, 0));
+        let mut new: Config = serde_json::from_str(r#"{"Behavior":{"DayStartHour":5}}"#).unwrap();
+        assert!(serde_json::to_string(&new).unwrap().contains(r#""DayStartHour":5"#));
+        assert_eq!(new.switch_diff(&Config::default()), ["day starts at 0 -> 5"]);
+        assert!(new.summary().contains("day starts at 5"));
+        // only its own command changes it, not an older copy of the settings
+        let mut copy = Config::default();
+        copy.keep_switches(&new);
+        assert_eq!(copy.behavior.day_start_hour, 5);
+        new.behavior.day_start_hour = 99;
+        assert_eq!(new.behavior.day_start(), 6);
     }
 
     #[test]

@@ -34,7 +34,7 @@ import { appMenu, siteMenu } from "../lib/actions";
 import { hideTip } from "../lib/charts";
 import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
 import { confirmDeleteCategory } from "../lib/deleteCategory";
-import { sameSelQuery, selFromQuery, selToQuery, ymd, type Period, type Sel } from "../lib/time";
+import { sameSelQuery, selFromQuery, selToQuery, today, ymd, type Period, type Sel } from "../lib/time";
 import CategoryEditor from "../components/CategoryEditor.vue";
 import PeriodNav from "../components/PeriodNav.vue";
 import { Skeleton } from "../components/ui";
@@ -108,7 +108,7 @@ async function load(withHints = true) {
     if (!state.categories.length && !state.webCategories.length) await loadCategories();
     const pP = loadCatPage(k, s);
     const mP = loadShareMonths(k, s);
-    const hP = withHints || !hints.value ? api.uncategorizedHints(k, ymd(new Date())) : Promise.resolve(hints.value);
+    const hP = withHints || !hints.value ? api.uncategorizedHints(k, ymd(today())) : Promise.resolve(hints.value);
     const p = await pP;
     if (my !== seq) return;
     page.value = p;

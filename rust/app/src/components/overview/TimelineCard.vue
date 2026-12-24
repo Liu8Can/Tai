@@ -5,9 +5,10 @@
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { t as tx } from "../../i18n";
-import { dateText } from "../../i18n/fmt";
+import { dateText, hourNum } from "../../i18n/fmt";
 import { displayName } from "../../lib/actions";
 import { api, type App, type AppTime } from "../../lib/api";
+import { dayStart } from "../../lib/dayStart";
 import { state } from "../../lib/store";
 import { HOUR, stampOf } from "../../lib/timeline";
 import AppIcon from "../AppIcon.vue";
@@ -47,7 +48,7 @@ const MIN_HOURS = 6;
 const span = computed(() => {
   const v = data.value;
   if (!v?.times.length) return null;
-  const from = stampOf(v.day);
+  const from = stampOf(v.day) + dayStart.value * HOUR;
   const last = Math.ceil((Math.max(...v.times.map((t) => t.end)) - from) / HOUR);
   const first = Math.max(0, Math.floor((v.times[0].start - from) / HOUR));
   const b = Math.min(24, Math.max(last, first + MIN_HOURS));
@@ -85,7 +86,7 @@ const off = computed(() => state.config?.Behavior.IsTimelineEnabled === false);
     <Skeleton v-if="!data" height="100%" :radius="4" />
     <template v-else-if="span">
       <TimeStrip class="track" :times="data.times" :from="span.from" :to="span.to" :icon="16" :item="item" :only="only" @open="open" />
-      <div class="ax tnum"><span v-for="x in span.hours" :key="x.h" :style="{ left: x.at + '%' }">{{ x.h }}</span></div>
+      <div class="ax tnum"><span v-for="x in span.hours" :key="x.h" :style="{ left: x.at + '%' }">{{ hourNum(x.h) }}</span></div>
     </template>
     <div v-else class="none">
       <template v-if="off">{{ tx("ov.line.off") }}<button type="button" class="link" @click="router.push('/settings#timeline')">{{ tx("ov.line.turnOn") }}</button></template>

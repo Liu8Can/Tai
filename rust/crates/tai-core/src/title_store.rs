@@ -15,12 +15,12 @@ use serde::Serialize;
 
 use crate::app_names::find_app;
 use crate::cleared::{Cleared, Writes};
-use crate::db::{fmt_dt, Db};
+use crate::db::{fmt_dt, parse_dt, Db};
 use crate::ledger::{day_slot, slot_text, Items, SlotItem, Slots};
 use crate::models::DateRange;
 use crate::session::TitleSpan;
-use crate::store::{merged_hours, HOUR_CAP};
-use crate::timeutil::{clock_bounds, split_hours};
+use crate::store::{merged_clock_hours, HOUR_CAP};
+use crate::timeutil::{clock_bounds, split_hours, usage_time};
 use crate::web_insights::is_browser_process;
 use crate::window_rules::TitleRules;
 
@@ -85,6 +85,19 @@ impl Used {
 
 fn hour_key(t: NaiveDateTime) -> i64 {
     i64::from(day_slot(t.date()) + t.hour())
+}
+
+/// First and last hour of the days `a..=b` as the titles are stored.
+fn hour_slots(a: NaiveDate, b: NaiveDate) -> (u32, u32) {
+    let (lo, hi) = clock_bounds(a, b);
+    let slot = |t: NaiveDateTime| day_slot(t.date()) + t.hour();
+    (slot(lo), slot(hi))
+}
+
+/// [`slot_text`] in usage time.
+fn usage_slot_text(slot: u32) -> String {
+    let text = slot_text(slot);
+    parse_dt(&text).map_or(text, |t| fmt_dt(usage_time(t)))
 }
 
 /// What the titles of an hour count for when the app has `app_secs` there: the same, or less in proportion when they
@@ -342,7 +355,7 @@ impl Db {
 
     /// The windows of an app, those of the period first.
     pub fn app_windows(&self, app_id: i64, start: NaiveDate, end: NaiveDate) -> Result<AppWindows> {
-        let (lo, hi) = (day_slot(start), day_slot(end) + 23);
+        let (lo, hi) = hour_slots(start, end);
         let c = self.conn();
         let titles: Vec<(u32, String, i64)> = c
             .prepare(
@@ -354,7 +367,7 @@ impl Db {
         let from = titles.first().map_or(lo, |t| t.0.min(lo));
         let to = titles.last().map_or(hi, |t| t.0.max(hi));
         let hours: HashMap<String, i64> = c
-            .prepare(&merged_hours("AND AppModelID=?3"))?
+            .prepare(&merged_clock_hours("AND AppModelID=?3"))?
             .query_map(params![slot_text(from), slot_text(to), app_id], |r| Ok((r.get(0)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         let process: String = c.query_row("SELECT COALESCE(Name,'') FROM AppModels WHERE ID=?1", [app_id], |r| r.get(0)).optional()?.unwrap_or_default();
@@ -384,7 +397,7 @@ impl Db {
             WindowRow {
                 name: name.into(),
                 secs: u.secs,
-                last: slot_text(u.last),
+                last: usage_slot_text(u.last),
                 cat_id: rule.map(|r| r.category_id).filter(|id| *id != 0),
                 rule_id: rule.map(|r| r.id),
                 rule: rule.map(|r| r.pattern.clone()),
@@ -413,9 +426,9 @@ impl Db {
         Ok(self.conn().query_row("SELECT COUNT(*) FROM WindowTitleModels", [], |r| r.get(0))?)
     }
 
-    /// The rows of the export, by hour, the app used most first.
+    /// The rows of the export, by hour on the clock, the app used most first.
     pub(crate) fn title_export_rows(&self, start: NaiveDate, end: NaiveDate) -> Result<Vec<WindowHour>> {
-        let (lo, hi) = (day_slot(start), day_slot(end) + 23);
+        let (lo, hi) = hour_slots(start, end);
         let c = self.conn();
         let rows: Vec<(u32, i64, Option<String>, i64)> = c
             .prepare(
@@ -428,7 +441,7 @@ impl Db {
             return Ok(vec![]);
         }
         let hours: HashMap<(String, i64), i64> = c
-            .prepare(&merged_hours(""))?
+            .prepare(&merged_clock_hours(""))?
             .query_map([slot_text(lo), slot_text(hi)], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         let mut groups: Vec<_> = rows

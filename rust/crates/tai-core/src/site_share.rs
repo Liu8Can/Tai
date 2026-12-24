@@ -25,7 +25,8 @@ use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::Filter;
 use crate::models::WebSite;
 use crate::store::{DAY_CAP, HOUR_CAP};
-use crate::timeutil::hour_floor;
+use crate::timeutil::{hour_floor, usage_time};
+use crate::usage_days::usage_in;
 use crate::web_insights::is_browser_process;
 
 /// Longer ranges use the memo of all recorded hours ([`ShareMemo`]).
@@ -299,7 +300,7 @@ pub(crate) fn fold_days(c: &Connection, hours: &[HourMove]) -> Result<Vec<DayMov
     ids.sort_unstable();
     ids.dedup();
     let mut s = c.prepare(&format!(
-        "SELECT AppModelID, substr(Date,1,10), MIN(SUM(COALESCE(Time,0)), {DAY_CAP}) FROM DailyLogModels
+        "SELECT AppModelID, substr(Date,1,10), MIN(SUM(COALESCE(Time,0)), {DAY_CAP}) FROM UsageDays
          WHERE AppModelID IN ({}) AND Date >= ?1 AND Date <= ?2 GROUP BY 1, 2",
         id_list(&ids)
     ))?;
@@ -378,10 +379,11 @@ thread_local! {
 fn read_webs(c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime, cats: &SiteCats) -> Result<Vec<HourWeb>> {
     #[cfg(test)]
     WEB_READS.with(|n| n.set(n.get() + 1));
-    let mut s = c.prepare(
+    let mut s = c.prepare(&format!(
         "SELECT LogTime, SiteId, COALESCE(Duration,0) FROM WebBrowseLogModels
-         WHERE LogTime >= ?1 AND LogTime <= ?2 AND SiteId <> 0 ORDER BY LogTime",
-    )?;
+         WHERE {} AND SiteId <> 0 ORDER BY LogTime",
+        usage_in("LogTime")
+    ))?;
     let mut rows = s.query(params![fmt_dt(lo), fmt_dt(hi)])?;
     let mut out = Vec::new();
     let mut flush = |hour: Option<NaiveDateTime>, sums: &mut BTreeMap<i64, i64>| {
@@ -400,7 +402,7 @@ fn read_webs(c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime, cats: &SiteCa
         let rusqlite::types::ValueRef::Text(t) = r.get_ref(0)? else { continue };
         if t != text.as_bytes() {
             text = String::from_utf8_lossy(t).into_owned();
-            let h = parse_dt(&text).map(hour_floor);
+            let h = parse_dt(&text).map(|t| usage_time(hour_floor(t)));
             if h != hour {
                 flush(hour, &mut sums);
                 hour = h;

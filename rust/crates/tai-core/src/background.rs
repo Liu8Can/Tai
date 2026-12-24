@@ -23,6 +23,7 @@ use crate::filter::{process_key, Filter};
 use crate::models::App;
 use crate::session::State;
 use crate::store::{date_end, date_start, BACKGROUND, HOUR_CAP};
+use crate::usage_days::{usage_in, usage_sql};
 use crate::tracker::Shared;
 
 /// When an app has background time.
@@ -299,9 +300,11 @@ impl Db {
         let c = self.conn();
         let mut s = c.prepare(&format!(
             "SELECT substr(DataTime,1,10) d, AppModelID, SUM(t) FROM
-               (SELECT DataTime, AppModelID, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) t FROM {BACKGROUND}
-                WHERE DataTime>=?1 AND DataTime<=?2 GROUP BY AppModelID, DataTime)
-             GROUP BY d, AppModelID HAVING SUM(t) >= {LISTED} ORDER BY d DESC, 3 DESC, 2"
+               (SELECT {} DataTime, AppModelID, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) t FROM {BACKGROUND}
+                WHERE {} GROUP BY AppModelID, {BACKGROUND}.DataTime)
+             GROUP BY d, AppModelID HAVING SUM(t) >= {LISTED} ORDER BY d DESC, 3 DESC, 2",
+            usage_sql("DataTime"),
+            usage_in("DataTime")
         ))?;
         let days = s
             .query_map([date_start(start), date_end(end)], |r| Ok(BackDay { day: r.get(0)?, id: r.get(1)?, seconds: r.get(2)? }))?

@@ -45,6 +45,7 @@ pub mod tracker;
 pub mod update;
 pub mod update_get;
 pub mod url;
+pub(crate) mod usage_days;
 pub mod web;
 mod web_gate;
 pub mod webserver;

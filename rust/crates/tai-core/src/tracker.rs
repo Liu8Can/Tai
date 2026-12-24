@@ -93,6 +93,10 @@ impl Shared {
         let filter = Filter::new(&config.behavior);
         db.set_stats_filter(config.stats_filter());
         db.set_timeline(config.behavior.records_timeline());
+        if let Err(e) = db.set_day_start(config.behavior.day_start()) {
+            // The setting stays: the next start tries again. The pages ask for the hour in force.
+            log::warn!("the day starts at {}: {e:#}", crate::timeutil::day_start());
+        }
         Arc::new(Self {
             db,
             data_dir,

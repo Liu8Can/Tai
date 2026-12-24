@@ -1,9 +1,9 @@
 // 全部记录 rows of the identity card (vA gen.py ident()): plain key / value pairs over all history.
 import { t, th, tn } from "../../i18n";
-import { dateRange } from "../../i18n/fmt";
+import { dateRange, hoursText, hourWord } from "../../i18n/fmt";
 import type { DetailFacts } from "../../lib/api";
 import { esc } from "../../lib/charts";
-import { dur, relHour, ymdShort } from "../../lib/detail";
+import { dur, relHour, splitHour, ymdShort } from "../../lib/detail";
 
 /** `v` is HTML: `<b>` and `<span class="m">` (muted). */
 export interface Fact {
@@ -31,13 +31,14 @@ export function identityFacts(f: DetailFacts, short = false, linked = 0, back = 
     addSides();
     return rows;
   }
-  add(t("detail.fact.first.app"), th("detail.fact.dateHour", { date: ymdShort(f.first.slice(0, 10)), h: Number(f.first.slice(11, 13)) }));
+  const first = splitHour(f.first);
+  add(t("detail.fact.first.app"), th("detail.fact.dateHour", { date: ymdShort(first.day), at: hourWord(first.hour) }));
   add(t("detail.fact.last.app"), esc(relHour(f.last)));
   add(t("apps.col.ever"), bold(dur(f.total)));
   addSides();
   add(t("detail.fact.days.app"), th("detail.fact.daysOf.app", { n: f.days, m: f.span }));
   add(t("detail.fact.avg.app"), esc(dur(f.avg)));
-  add(t("detail.fact.usual"), th("detail.fact.usualAt", { a: f.peakHour, b: (f.peakHour + 3) % 24 || 24, p: Math.round(f.peakShare * 100) }));
+  add(t("detail.fact.usual"), th("detail.fact.usualAt", { at: hoursText(f.peakHour, f.peakHour + 3), p: Math.round(f.peakShare * 100) }));
   if (f.bestSecs) add(t("detail.fact.best"), withNote(ymdShort(f.bestDay), dur(f.bestSecs)));
   const lr = f.longestRun;
   add(t("detail.fact.longest.app"), lr && lr.days > 1 ? withNote(tn("common.nDays", lr.days), dateRange(lr.from, lr.to, "days")) : esc(t("detail.fact.noStreak")));
