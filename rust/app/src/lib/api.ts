@@ -155,7 +155,51 @@ export interface CategoryImport {
   mappedSites: number;
   /** Apps and websites that were in a category before. */
   kept: number;
+  /** Of those that are in one now: Tai had sorted them into another one here. */
+  replaced: number;
 }
+/** Sorting by the category library, see tai-core `sorter.rs`. */
+export interface SortChoice {
+  set: string;
+  /** Classes with a category of their own. */
+  own: string[];
+  /** The time of sorted websites counts in app categories. */
+  countSites: boolean;
+}
+export interface SortOption { id: string; name: string; color: string }
+export interface SortOptions { sets: { id: string; name: string; categories: SortOption[] }[]; own: SortOption[] }
+/** `id` 0: it is made when something goes into it. */
+export interface SortLook { id: number; name: string; color: string; iconFile: string }
+/** The category of a target (`key`), or one that is there. */
+export interface SortGoal { key: string; category: number }
+export interface SortItem {
+  kind: CatalogKind;
+  id: number;
+  name: string;
+  /** Process name or domain. */
+  about: string;
+  iconFile: string;
+  seconds: number;
+  /** False: only a suggestion. */
+  sure: boolean;
+  class: string;
+  reason: string;
+  goal: SortGoal;
+}
+export interface SortPlan {
+  items: SortItem[];
+  targets: { key: string; app: SortLook; site: SortLook }[];
+  unknownApps: number;
+  unknownSites: number;
+}
+export interface SortPick { kind: CatalogKind; id: number; name: string; goal: SortGoal; class: string; reason: string; byHand: boolean }
+export interface SortHint { kind: CatalogKind; id: number; category: string }
+/** `batch` 0: nothing was sorted. */
+export interface Sorted { batch: number; items: number; skipped: number; categories: number }
+/** A run that can be taken back; `at` = yyyy-MM-dd HH:mm:ss, for `auto` when it began. */
+export interface SortBatch { id: number; kind: "unsorted" | "auto" | "import"; at: string; items: number }
+export interface SortUndone { kind: SortBatch["kind"]; items: number; kept: number; categories: number }
+export interface SortedBy { reason: string; byHand: boolean }
 export interface MergeReport {
   /** App time and website time. */
   addedSeconds: number;
@@ -166,6 +210,8 @@ export interface MergeReport {
   newCategories: number;
   /** Rules and folders another category here has already. */
   skippedRules: number;
+  /** Categories set by Tai that gave way to a choice by hand. */
+  replaced: number;
   /** A backup of this very database. */
   ownBackup: boolean;
   seenBefore: boolean;
@@ -246,6 +292,7 @@ export interface BackupStatus {
 /** The displays outside the window: the taskbar timer with its second line (this app, or all of today), the desktop
  *  panel; locked = clicks go through both. */
 export interface Live { Strip: boolean; ScreenLine: boolean; Panel: boolean; Locked: boolean }
+export interface Sorting { IsEnabled: boolean; Set: string; Own: string[]; CountSites: boolean }
 export interface Config {
   Links: Link[];
   /** New in 2.0. */
@@ -253,6 +300,8 @@ export interface Config {
   /** New in 2.0. `Folder` empty = not chosen. */
   Backup: { IsEnabled: boolean; Folder: string; EveryDays: number; KeepCount: number };
   Live: Live;
+  /** Sorting of new apps and websites, and the last choice in the dialog. `saveConfig` does not change it. */
+  Sorting: Sorting;
   General: {
     IsStartatboot: boolean;
     Theme: number;
@@ -702,7 +751,7 @@ export const api = {
   setPaused: (paused: boolean) => call<Status>("set_paused", { paused }),
   config: () => call<Config>("get_config"),
   uiLanguage: () => call<UiLanguage>("ui_language"),
-  /** Everything but `Live` and `General.CheckUpdateOnStart`. */
+  /** Everything but `Live`, `Sorting` and `General.CheckUpdateOnStart`. */
   saveConfig: (config: Config) => call<void>("save_config", { config }),
   setLive: (patch: Partial<Live>) => call<Live>("set_live", { patch }),
   reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
@@ -869,6 +918,20 @@ export const api = {
   exportCategories: (path: string) => call<void>("export_categories", { path }),
   /** `dryRun`: only count what the file would add. */
   importCategories: (path: string, dryRun: boolean) => call<CategoryImport>("import_categories", { path, dryRun }),
+
+  // ---- 分类整理 (lib/sorting.ts). The page hears of changes by `tai://changed`.
+  sortOptions: () => call<SortOptions>("sort_options"),
+  /** Writes nothing. */
+  sortPlan: (choice: SortChoice) => call<SortPlan>("sort_plan", { choice }),
+  /** What the library knows of the items without a category. */
+  sortHints: () => call<SortHint[]>("sort_hints"),
+  sortApply: (choice: SortChoice, picks: SortPick[]) => call<Sorted>("sort_apply", { choice, picks }),
+  setSorting: (enabled: boolean, choice?: SortChoice) => call<Sorting>("set_sorting", { enabled, choice: choice ?? null }),
+  sortBatches: () => call<SortBatch[]>("sort_batches"),
+  sortUndo: (batch: number) => call<SortUndone>("sort_undo", { batch }),
+  /** Why Tai has put it into its category; null when the user has. */
+  sortedBy: (kind: CatalogKind, id: number) => call<SortedBy | null>("sorted_by", { kind, id }),
+
   openPath: (path: string) => call<void>("open_path", { path }),
   revealInFolder: (path: string) => call<void>("reveal_in_folder", { path }),
   openUrl: (url: string) => call<void>("open_url", { url }),

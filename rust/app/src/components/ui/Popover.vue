@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { openPopovers } from "./dialogs";
+import { openDialogs, openPopovers } from "./dialogs";
 
 const props = withDefaults(
   defineProps<{
@@ -21,6 +21,8 @@ const trigger = ref<HTMLElement>();
 const panel = ref<HTMLElement>();
 const pos = ref<{ left: number; top: number; width?: number }>({ left: -9999, top: -9999 });
 const side = ref(props.placement);
+/** Opened in a dialog: above it. */
+const layer = ref<string>();
 
 function toggle() {
   if (props.disabled) return;
@@ -109,6 +111,7 @@ watch(
   open,
   async (v, old) => {
     if (v) {
+      layer.value = openDialogs.length ? `calc(var(--z-dialog) + ${openDialogs.length})` : undefined;
       pos.value = { left: -9999, top: -9999 };
       bind(true);
       await nextTick();
@@ -138,7 +141,7 @@ defineExpose({ reposition: place, close, toggle });
         ref="panel"
         class="ui-pop"
         :class="`p-${padding}`"
-        :style="{ left: pos.left + 'px', top: pos.top + 'px', width: pos.width ? pos.width + 'px' : undefined }"
+        :style="{ left: pos.left + 'px', top: pos.top + 'px', width: pos.width ? pos.width + 'px' : undefined, zIndex: layer }"
       >
         <slot :close="close" />
       </div>

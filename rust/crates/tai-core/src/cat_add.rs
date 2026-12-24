@@ -10,7 +10,7 @@ use rusqlite::{params, Connection};
 
 use crate::app_names::find_app;
 use crate::filter::process_key;
-use crate::rules::{clean_folder, clean_rule, has_word, path_key, rule_key, RuleKind, Target};
+use crate::rules::{clean_folder, clean_rule, has_word, new_category, path_key, rule_key, RuleKind, Target};
 use crate::sort_log::{self, BatchKind, ItemKind, Origin, Put};
 use crate::titles::TITLE_MAX_CHARS;
 
@@ -149,19 +149,10 @@ impl<'a> Adder<'a> {
         if kind == RuleKind::Site && !color.is_empty() && self.colors.contains(&color.to_lowercase()) {
             color = COLORS.iter().find(|c| !self.colors.contains(**c)).map(|c| c.to_string()).unwrap_or_default();
         }
-        self.c.execute(
-            &format!("INSERT INTO {} (Name, IconFile, Color) VALUES (?1,?2,?3)", kind.categories()),
-            params![name, new.icon_file, color],
-        )?;
-        let id = self.c.last_insert_rowid();
-        // SQLite gives the id of a deleted category out again: nothing may still point at it.
-        match kind {
-            RuleKind::App => crate::store::forget_category(self.c, id)?,
-            RuleKind::Site => {
-                self.colors.insert(color.to_lowercase());
-                crate::web::forget_web_category(self.c, id)?
-            }
-        };
+        let id = new_category(self.c, kind, name, &new.icon_file, &color)?;
+        if kind == RuleKind::Site {
+            self.colors.insert(color.to_lowercase());
+        }
         self.names.insert((kind, name.to_string()), id);
         if !new.class.is_empty() {
             let batch = if new.untouched { self.batch()? } else { 0 };

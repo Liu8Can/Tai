@@ -168,6 +168,10 @@ pub struct Db {
     pub(crate) names: Mutex<crate::app_names::NamesMemo>,
     /// What was cleared since the start ([`crate::cleared`]). Locked after the connection.
     pub(crate) cleared: Mutex<crate::cleared::Marks>,
+    /// Sorts new apps and websites; None = off. See [`crate::sorter`].
+    pub(crate) sorter: parking_lot::RwLock<Option<std::sync::Arc<crate::sorter::Sorter>>>,
+    /// See [`Db::take_sorted`].
+    pub(crate) sorted: std::sync::atomic::AtomicBool,
     /// See [`Db::set_host`].
     pub(crate) host: std::sync::OnceLock<String>,
     /// An import is running ([`Db::begin_import`]). Only changed while the connection is locked.
@@ -255,6 +259,8 @@ impl Db {
             stats_memo: Mutex::new(None),
             names: Default::default(),
             cleared: Default::default(),
+            sorter: Default::default(),
+            sorted: Default::default(),
             host: Default::default(),
             importing: Default::default(),
             snapshot: Default::default(),

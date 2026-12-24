@@ -377,6 +377,25 @@ impl Live {
     }
 }
 
+/// Sorting by the category library (`sorter.rs`). New in the Rust version, and off for everybody.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct Sorting {
+    /// Sort new apps and websites.
+    pub is_enabled: bool,
+    /// What was chosen last, see [`crate::sorter::Choice`].
+    pub set: String,
+    pub own: Vec<String>,
+    pub count_sites: bool,
+}
+
+impl Sorting {
+    /// The choice for new apps and websites, None = they are left alone.
+    pub fn for_new(&self) -> Option<crate::sorter::Choice> {
+        self.is_enabled.then(|| crate::sorter::Choice { set: self.set.clone(), own: self.own.clone(), count_sites: self.count_sites })
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Config {
@@ -386,6 +405,7 @@ pub struct Config {
     pub reminders: Vec<Reminder>,
     pub backup: Backup,
     pub live: Live,
+    pub sorting: Sorting,
 }
 
 impl Config {
@@ -452,7 +472,7 @@ impl Config {
         let (g, b, l) = (&self.general, &self.behavior, &self.live);
         let on = |v: bool| if v { "on" } else { "off" };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, sorting {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -475,6 +495,7 @@ impl Config {
             if l.screen_line { "screen time" } else { "app" },
             on(l.panel),
             on(l.locked),
+            on(self.sorting.is_enabled),
             on(g.is_startatboot),
             on(g.show_tray_icon),
             g.mode_kind(),
@@ -494,6 +515,7 @@ impl Config {
         self.behavior.is_title_notice_shown |= now.behavior.is_title_notice_shown;
         self.general.check_update_on_start = now.general.check_update_on_start;
         self.live = now.live.clone();
+        self.sorting = now.sorting.clone();
     }
 
     /// What changed from `old` to `self`, for the log: switches by value, lists by size only (never their contents).
@@ -522,6 +544,7 @@ impl Config {
         flag("live strip: screen time", old.live.screen_line, self.live.screen_line);
         flag("desktop panel", old.live.panel, self.live.panel);
         flag("live locked", old.live.locked, self.live.locked);
+        flag("sorting of new items", old.sorting.is_enabled, self.sorting.is_enabled);
         let mut list = |name: &str, a: &[String], b: &[String]| {
             if a != b {
                 out.push(format!("{name} {} -> {} entries", a.len(), b.len()));
@@ -660,6 +683,7 @@ mod tests {
         now.general.check_update_on_start = true;
         now.behavior.is_title_notice_shown = true;
         now.live.strip = !now.live.strip;
+        now.sorting.is_enabled = true;
         let mut old = Config::default();
         old.general.theme = 1;
         old.keep_switches(&now);
@@ -712,7 +736,7 @@ mod tests {
         let new = Config { live: new, ..Config::default() };
         assert_eq!(serde_json::from_str::<Config>(&serde_json::to_string(&new).unwrap()).unwrap(), new);
         assert_eq!(new.switch_diff(&Config::default()), ["live strip off -> on", "desktop panel off -> on", "live locked off -> on"]);
-        assert!(new.summary().contains("live strip on (second line app), desktop panel on, live locked on, autostart"), "{}", new.summary());
+        assert!(new.summary().contains("live strip on (second line app), desktop panel on, live locked on, sorting off, autostart"), "{}", new.summary());
     }
 
     #[test]

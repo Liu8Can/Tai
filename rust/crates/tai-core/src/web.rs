@@ -66,7 +66,7 @@ impl Db {
             return Ok(());
         }
         let tx = c.transaction()?;
-        let site_id = get_or_create_site(&tx, page_url)?;
+        let site_id = self.get_or_create_site(&tx, page_url)?;
         let url_id = get_or_create_url(&tx, page_url, title)?;
         let mut added = 0;
         for (hour, secs) in parts.into_iter().flat_map(|(start, seconds)| split_hours(start, seconds)) {
@@ -482,14 +482,17 @@ fn site_clear_counts(c: &Connection, site_ids: &[i64], r: DateRange) -> Result<S
     Ok(SiteClear { seconds, site_ids: site_ids.to_vec(), subdomains })
 }
 
-fn get_or_create_site(tx: &Transaction, page_url: &str) -> Result<i64> {
-    let domain = url::domain(page_url);
-    if let Some(id) = find_site(tx, &domain)? {
-        return Ok(id);
+impl Db {
+    fn get_or_create_site(&self, tx: &Transaction, page_url: &str) -> Result<i64> {
+        let domain = url::domain(page_url);
+        if let Some(id) = find_site(tx, &domain)? {
+            return Ok(id);
+        }
+        let id = insert_site(tx, &domain, category_for(tx, RuleKind::Site, &domain, ""))?;
+        crate::site_share::inherit(tx, id, &domain)?;
+        self.sort_new_site(tx, id, &domain);
+        Ok(id)
     }
-    let id = insert_site(tx, &domain, category_for(tx, RuleKind::Site, &domain, ""))?;
-    crate::site_share::inherit(tx, id, &domain)?;
-    Ok(id)
 }
 
 pub(crate) fn insert_site(c: &Connection, domain: &str, category: i64) -> Result<i64> {

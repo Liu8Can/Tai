@@ -145,7 +145,12 @@ impl CategoryFile {
 
 /// The emoji of the category editor, as 1.x stores them.
 const EMOJI: (&str, &str) = ("pack://application:,,,/Tai;component/Resources/Emoji/(", ").png");
-const EMOJI_COUNT: u32 = 44;
+pub(crate) const EMOJI_COUNT: u32 = 44;
+
+/// `IconFile` of an emoji, 1 to [`EMOJI_COUNT`].
+pub(crate) fn emoji_file(n: u32) -> String {
+    format!("{}{n}{}", EMOJI.0, EMOJI.1)
+}
 
 /// `emoji:12` for an emoji; other icons are files of this computer and stay out.
 fn icon_out(file: &str) -> String {
@@ -155,7 +160,7 @@ fn icon_out(file: &str) -> String {
 
 fn icon_in(icon: &str) -> String {
     let n = icon.strip_prefix("emoji:").and_then(|n| n.parse().ok()).filter(|n| (1..=EMOJI_COUNT).contains(n)).unwrap_or(1);
-    format!("{}{n}{}", EMOJI.0, EMOJI.1)
+    emoji_file(n)
 }
 
 /// The colour goes into the style of the pages: anything else than `#rrggbb` and its kin becomes the `n`th fixed one.

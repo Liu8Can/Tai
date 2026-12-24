@@ -109,9 +109,10 @@ export async function saveConfig(c: Config) {
   const saved: Config = JSON.parse(JSON.stringify(c));
   // `c` can be older than the notice about window titles; the shell keeps it as well.
   if (before?.Behavior.IsTitleNoticeShown) saved.Behavior.IsTitleNoticeShown = true;
-  // the shell takes these from `setLive` and `setUpdateCheck` only
+  // the shell takes these from `setLive`, `setSorting` and `setUpdateCheck` only
   if (state.config) {
     saved.Live = state.config.Live;
+    saved.Sorting = state.config.Sorting;
     saved.General.CheckUpdateOnStart = state.config.General.CheckUpdateOnStart;
   }
   state.config = saved;

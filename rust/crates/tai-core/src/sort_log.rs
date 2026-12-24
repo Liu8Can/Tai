@@ -14,7 +14,7 @@
 use anyhow::{bail, Result};
 use chrono::Local;
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::db::{fmt_dt, Db};
 use crate::rules::RuleKind;
@@ -55,7 +55,7 @@ pub(crate) fn has_own_categories(c: &Connection) -> Result<bool> {
 // ------------------------------------------------------------------ one assignment
 
 /// What a category is set of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ItemKind {
     App,
@@ -149,6 +149,24 @@ pub(crate) fn origin(c: &Connection, kind: ItemKind, item: i64) -> Result<Option
         })
         .optional()?;
     Ok(row.filter(|r| r.1).map(|r| r.0))
+}
+
+/// The items of [`is_free`].
+pub(crate) fn free_items(c: &Connection, kind: ItemKind) -> Result<std::collections::HashSet<i64>> {
+    let mut s = c.prepare(&format!(
+        "SELECT i.ItemID FROM SortItemModels i WHERE i.Kind=?1 AND i.ByHand=0 AND {}=i.NewCategoryID
+         AND NOT EXISTS(SELECT 1 FROM SortItemModels n WHERE n.Kind=i.Kind AND n.ItemID=i.ItemID AND n.ID>i.ID)",
+        kind.now()
+    ))?;
+    let v = s.query_map([kind.name()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    Ok(v)
+}
+
+/// The items of [`is_none_on_purpose`].
+pub(crate) fn none_on_purpose(c: &Connection, kind: ItemKind) -> Result<std::collections::HashSet<i64>> {
+    let mut s = c.prepare(&format!("SELECT i.ItemID FROM SortNoneModels i WHERE i.Kind=?1 AND {} IS NOT NULL", kind.now()))?;
+    let v = s.query_map([kind.name()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    Ok(v)
 }
 
 /// Everything the library has sorted: name -> class and reason.

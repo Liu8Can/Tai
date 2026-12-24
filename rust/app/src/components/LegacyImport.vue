@@ -321,6 +321,7 @@ function onClosed() {
         <p class="result">{{ result }}</p>
         <p v-if="hasBackup" class="hint">{{ tx('legacy.merged.backup') }}</p>
         <p v-if="merged.skippedRules" class="hint">{{ tn('legacy.merged.rules', merged.skippedRules) }}</p>
+        <p v-if="merged.replaced" class="hint">{{ tn('legacy.merged.replaced', merged.replaced) }}</p>
       </template>
       <p v-else class="lead">{{ tx('legacy.doneLead', { text: doneText }) }}</p>
       <div v-if="autostart && autostartMsg !== 'off'" class="note warn">

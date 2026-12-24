@@ -15,6 +15,7 @@ import type { Sel } from "../../lib/time";
 import { copyText, openMenu } from "../../lib/ui";
 import AppIcon from "../AppIcon.vue";
 import Icon from "../Icon.vue";
+import SortedBy from "../SortedBy.vue";
 import { useSize } from "../overview/useSize";
 import { Select, type SelectOption } from "../ui";
 import { identityFacts } from "./facts";
@@ -160,6 +161,7 @@ const rowH = computed(() => (h.value ? Math.min(30, h.value / Math.max(1, shown.
       </button>
       <button type="button" class="btn ic1" :title="t('common.more')" @click="more"><Icon name="more" :size="12" /></button>
     </div>
+    <SortedBy v-if="!bar" kind="app" :id="app.id" :category="catValue" />
     <div v-if="!bar" class="fh"><span>{{ t("detail.allRecords") }}</span><span class="m">{{ t("detail.id.fixed") }}</span></div>
     <div v-if="!bar" ref="box" class="facts">
       <div v-for="r in shown" :key="r.k" class="fr" :style="{ height: rowH + 'px' }">

@@ -379,7 +379,10 @@ impl Shared {
             Write::App(s) => {
                 // The app is not known when storing it failed as well.
                 if !db.record_app_duration(&s.process, s.seconds, s.start)? && !s.process.is_empty() && s.seconds > 0 {
-                    db.ensure_app(&s.process, "", &s.exe_path, "")?;
+                    let (app, is_new) = db.ensure_app_new(&s.process, "", &s.exe_path, "")?;
+                    if is_new {
+                        db.sort_new_app(app.id, "", "");
+                    }
                     db.record_app_duration(&s.process, s.seconds, s.start)?;
                 }
             }

@@ -210,15 +210,20 @@ impl Db {
     /// Insert if no app with this process name exists (the category rules sort it then); returns the stored app. A row
     /// whose name differs only by case takes this name: 1.x finds no other.
     pub fn ensure_app(&self, name: &str, description: &str, file: &str, icon_file: &str) -> Result<App> {
+        Ok(self.ensure_app_new(name, description, file, icon_file)?.0)
+    }
+
+    /// [`Self::ensure_app`], and whether the app was not there before.
+    pub(crate) fn ensure_app_new(&self, name: &str, description: &str, file: &str, icon_file: &str) -> Result<(App, bool)> {
         let c = self.conn();
         if let Some(a) = app_by_name(&c, name)? {
             if a.name == name || !same_name(&a.name, name) {
-                return Ok(a);
+                return Ok((a, false));
             }
             c.execute("UPDATE AppModels SET Name=?2 WHERE ID=?1", params![a.id, name])?;
             sort_log::app_renamed(&c, a.id, name)?;
             self.apps_changed();
-            return Ok(App { name: name.into(), ..a });
+            return Ok((App { name: name.into(), ..a }, false));
         }
         let category = category_for(&c, RuleKind::App, name, file);
         c.execute(
@@ -226,7 +231,7 @@ impl Db {
             params![name, description, file, icon_file, category],
         )?;
         self.apps_changed();
-        Ok(app_by_name(&c, name)?.expect("just inserted"))
+        Ok((app_by_name(&c, name)?.expect("just inserted"), true))
     }
 
     /// Store what Windows says about an app; an empty value keeps the stored one. Alias and category belong to the

@@ -410,6 +410,18 @@ fn move_unsorted(tx: &Connection, kind: RuleKind, id: i64, items: &[i64]) -> Res
     Ok(moved)
 }
 
+/// Create a category. Everything that makes one goes through here: SQLite gives the id of a deleted category out again,
+/// and nothing may still point at it.
+pub(crate) fn new_category(c: &Connection, kind: RuleKind, name: &str, icon_file: &str, color: &str) -> Result<i64> {
+    c.execute(&format!("INSERT INTO {} (Name, IconFile, Color) VALUES (?1,?2,?3)", kind.categories()), params![name, icon_file, color])?;
+    let id = c.last_insert_rowid();
+    match kind {
+        RuleKind::App => crate::store::forget_category(c, id)?,
+        RuleKind::Site => crate::web::forget_web_category(c, id)?,
+    };
+    Ok(id)
+}
+
 impl Db {
     pub fn category_rules(&self, kind: RuleKind, category_id: i64) -> Result<Vec<String>> {
         let c = self.conn();
@@ -454,14 +466,9 @@ impl Db {
         let tx = c.transaction()?;
         let mut id = cat.id;
         if id == 0 {
-            tx.execute(
-                "INSERT INTO CategoryModels (Name, IconFile, Color, IsDirectoryMath, Directories) VALUES (?1,?2,?3,?4,?5)",
-                params![cat.name, cat.icon_file, cat.color, cat.is_directory_match, dirs],
-            )?;
-            id = tx.last_insert_rowid();
-            // SQLite gives the id of a deleted category out again: nothing may still point at it.
-            crate::store::forget_category(&tx, id)?;
-        } else if tx.execute(
+            id = new_category(&tx, RuleKind::App, &cat.name, &cat.icon_file, &cat.color)?;
+        }
+        if tx.execute(
             "UPDATE CategoryModels SET Name=?2, IconFile=?3, Color=?4, IsDirectoryMath=?5, Directories=?6 WHERE ID=?1",
             params![id, cat.name, cat.icon_file, cat.color, cat.is_directory_match, dirs],
         )? == 0
@@ -483,12 +490,7 @@ impl Db {
         let tx = c.transaction()?;
         let mut id = cat.id;
         if id == 0 {
-            tx.execute(
-                "INSERT INTO WebSiteCategoryModels (Name, IconFile, Color) VALUES (?1,?2,?3)",
-                params![cat.name, cat.icon_file, cat.color],
-            )?;
-            id = tx.last_insert_rowid();
-            crate::web::forget_web_category(&tx, id)?;
+            id = new_category(&tx, RuleKind::Site, &cat.name, &cat.icon_file, &cat.color)?;
         } else if tx.execute(
             "UPDATE WebSiteCategoryModels SET Name=?2, IconFile=?3, Color=?4 WHERE ID=?1",
             params![id, cat.name, cat.icon_file, cat.color],
