@@ -11,6 +11,7 @@ use crate::db::{fmt_dt, parse_dt, Db};
 use crate::ledger::{clear_ledger, id_csv, range_sql, Items};
 use crate::models::*;
 use crate::rules::{category_for, RuleKind};
+use crate::sort_log::{self, ItemKind};
 use crate::store::{range_text, HOUR_CAP};
 use crate::timeutil::{clock_time, day_floor, hour_floor, split_hours};
 use crate::url;
@@ -68,11 +69,9 @@ impl Db {
         let mut c = self.conn();
         let whose = Writes::Page { site: find_site(&c, &url::domain(page_url))?, url: find_url(&c, page_url)?.map(|u| u.0) };
         let parts = self.cleared.lock().keep(whose, start, seconds);
-        if parts.is_empty() {
-            return Ok(());
-        }
+        let Some(first) = parts.first().map(|p| p.0) else { return Ok(()) };
         let tx = c.transaction()?;
-        let site_id = get_or_create_site(&tx, page_url)?;
+        let site_id = self.get_or_create_site(&tx, page_url)?;
         let url_id = get_or_create_url(&tx, page_url, title)?;
         let mut added = 0;
         for (hour, secs) in parts.into_iter().flat_map(|(start, seconds)| split_hours(start, seconds)) {
@@ -102,8 +101,7 @@ impl Db {
         }
         tx.execute("UPDATE WebSiteModels SET Duration=COALESCE(Duration,0)+?2 WHERE ID=?1", params![site_id, added])?;
         tx.commit()?;
-        drop(c);
-        self.web_changed();
+        self.web_recorded(crate::site_share::is_past(first));
         Ok(())
     }
 
@@ -157,7 +155,7 @@ impl Db {
         let mut c = self.conn();
         let tx = c.transaction()?;
         for id in site_ids {
-            tx.execute("UPDATE WebSiteModels SET CategoryID=?2 WHERE ID=?1", params![id, category_id])?;
+            sort_log::site_by_hand(&tx, ItemKind::Site, *id, category_id)?;
         }
         tx.commit()?;
         drop(c);
@@ -450,6 +448,7 @@ impl Db {
 pub(crate) fn forget_web_category(tx: &Connection, id: i64) -> Result<usize> {
     let sites = tx.execute("UPDATE WebSiteModels SET CategoryID=0 WHERE CategoryID=?1", [id])?;
     tx.execute("DELETE FROM CategoryRuleModels WHERE Kind='site' AND CategoryID=?1", [id])?;
+    sort_log::forget_category(tx, RuleKind::Site, id)?;
     Ok(sites)
 }
 
@@ -502,14 +501,17 @@ fn site_clear_counts(c: &Connection, site_ids: &[i64], r: DateRange) -> Result<S
     Ok(SiteClear { seconds, site_ids: site_ids.to_vec(), subdomains })
 }
 
-fn get_or_create_site(tx: &Transaction, page_url: &str) -> Result<i64> {
-    let domain = url::domain(page_url);
-    if let Some(id) = find_site(tx, &domain)? {
-        return Ok(id);
+impl Db {
+    fn get_or_create_site(&self, tx: &Transaction, page_url: &str) -> Result<i64> {
+        let domain = url::domain(page_url);
+        if let Some(id) = find_site(tx, &domain)? {
+            return Ok(id);
+        }
+        let id = insert_site(tx, &domain, category_for(tx, RuleKind::Site, &domain, ""))?;
+        crate::site_share::inherit(tx, id, &domain)?;
+        self.sort_new_site(tx, id, &domain);
+        Ok(id)
     }
-    let id = insert_site(tx, &domain, category_for(tx, RuleKind::Site, &domain, ""))?;
-    crate::site_share::inherit(tx, id, &domain)?;
-    Ok(id)
 }
 
 pub(crate) fn insert_site(c: &Connection, domain: &str, category: i64) -> Result<i64> {

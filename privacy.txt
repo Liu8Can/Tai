@@ -16,6 +16,7 @@ Tai shows you how long you use apps and websites on Windows. That is all the dat
 
 Only on your PC, in the folder of Tai. Tai does not send it to anyone, with one exception: a website icon that the website itself does not give is requested from DuckDuckGo. DuckDuckGo then learns the name of the website (such as example.com), but not the page, its title or how long you use it. Not sent: IP addresses, names without a dot, names with a local ending such as .local or .lan, and names that lead to an address in your local network.
 Automatic backups contain the timeline, but no window titles. Exported CSV files contain the timeline and may contain window titles; category files may contain window titles.
+Sorting into categories happens on your PC, with a library that is part of Tai. Nothing is sent or downloaded for it. It is off by default.
 
 #  When Tai goes online
 
@@ -42,6 +43,7 @@ Tai是一款在Windows上统计软件和网页使用时长的软件，这些数�
 
 只在你自己的电脑上，在Tai的文件夹里。Tai不会把它发给任何人，只有一个例外：从网站本身下载不到图标时，会向DuckDuckGo要这个图标。DuckDuckGo因此会知道网站的域名（如example.com），但不会知道具体网页、标题和你用了多久。以下名字不会发出去：IP地址、不带点的名字、.local和.lan这类内网后缀的名字，以及指向内网地址的域名。
 自动备份含有时间线，不含窗口标题。导出的CSV含有时间线，也可能含有窗口标题；导出的分类文件可能含有窗口标题。
+分类整理在你的电脑上完成，用的是Tai自带的分类库，不发送也不下载任何东西，默认关闭。
 
 #  什么时候联网
 

@@ -24,12 +24,13 @@ use crate::catalog::{app_hours, de, ds, first_month, id_list, last_used_of, mont
 use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::Filter;
 use crate::models::WebSite;
+use crate::sort_log::{self, ItemKind};
 use crate::store::{DAY_CAP, HOUR_CAP};
 use crate::timeutil::{hour_floor, usage_time};
 use crate::usage_days::usage_in;
 use crate::web_insights::is_browser_process;
 
-/// Longer ranges use the memo of all recorded hours ([`ShareMemo`]).
+/// Longer ranges use the memo of everything before today ([`ShareMemo`]).
 pub(crate) const DIRECT_DAYS: i64 = 62;
 const CODE_BASE: i64 = 1_000_000_000;
 
@@ -107,16 +108,58 @@ impl Part {
 }
 
 /// The websites of one clock hour: `all` = every website, `mine` = the ones in an app category, by id.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct HourWeb {
+struct HourWeb {
     hour: NaiveDateTime,
     all: i64,
     mine: Vec<(i64, i64)>,
 }
 
-/// `((web_gen, data_version, website -> category), hours of all time)`.
-pub(crate) type ShareMemo = ((u64, i64, SiteCats), Arc<Vec<HourWeb>>);
+/// Website -> app category.
 type SiteCats = BTreeMap<i64, i64>;
+
+/// What the websites in app categories took out of browsers before today, with what it was worked out from. Not in it:
+/// the categories of both and which browser is left out of statistics.
+pub(crate) type ShareMemo = (ShareKey, Arc<SharePast>);
+
+#[derive(PartialEq)]
+pub(crate) struct ShareKey {
+    past_gen: u64,
+    data_version: i64,
+    today: NaiveDate,
+    sites: Vec<i64>,
+    browsers: Vec<i64>,
+}
+
+pub(crate) struct SharePast {
+    hours: Vec<Taken<NaiveDateTime>>,
+    /// [`fold_days`] of the hours.
+    days: Vec<Taken<NaiveDate>>,
+}
+
+/// The day that is not in [`SharePast`] yet.
+fn today() -> NaiveDate {
+    crate::timeutil::usage_today()
+}
+
+/// Whether a record that starts at `t` on the clock belongs to a day before [`today`]: it changes what [`SharePast`] holds. Ask while the
+/// connection is locked, and after writing: midnight can have passed.
+pub(crate) fn is_past(t: NaiveDateTime) -> bool {
+    crate::timeutil::usage_time(t).date() < today()
+}
+
+/// `site` took `secs` out of `app`. Small: there can be hundreds of thousands.
+struct Taken<T> {
+    at: T,
+    secs: i32,
+    app: i64,
+    site: i64,
+}
+
+/// `part` is a website here.
+fn taken<T>(at: T, app: i64, part: Part, secs: i64) -> Option<Taken<T>> {
+    let Part::Site(site) = part else { return None };
+    Some(Taken { at, secs: i32::try_from(secs).ok()?, app, site })
+}
 
 /// `secs` go from `app` (category `from`, as stored: 0 or a deleted one = uncategorized) to category `to`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -350,7 +393,6 @@ pub(crate) fn moved(values: Vec<(i64, i64)>, moves: impl IntoIterator<Item = (i6
 
 // ------------------------------------------------------------------ reading
 
-/// Website -> app category.
 fn site_cats(c: &Connection) -> Result<SiteCats> {
     let mut s = c.prepare(
         "SELECT m.SiteID, m.CategoryID FROM SiteAppCategoryModels m JOIN CategoryModels c ON c.ID=m.CategoryID JOIN WebSiteModels s ON s.ID=m.SiteID",
@@ -435,21 +477,58 @@ fn day30(end: NaiveDate, day: NaiveDate) -> Option<usize> {
     usize::try_from(29 - (end - day).num_days()).ok().filter(|&i| i < 30)
 }
 
+/// The websites in app categories and the known browsers, each with its category; `None` = nothing can move.
+fn sharing(c: &Connection) -> Result<Option<(SiteCats, BTreeMap<i64, i64>)>> {
+    let cats = site_cats(c)?;
+    if cats.is_empty() {
+        return Ok(None);
+    }
+    let browsers = browsers(c)?;
+    Ok((!browsers.is_empty()).then_some((cats, browsers)))
+}
+
+/// What the websites of `cats` take out of the browsers in each clock hour of `[lo, hi]`, oldest first.
+fn read_shares(c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime, cats: &SiteCats, browsers: &BTreeMap<i64, i64>) -> Result<Vec<HourMove>> {
+    let webs = if lo <= hi { read_webs(c, lo, hi, cats)? } else { Vec::new() };
+    if webs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids: Vec<i64> = browsers.keys().copied().collect();
+    let mut used: HashMap<NaiveDateTime, BTreeMap<i64, i64>> = HashMap::new();
+    for (id, t, v) in app_hours(c, &fmt_dt(lo), &fmt_dt(hi), Some(&ids))? {
+        *used.entry(hour_floor(t)).or_default().entry(id).or_default() += v;
+    }
+    let mut out = Vec::new();
+    for w in webs.iter().filter(|w| lo <= w.hour && w.hour <= hi) {
+        let Some(b) = used.get(&w.hour) else { continue };
+        let b: Vec<(i64, i64)> = b.iter().map(|(&id, &v)| (id, v)).collect();
+        for (app, site, secs) in split_hour(&b, w.all, &w.mine) {
+            out.push(HourMove { hour: w.hour, app, part: Part::Site(site), secs, from: browsers[&app], to: cats[&site] });
+        }
+    }
+    Ok(out)
+}
+
 impl Db {
-    fn hour_webs(&self, c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime, cats: &SiteCats) -> Result<Arc<Vec<HourWeb>>> {
-        if (hi - lo).num_days() <= DIRECT_DAYS {
-            return Ok(Arc::new(read_webs(c, lo, hi, cats)?));
-        }
-        let version = c.query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0))?;
-        let key = (self.web_gen.load(std::sync::atomic::Ordering::Relaxed), version, cats.clone());
+    /// Everything before today. A visit or an app of today leaves the memo as it is.
+    fn shares_before(&self, c: &Connection, today: NaiveDate, cats: &SiteCats, browsers: &BTreeMap<i64, i64>) -> Result<Arc<SharePast>> {
+        let key = ShareKey {
+            past_gen: self.past_gen.load(std::sync::atomic::Ordering::Relaxed),
+            data_version: c.query_row("PRAGMA data_version", [], |r| r.get(0))?,
+            today,
+            sites: cats.keys().copied().collect(),
+            browsers: browsers.keys().copied().collect(),
+        };
         let mut memo = self.share_web.lock();
-        if let Some((k, v)) = memo.as_ref() {
-            if *k == key {
-                return Ok(v.clone());
-            }
+        if let Some((_, v)) = memo.as_ref().filter(|m| m.0 == key) {
+            return Ok(v.clone());
         }
-        let (a, b) = all_days();
-        let v = Arc::new(read_webs(c, midnight(a), day_end(b), cats)?);
+        let hours = read_shares(c, midnight(all_days().0), midnight(today) - chrono::Duration::seconds(1), cats, browsers)?;
+        let days = fold_days(c, &hours)?;
+        let v = Arc::new(SharePast {
+            hours: hours.into_iter().filter_map(|m| taken(m.hour, m.app, m.part, m.secs)).collect(),
+            days: days.into_iter().filter_map(|m| taken(m.day, m.app, m.part, m.secs)).collect(),
+        });
         *memo = Some((key, v.clone()));
         Ok(v)
     }
@@ -464,40 +543,54 @@ impl Db {
 
     /// Without a website in an app category this reads one small table.
     fn site_moves(&self, c: &Connection, lo: NaiveDateTime, hi: NaiveDateTime) -> Result<Vec<HourMove>> {
-        let cats = site_cats(c)?;
-        if cats.is_empty() || hi < lo {
-            return Ok(Vec::new());
+        let Some((cats, browsers)) = sharing(c)? else { return Ok(Vec::new()) };
+        let (mut out, mut rest) = (Vec::new(), lo);
+        if (hi - lo).num_days() > DIRECT_DAYS {
+            let today = today();
+            let past = self.shares_before(c, today, &cats, &browsers)?;
+            out.extend(past.hours.iter().filter(|m| lo <= m.at && m.at <= hi).map(|m| HourMove {
+                hour: m.at,
+                app: m.app,
+                part: Part::Site(m.site),
+                secs: m.secs.into(),
+                from: browsers[&m.app],
+                to: cats[&m.site],
+            }));
+            rest = lo.max(midnight(today));
         }
-        let browsers = browsers(c)?;
-        if browsers.is_empty() {
-            return Ok(Vec::new());
-        }
-        let webs = self.hour_webs(c, lo, hi, &cats)?;
-        if webs.is_empty() {
-            return Ok(Vec::new());
-        }
-        let ids: Vec<i64> = browsers.keys().copied().collect();
-        let mut used: HashMap<NaiveDateTime, BTreeMap<i64, i64>> = HashMap::new();
-        for (id, t, v) in app_hours(c, &fmt_dt(lo), &fmt_dt(hi), Some(&ids))? {
-            *used.entry(hour_floor(t)).or_default().entry(id).or_default() += v;
-        }
+        out.extend(read_shares(c, rest, hi, &cats, &browsers)?);
         let hidden = self.stats_hidden(c)?;
-        let mut out = Vec::new();
-        for w in webs.iter().filter(|w| lo <= w.hour && w.hour <= hi) {
-            let Some(b) = used.get(&w.hour) else { continue };
-            let b: Vec<(i64, i64)> = b.iter().map(|(&id, &v)| (id, v)).collect();
-            for (app, site, secs) in split_hour(&b, w.all, &w.mine) {
-                if !hidden.contains(&app) {
-                    out.push(HourMove { hour: w.hour, app, part: Part::Site(site), secs, from: browsers[&app], to: cats[&site] });
-                }
-            }
-        }
+        out.retain(|m| !hidden.contains(&m.app));
         Ok(out)
     }
 
-    /// The same per day, for sums over day rows.
+    /// [`fold_days`] of [`Self::site_moves`].
+    fn site_day_moves(&self, c: &Connection, start: NaiveDate, end: NaiveDate) -> Result<Vec<DayMove>> {
+        let (lo, hi) = (midnight(start), day_end(end));
+        if (hi - lo).num_days() <= DIRECT_DAYS {
+            return fold_days(c, &self.site_moves(c, lo, hi)?);
+        }
+        let Some((cats, browsers)) = sharing(c)? else { return Ok(Vec::new()) };
+        let today = today();
+        let past = self.shares_before(c, today, &cats, &browsers)?;
+        let mut out: Vec<DayMove> = past
+            .days
+            .iter()
+            .filter(|m| start <= m.at && m.at <= end)
+            .map(|m| DayMove { day: m.at, app: m.app, part: Part::Site(m.site), secs: m.secs.into(), from: browsers[&m.app], to: cats[&m.site] })
+            .collect();
+        out.extend(fold_days(c, &read_shares(c, lo.max(midnight(today)), hi, &cats, &browsers)?)?);
+        let hidden = self.stats_hidden(c)?;
+        out.retain(|m| !hidden.contains(&m.app));
+        Ok(out)
+    }
+
+    /// [`Self::hour_moves`] per day, for sums over day rows. A browser gives only to websites and other apps only to
+    /// windows, so both can be added up on their own.
     pub(crate) fn day_moves(&self, c: &Connection, start: NaiveDate, end: NaiveDate) -> Result<Vec<DayMove>> {
-        fold_days(c, &self.hour_moves(c, midnight(start), day_end(end))?)
+        let mut out = self.site_day_moves(c, start, end)?;
+        out.extend(fold_days(c, &self.window_moves(c, midnight(start), day_end(end))?)?);
+        Ok(out)
     }
 
     /// Websites per app category, for the category lines.
@@ -525,20 +618,15 @@ impl Db {
             bail!("there is no app category {category_id}");
         }
         for id in app_ids {
-            tx.execute("UPDATE AppModels SET CategoryID=?2 WHERE ID=?1", params![id, category_id])?;
+            sort_log::by_hand(&tx, ItemKind::App, *id, category_id)?;
         }
         for id in site_ids {
-            if category_id == 0 {
-                tx.execute("DELETE FROM SiteAppCategoryModels WHERE SiteID=?1", [id])?;
-            } else {
-                tx.execute(
-                    "INSERT OR REPLACE INTO SiteAppCategoryModels (SiteID, CategoryID) SELECT ID, ?2 FROM WebSiteModels WHERE ID=?1",
-                    params![id, category_id],
-                )?;
-            }
+            sort_log::site_by_hand(&tx, ItemKind::Share, *id, category_id)?;
         }
         tx.commit()?;
         if !site_ids.is_empty() {
+            // The website category can have followed.
+            self.web_changed();
             log::info!("site app category: {} site(s) -> {category_id}", site_ids.len());
         }
         Ok(())
@@ -550,7 +638,7 @@ impl Db {
         let c = self.conn();
         let cats = site_cats(&c)?;
         let (mut by_site, mut by_app): (HashMap<i64, i64>, BTreeMap<i64, i64>) = Default::default();
-        for m in fold_days(&c, &self.site_moves(&c, midnight(start), day_end(end))?)? {
+        for m in self.site_day_moves(&c, start, end)? {
             let Part::Site(id) = m.part else { continue };
             *by_site.entry(id).or_default() += m.secs;
             *by_app.entry(m.app).or_default() += m.secs;
@@ -580,7 +668,10 @@ impl Db {
         let n_months = month0.map_or(0, |m| months_between(m, a.months_end));
         let empty = || ShareSums { d30: vec![0; 30], months: vec![0; n_months], ..Default::default() };
         let (first, last) = all_days();
-        let hours = self.hour_moves(&c, midnight(first), day_end(last))?;
+        let (mut hours, moved) = (self.site_moves(&c, midnight(first), day_end(last))?, self.window_moves(&c, midnight(first), day_end(last))?);
+        let mut days = self.site_day_moves(&c, first, last)?;
+        days.extend(fold_days(&c, &moved)?);
+        hours.extend(moved);
         // Before: whole days, but the last one only up to the cut (like the apps, whose cut day is read from the hours).
         // With `a.hours` both periods are read from the hours, for the apps too.
         let cut_day = a.prev_cut_hour.map(|_| a.prev_end);
@@ -588,7 +679,7 @@ impl Db {
         // what the browsers gave, what the other apps gave
         let mut gave: [BTreeMap<i64, ShareSums>; 2] = Default::default();
         let of = |p: Part| matches!(p, Part::Title(_)) as usize;
-        for m in fold_days(&c, &hours)? {
+        for m in days {
             let acc = parts.entry(m.part.owner(m.app)).or_insert_with(|| PartAcc::new(empty()));
             acc.days = Some(acc.days.map_or((m.day, m.day), |(x, y)| (x.min(m.day), y.max(m.day))));
             for sums in [&mut acc.sums, gave[of(m.part)].entry(m.app).or_insert_with(empty)] {
@@ -648,17 +739,21 @@ impl Db {
 }
 
 /// Put the new website `id` into the app category its main domain is in (`t.bilibili.com` after `bilibili.com` or
-/// `www.bilibili.com`). Otherwise a category would slowly lose time to new sub-domains.
+/// `www.bilibili.com`). Otherwise a category would slowly lose time to new sub-domains. Only a choice of the user is
+/// followed: what the library says about a main domain need not hold for all below it (`creator.douyin.com`).
 pub(crate) fn inherit(c: &Connection, id: i64, domain: &str) -> Result<()> {
     let main = crate::detail::main_domain(domain);
-    let category: Option<i64> = c.query_row(
-        "SELECT MIN(m.CategoryID) FROM SiteAppCategoryModels m JOIN WebSiteModels s ON s.ID=m.SiteID JOIN CategoryModels c ON c.ID=m.CategoryID
-         WHERE s.Domain IN (?1, ?2)",
-        params![main, format!("www.{main}")],
-        |r| r.get(0),
-    )?;
-    if let Some(category) = category {
-        c.execute("INSERT OR REPLACE INTO SiteAppCategoryModels (SiteID, CategoryID) VALUES (?1,?2)", params![id, category])?;
+    let above: Vec<(i64, i64)> = c
+        .prepare_cached(
+            "SELECT m.SiteID, m.CategoryID FROM SiteAppCategoryModels m JOIN WebSiteModels s ON s.ID=m.SiteID JOIN CategoryModels c ON c.ID=m.CategoryID
+             WHERE s.Domain IN (?1, ?2) ORDER BY m.CategoryID",
+        )?
+        .query_map(params![main, format!("www.{main}")], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (site, category) in above {
+        if !sort_log::is_free(c, ItemKind::Share, site)? {
+            return sort_log::set(c, ItemKind::Share, id, category);
+        }
     }
     Ok(())
 }
@@ -981,7 +1076,7 @@ mod tests {
         assert_eq!(totals(&db), [(0, 8800), (DEV, 2600), (FUN, 1500)]);
     }
 
-    /// Long ranges are answered from memory until something about websites changes.
+    /// Long ranges are answered from memory until something about the days before today changes.
     #[test]
     fn the_memo_follows_the_records() {
         let db = day();
@@ -1000,6 +1095,117 @@ mod tests {
         db.replace_with_empty().unwrap();
         assert!(db.site_app_categories().unwrap().is_empty());
         assert_eq!(study(&db), 0);
+    }
+
+    #[test]
+    fn a_visit_of_today_leaves_the_memo() {
+        let db = day();
+        let today = today();
+        let study = || {
+            let v = db.category_totals(d(1), today).unwrap();
+            v.iter().find(|t| t.category_id == STUDY).map_or(0, |t| t.seconds)
+        };
+        let on = |day: NaiveDate, web: i64| {
+            let start = day.and_hms_opt(8, 0, 0).unwrap();
+            db.record_app_duration("chrome", 600, start).unwrap();
+            if web > 0 {
+                db.record_web_duration("https://a.com/", "", web, start).unwrap();
+            }
+        };
+        WEB_READS.with(|n| n.set(0));
+        assert_eq!((study(), study()), (5050, 5050));
+        assert_eq!(WEB_READS.with(|n| n.get()), 3, "all of it once, today twice");
+        on(today, 100);
+        assert_eq!(study(), 5150);
+        assert_eq!(WEB_READS.with(|n| n.get()), 4, "only today");
+        db.set_app_category(&[app(&db, "msedge")], FUN).unwrap();
+        assert_eq!(study(), 5150 - 1000);
+        db.set_app_category(&[app(&db, "msedge")], STUDY).unwrap();
+        assert_eq!(WEB_READS.with(|n| n.get()), 5, "the category of a browser is not in it");
+        // Yesterday: the time of the browser came late, then the visit.
+        let past = today.pred_opt().unwrap();
+        db.record_web_duration("https://a.com/", "", 500, past.and_hms_opt(8, 0, 0).unwrap()).unwrap();
+        assert_eq!(study(), 5150);
+        on(past, 0);
+        assert_eq!(study(), 5650);
+        db.clear_app(app(&db, "chrome"), Some((past, past))).unwrap();
+        assert_eq!(study(), 5150);
+    }
+
+    /// Today is the day of the pages: with a later start the night before it still belongs to yesterday.
+    #[test]
+    fn what_is_past_follows_the_start_of_the_day() {
+        for n in [0, 5] {
+            crate::timeutil::with_day_start(n, || {
+                let start = today().and_hms_opt(n, 0, 0).unwrap();
+                let second = chrono::Duration::seconds(1);
+                assert!(is_past(start - second) && !is_past(start), "{n}");
+                assert!(!is_past(start + chrono::Duration::days(1) - second), "{n}");
+            });
+        }
+    }
+
+    /// The memo says the same as reading day by day, whatever happened in between.
+    #[test]
+    fn long_ranges_agree_with_short_ones() {
+        for n in [0, 5] {
+            crate::timeutil::with_day_start(n, long_and_short);
+        }
+    }
+
+    fn long_and_short() {
+        let db = day();
+        let today = today();
+        let start = today - chrono::Duration::days(150);
+        let use_day = |back: i64| {
+            let day = today - chrono::Duration::days(back);
+            for from in [9, 2] {
+                for (i, (name, secs)) in [("chrome", 1700), ("msedge", 900), ("firefox", 1300), ("Code", 800)].into_iter().enumerate() {
+                    db.record_app_duration(name, secs + back * 3, day.and_hms_opt(from + (back as u32 + i as u32) % 3, 0, 0).unwrap()).unwrap();
+                }
+                for (i, domain) in ["a.com", "b.com", "c.com", "d.com", "a.com"].into_iter().enumerate() {
+                    db.record_web_duration(&format!("https://{domain}/{i}"), "", 300 + back * 7, day.and_hms_opt(from + i as u32 % 3, 0, 0).unwrap()).unwrap();
+                }
+            }
+        };
+        for back in (0..150).step_by(7) {
+            use_day(back);
+        }
+        // a day row that is shorter than its hours
+        let odd = (today - chrono::Duration::days(14)).format("%Y-%m-%d 00:00:00").to_string();
+        db.conn().execute("UPDATE DailyLogModels SET Time=700 WHERE Date=?1", [odd]).unwrap();
+        db.past_changed();
+        let same = |what: &str| {
+            let values = |a: NaiveDate, b: NaiveDate| db.category_daily(a, b).unwrap().into_iter().map(|x| (x.time, x.values)).collect::<Vec<_>>();
+            let one_by_one: Vec<_> = start.iter_days().take_while(|x| *x <= today).flat_map(|x| values(x, x)).collect();
+            assert!(one_by_one.iter().filter(|x| x.1.len() > 2).count() > 15, "{what}");
+            assert_eq!(values(start, today), one_by_one, "{what}");
+            let args = ShareArgs { start, end: today, prev_start: d(4), prev_end: d(4), prev_cut_hour: None, data_end: today, months_end: today, hours: None };
+            let mut list: Vec<(i64, i64)> = db.app_catalog_shared(&args, None).unwrap().sites.iter().map(|s| (s.id, s.sums.period)).collect();
+            list.sort_unstable();
+            let mut usage: BTreeMap<i64, i64> = list.iter().map(|s| (s.0, 0)).collect();
+            for day in start.iter_days().take_while(|x| *x <= today) {
+                for s in db.site_app_usage(day, day).unwrap().sites {
+                    *usage.get_mut(&s.site.id).unwrap() += s.seconds;
+                }
+            }
+            assert_eq!(list, usage.into_iter().collect::<Vec<_>>(), "{what}");
+        };
+        same("at first");
+        use_day(0);
+        same("more of today");
+        use_day(70);
+        same("a late day");
+        db.set_app_category_members(&[], &[site(&db, "a.com")], FUN).unwrap();
+        same("a website in another category");
+        db.set_app_category_members(&[], &[site(&db, "c.com")], DEV).unwrap();
+        same("one more website");
+        db.set_stats_filter(None);
+        same("nothing is ignored");
+        db.merge_apps(app(&db, "firefox"), app(&db, "chrome")).unwrap();
+        same("two browsers are one");
+        db.clear_range(today - chrono::Duration::days(77), today - chrono::Duration::days(60)).unwrap();
+        same("cleared");
     }
 
     #[test]

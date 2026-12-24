@@ -97,6 +97,7 @@ impl Shared {
             // The setting stays: the next start tries again. The pages ask for the hour in force.
             log::warn!("the day starts at {}: {e:#}", crate::timeutil::day_start());
         }
+        db.set_sorter(config.sorting.for_new());
         Arc::new(Self {
             db,
             data_dir,
@@ -169,11 +170,15 @@ impl Shared {
 
     /// Replace the config and rebuild the filter (and the statistics rule when it changed).
     pub fn set_config(&self, c: Config) {
-        let stats_changed = {
+        let (stats_changed, sorting_changed) = {
             let old = self.config.read();
-            old.general.hide_ignored_in_stats != c.general.hide_ignored_in_stats
-                || old.behavior.ignore_process_list != c.behavior.ignore_process_list
+            let stats = old.general.hide_ignored_in_stats != c.general.hide_ignored_in_stats
+                || old.behavior.ignore_process_list != c.behavior.ignore_process_list;
+            (stats, old.sorting != c.sorting)
         };
+        if sorting_changed {
+            self.db.set_sorter(c.sorting.for_new());
+        }
         if stats_changed {
             self.db.set_stats_filter(c.stats_filter());
         }
@@ -571,9 +576,9 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
         return true;
     }
     #[cfg(windows)]
-    let description = crate::win::file_description(exe);
+    let crate::win::FileAbout { description, product, company } = crate::win::file_about(exe);
     #[cfg(not(windows))]
-    let description = String::new();
+    let (description, product, company) = (String::new(), String::new(), String::new());
 
     let icon_name = icon_file_name(process, &description);
     let rel = format!("AppIcons\\{icon_name}");
@@ -596,17 +601,19 @@ fn ensure_app(shared: &Shared, process: &str, exe: &str) -> bool {
 
     let db = &shared.db;
     let result = (|| -> anyhow::Result<()> {
-        let known = db.app_by_name(process)?.is_some();
-        let app = db.ensure_app(process, &description, exe, &icon)?;
-        if !known {
+        let (app, is_new) = db.ensure_app_new(process, &description, exe, &icon)?;
+        if is_new {
             log::info!("new app: {process} ({exe})");
         }
         // An unreadable path (#99) never wipes a path recorded before.
         let differs = |new: &str, old: &str| !new.is_empty() && new != old;
-        // Merged into another app a moment ago, or that could not be read above: that one stays as it is.
+        // Merged into another app a moment ago: that one stays as it is.
         let own = same_name(&app.name, process);
         if own && (differs(&description, &app.description) || differs(exe, &app.file) || differs(&icon, &app.icon_file)) {
             db.set_app_meta(app.id, &description, exe, &icon)?;
+        }
+        if is_new {
+            db.sort_new_app(app.id, &product, &company);
         }
         Ok(())
     })();
@@ -1051,6 +1058,28 @@ mod tests {
         let day = ndt("10:00:00").date();
         assert_eq!((shared.db.all_apps().unwrap().len(), shared.db.app_day_seconds(2, day).unwrap()), (1, 60));
         assert_eq!(shared.db.app_windows(2, day, day).unwrap().named_secs, 60);
+    }
+
+    /// Only a program that was not there, and only while the switch is on.
+    #[test]
+    fn new_programs_are_sorted_with_the_switch() {
+        let shared = shared_mem();
+        let category = |name: &str| shared.db.app_by_name(name).unwrap().unwrap().category_id;
+        assert!(ensure_app(&shared, "steam", ""));
+        let on = Config { sorting: crate::config::Sorting { is_enabled: true, ..Default::default() }, ..Config::default() };
+        shared.set_config(on.clone());
+        assert!(ensure_app(&shared, "steam", r"C:\steam.exe") && ensure_app(&shared, "WINWORD", r"C:\WINWORD.EXE"));
+        assert!(category("steam") == 0 && category("WINWORD") > 0 && shared.db.take_sorted());
+        // Stored while the database was busy at first.
+        record(&shared, vec![Segment { process: "Code".into(), exe_path: r"C:\Code.exe".into(), start: ndt("10:00:00"), seconds: 60 }], vec![], vec![]);
+        assert!(category("Code") > 0);
+        shared.set_config(Config::default());
+        assert!(ensure_app(&shared, "cs2", ""));
+        assert_eq!(category("cs2"), 0);
+        // On from the start.
+        let shared = Shared::new(Arc::new(Db::open_in_memory().unwrap()), std::env::temp_dir(), on);
+        assert!(ensure_app(&shared, "steam", ""));
+        assert!(shared.db.take_sorted());
     }
 
     /// Merged between the two questions to the database, or the first one could not be answered.

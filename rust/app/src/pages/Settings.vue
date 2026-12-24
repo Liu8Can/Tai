@@ -41,6 +41,7 @@ import SettingsGlance from "../components/settings/SettingsGlance.vue";
 import BackgroundApps from "../components/settings/BackgroundApps.vue";
 import ReminderRules from "../components/settings/ReminderRules.vue";
 import RuleStats from "../components/settings/RuleStats.vue";
+import SortSection from "../components/settings/SortSection.vue";
 import UsageHistory from "../components/settings/UsageHistory.vue";
 import RangeBars from "../components/settings/RangeBars.vue";
 import CardTrend from "../components/settings/CardTrend.vue";
@@ -281,6 +282,7 @@ const SECTIONS = [
   { id: "overview", icon: "home" },
   { id: "web", icon: "globe" },
   { id: "behavior", icon: "eyeoff" },
+  { id: "sort", icon: "layers" },
   { id: "reminders", icon: "bell" },
   { id: "links", icon: "link" },
   { id: "data", icon: "database" },
@@ -298,6 +300,7 @@ const SECTION_ACCENT: Record<SectionId, string> = {
   overview: "var(--chart-1)",
   web: "var(--web)",
   behavior: "var(--chart-3)",
+  sort: "var(--chart-1)",
   reminders: "var(--chart-6)",
   links: "var(--chart-4)",
   data: "var(--chart-2)",
@@ -325,6 +328,7 @@ const indexDetail = computed<Partial<Record<SectionId, { t: string; c?: string; 
             : { t: t("set.srv.off"), c: "var(--destructive)", dot: true }
         : { t: "…" },
     behavior: { t: String(b.IgnoreProcessList.length + b.IgnoreURLList.length) },
+    sort: { t: t(c.Sorting?.IsEnabled ? "set.idx.on" : "set.idx.off") },
     reminders: { t: String(c.Reminders.filter((r) => r.Enabled).length) },
     links: { t: c.Links.length ? `${liveLinks.value}/${c.Links.length}` : "0" },
     data: c.Backup.IsEnabled && state.backup?.error ? { t: t("set.idx.backupFailed"), c: "var(--destructive)", dot: true } : undefined,
@@ -569,6 +573,7 @@ function catsText(r: CategoryImport): string {
     items.length && t("set.cats.sort", { what: items.length > 1 ? t("set.cats.both", { a: items[0], b: items[1] }) : items[0] }),
     r.mappedSites && tn("set.cats.mapped", r.mappedSites),
     r.kept && tn("set.cats.kept", r.kept),
+    r.replaced && tn("set.cats.replaced", r.replaced),
     r.skippedRules && tn("set.cats.skipped", r.skippedRules),
   ]
     .filter(Boolean)
@@ -1116,6 +1121,9 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
             />
           </SettingRow>
         </SettingSection>
+
+        <!-- 分类整理 -->
+        <SortSection :accent="SECTION_ACCENT.sort" />
 
         <!-- 提醒 -->
         <SettingSection

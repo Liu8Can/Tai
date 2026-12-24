@@ -20,6 +20,7 @@ mod live {
 }
 mod notify;
 mod page;
+mod sorting;
 mod tray;
 mod update;
 mod update_job;
@@ -528,6 +529,10 @@ pub fn run() {
             // Push "data changed" to the UI (throttled by the tracker's write cadence).
             let h2 = handle.clone();
             *shared.on_update.lock() = Some(Box::new(move || {
+                // New apps or websites were sorted: there can be new categories as well.
+                if h2.state::<AppState>().shared.db.take_sorted() {
+                    let _ = h2.emit(CHANGED_EVENT, ());
+                }
                 let _ = h2.emit("tai://updated", ());
                 tray::refresh_tooltip(&h2);
             }));
@@ -755,6 +760,18 @@ pub fn run() {
             commands::save_category_icon,
             commands::export_categories,
             commands::import_categories,
+            sorting::sort_options,
+            sorting::sort_plan,
+            sorting::sort_hints,
+            sorting::sort_apply,
+            sorting::set_sorting,
+            sorting::resort_plan,
+            sorting::resort_preview,
+            sorting::resort_apply,
+            sorting::resort_close,
+            sorting::sort_batches,
+            sorting::sort_undo,
+            sorting::sorted_by,
             commands::read_text_file,
             commands::write_text_file,
             commands::open_path,

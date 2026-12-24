@@ -254,7 +254,9 @@ fn rules_with(tx: &Connection, process: &str, text: &str) -> Result<Vec<(i64, i6
 
 pub(crate) fn add_rule(tx: &Connection, process: &str, text: &str, category: i64) -> Result<i64> {
     tx.execute("INSERT INTO CategoryRuleModels (Kind, CategoryID, Pattern, Process) VALUES ('title',?1,?2,?3)", params![category, text, process])?;
-    Ok(tx.last_insert_rowid())
+    let id = tx.last_insert_rowid();
+    crate::sort_log::new_rule(tx, id)?;
+    Ok(id)
 }
 
 fn process_of(c: &Connection, app_id: i64) -> Result<String> {

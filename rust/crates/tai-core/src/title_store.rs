@@ -257,6 +257,7 @@ fn title_id(tx: &Connection, app: i64, hour: i64, title: &str, per_day: i64) -> 
 impl Db {
     pub(crate) fn titles_changed(&self) {
         self.title_gen.fetch_add(1, Ordering::Relaxed);
+        self.past_changed();
     }
 
     /// Record how the time of apps splits into windows. Call it after the time itself is recorded: a title never gets

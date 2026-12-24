@@ -22,6 +22,7 @@ use crate::db::Db;
 use crate::filter::process_key;
 use crate::ledger::{slot_of, slot_text, SlotItem, SlotKind, DAILY, SLOT_KINDS};
 use crate::models::App;
+use crate::sort_log::{self, ItemKind};
 use crate::store::row_app;
 use crate::title_store::{drop_unused, fit_hour, OTHER};
 use crate::web_insights::is_browser_process;
@@ -82,6 +83,8 @@ pub(crate) struct Plan {
     tables: Vec<Table>,
     /// The hours of the target afterwards.
     hours: Secs,
+    /// The target gets the category of the source.
+    category_of_s: bool,
     pub result: AppMerge,
 }
 
@@ -159,16 +162,18 @@ pub(crate) fn plan(c: &Connection, s: i64, t: i64) -> Result<Plan> {
         tables.push(Table { kind, new, stale });
     }
     let sorted = |a: &App| c.query_row("SELECT EXISTS(SELECT 1 FROM CategoryModels WHERE ID=?1)", [a.category_id], |r| r.get::<_, bool>(0));
-    out.category_id = if sorted(&t)? {
-        t.category_id
-    } else if sorted(&s)? {
-        s.category_id
-    } else {
-        0
+    let free = |a: &App| sort_log::is_free(c, ItemKind::App, a.id);
+    let (of_s, of_t) = (sorted(&s)?, sorted(&t)?);
+    // That of the target, unless Tai has set it and the user that of the source.
+    let category_of_s = of_s && (!of_t || (free(&t)? && !free(&s)?));
+    out.category_id = match (category_of_s, of_t) {
+        (true, _) => s.category_id,
+        (false, true) => t.category_id,
+        (false, false) => 0,
     };
     out.icon_file = if t.icon_file.is_empty() { s.icon_file.clone() } else { t.icon_file.clone() };
     out.titles = c.query_row("SELECT COUNT(*) FROM WindowTitleModels WHERE AppModelID=?1", [s.id], |r| r.get(0))?;
-    Ok(Plan { s, t, tables, hours, result: out })
+    Ok(Plan { s, t, tables, hours, category_of_s, result: out })
 }
 
 /// Merge the app `s` into `t`, inside of a transaction.
@@ -206,6 +211,7 @@ fn write(c: &Connection, p: Plan) -> Result<AppMerge> {
          IconFile=?5, CategoryID=?6, TotalTime=(SELECT COALESCE(SUM(Time),0) FROM DailyLogModels WHERE AppModelID=?1) WHERE ID=?1",
         params![t, p.s.alias, p.s.description, p.s.file, p.result.icon_file, p.result.category_id],
     )?;
+    sort_log::app_merged(c, s, t, p.category_of_s)?;
     c.execute("UPDATE AppAliasModels SET AppID=?2 WHERE AppID=?1", [s, t])?;
     // 1.x can have made its row again after it was merged away: now it is an app of its own.
     c.execute("DELETE FROM AppAliasModels WHERE Name=?1", [&p.t.name])?;
@@ -344,17 +350,29 @@ const BEFORE_MERGE: &str = "data-before-merge-";
 pub fn merge_with_backup(db: &Db, root: &Path, source: i64, target: i64) -> Result<AppMerge, AppMergeError> {
     // Refused before anything is copied.
     db.app_merge_preview(source, target)?;
+    with_backup(db, root, BEFORE_MERGE, |need| AppMergeError::NoSpace { need }, || db.merge_apps(source, target))
+}
+
+/// `work` with a copy of the database first: `prefix` and the time in `root`'s `Data/backup`. When it fails the copy
+/// goes again. `no_space`: the error for a disk that is too full, with the bytes needed.
+pub(crate) fn with_backup<T, E: From<anyhow::Error>>(
+    db: &Db,
+    root: &Path,
+    prefix: &str,
+    no_space: impl FnOnce(u64) -> E,
+    work: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
     // The copy, and room for the database to grow.
     let need = 2 * std::fs::metadata(db.path()).map(|m| m.len()).unwrap_or(0);
     if crate::backup::free_bytes(&root.join("Data")).is_some_and(|free| free < need) {
-        return Err(AppMergeError::NoSpace { need });
+        return Err(no_space(need));
     }
-    let backup = crate::legacy::backup_path(root, BEFORE_MERGE);
-    let done = db.backup_to(&backup).map_err(AppMergeError::from).and_then(|()| db.merge_apps(source, target));
+    let backup = crate::legacy::backup_path(root, prefix);
+    let done = db.backup_to(&backup).map_err(E::from).and_then(|()| work());
     if done.is_ok() {
-        for p in to_drop(&crate::legacy::own_backups(root, BEFORE_MERGE), &backup) {
+        for p in to_drop(&crate::legacy::own_backups(root, prefix), &backup) {
             if let Err(e) = std::fs::remove_file(p) {
-                log::warn!("old backup before a merge: {e}");
+                log::warn!("old backup {prefix}: {e}");
             }
         }
     } else {
@@ -363,7 +381,7 @@ pub fn merge_with_backup(db: &Db, root: &Path, source: i64, target: i64) -> Resu
     done
 }
 
-/// Which of the backups made before a merge can go, `all` oldest first. The last two stay, and the first of the last
+/// Which of the backups made by [`with_backup`] can go, `all` oldest first. The last two stay, and the first of the last
 /// day: after ten merges in a row the records from before all of them are still there.
 fn to_drop<'a>(all: &'a [((NaiveDateTime, u32), PathBuf)], new: &Path) -> Vec<&'a PathBuf> {
     let Some(last) = all.last().map(|b| b.0 .0.date()) else { return vec![] };

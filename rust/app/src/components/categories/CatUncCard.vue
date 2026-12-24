@@ -28,13 +28,14 @@ import {
   type CatalogKind,
   type UncRow,
 } from "../../lib/categories";
-import type { UncHint } from "../../lib/api";
+import type { SortHint, UncHint } from "../../lib/api";
 import { hideTip, showTip, tip, tipRow, tipTitle } from "../../lib/charts";
 import type { Sel } from "../../lib/time";
+import { askUndo, batchFacts, batches, openSort } from "../../lib/sorting";
 import { openMenu } from "../../lib/ui";
 import AppIcon from "../AppIcon.vue";
 import type { Sh } from "../appdetail/geo";
-import { Checkbox, Segmented } from "../ui";
+import { Button, Checkbox, Segmented } from "../ui";
 import CatCard from "./CatCard.vue";
 import CatPlot, { type PlotIcon } from "./CatPlot.vue";
 import VirtualList from "./VirtualList.vue";
@@ -45,6 +46,8 @@ const props = defineProps<{
   sel: Sel;
   page: CatPage | null;
   hints: UncHint[] | null;
+  /** What the category library knows; empty for somebody who has never used it. */
+  known: SortHint[];
   narrow: boolean;
   /** Only the working hours count. */
   work: boolean;
@@ -134,8 +137,11 @@ const iconOf = (id: number) => {
   const h = hintById.value.get(id);
   return itemById.value.get(id)?.iconFile ?? h?.app?.iconFile ?? h?.site?.iconFile ?? "";
 };
+const knownById = computed(() => new Map(props.known.filter((k) => k.kind === props.kind).map((k) => [k.id, k.category])));
 function hint(r: Row): string {
   if (r.local) return tx("cats.unc.nLocal", { n: r.local, period: W.value.within });
+  const cat = r.ids.length === 1 ? knownById.value.get(r.ids[0]) : undefined;
+  if (cat) return tx("sort.hint", { cat });
   return hintWord(props.kind, r, catName, nameOf, props.narrow);
 }
 
@@ -275,6 +281,10 @@ function moveSel(ev: MouseEvent) {
   moveMenu(ev, selIds.value, label);
 }
 
+function undoMenu(ev: MouseEvent) {
+  openMenu(ev, batches.value.map((b) => ({ label: `${tx(`sort.undo.${b.kind}`)} · ${batchFacts(b)}`, icon: "history", run: () => askUndo(b) })));
+}
+
 /** the user's own category for the rest, whatever language it was named in */
 const OTHER = ["其他", "其它", "other", "others"];
 const other = computed(() => cats.value.find((c) => c.id !== 0 && OTHER.includes(nameKey(c.name))) ?? null);
@@ -377,6 +387,12 @@ const desc = computed(() => tx("cats.unc.desc", { period: W.value.within, dur: d
           </div>
         </template>
       </VirtualList>
+      <div class="ufoot">
+        <Button size="sm" icon="sparkles" @click="openSort()">{{ tx("sort.title") }}</Button>
+        <span v-if="knownById.size" class="mu truncate">{{ tx("sort.known", { n: knownById.size }) }}</span>
+        <span class="sp" />
+        <button v-if="batches.length" type="button" class="lnk" @click="undoMenu">{{ tx("common.undo") }}</button>
+      </div>
       <div v-if="selRows.length" class="ufoot sbar">
         <b>{{ tx("common.nSelected", { n: selRows.length }) }}</b>
         <span class="mu">{{ dur(selSecs) }}</span>
@@ -384,10 +400,10 @@ const desc = computed(() => tx("cats.unc.desc", { period: W.value.within, dur: d
         <button type="button" class="bb" @click="moveSel">{{ tx("menu.moveTo") }} ▾</button>
         <button type="button" class="bb ghost" @click="selected = new Map()">{{ tx("common.cancel") }}</button>
       </div>
-      <div v-else class="ufoot">
+      <div v-else-if="junk.length" class="ufoot">
         <span class="mu">{{ tn(`cats.unc.junk.${kind}`, junk.length) }}</span>
         <span class="sp" />
-        <button v-if="junk.length" type="button" class="lnk" @click="moveJunk">
+        <button type="button" class="lnk" @click="moveJunk">
           {{ kind === "app" ? (other ? tx("cats.unc.moveAll", { cat: other.name }) : tx("menu.moveTo")) : tx("cats.unc.moveTogether") }}
         </button>
       </div>

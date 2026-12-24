@@ -6,11 +6,14 @@ import LegacyImport from "./components/LegacyImport.vue";
 import NewCategoryHost from "./components/NewCategoryHost.vue";
 import MergeDialog from "./components/MergeDialog.vue";
 import ReminderDialog from "./components/ReminderDialog.vue";
+import SortDialog from "./components/SortDialog.vue";
+import ResortDialog from "./components/ResortDialog.vue";
 import UpdateDialog from "./components/UpdateDialog.vue";
 import { isTauri } from "./lib/api";
 import { mergeReq } from "./lib/mergeApps";
 import { simple } from "./lib/mode";
 import { reminderReq } from "./lib/reminders";
+import { resortOpen, sortReq } from "./lib/sorting";
 import { watchTitleNotice } from "./lib/titles";
 import { updateReq, watchUpdates } from "./lib/update";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
@@ -59,6 +62,8 @@ watch(
     <NewCategoryHost />
     <ReminderDialog v-if="reminderReq" />
     <MergeDialog v-if="mergeReq" />
+    <SortDialog v-if="sortReq" />
+    <ResortDialog v-if="resortOpen" />
     <UpdateDialog v-if="updateReq" :key="updateReq.version" />
   </div>
 </template>

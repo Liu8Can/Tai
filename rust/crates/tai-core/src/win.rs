@@ -381,15 +381,28 @@ fn uwp_child_pid(hwnd: HWND, owner: u32) -> Option<u32> {
 
 /// `FileDescription` from the executable's version resource (C#: `FileVersionInfo.FileDescription`).
 pub fn file_description(path: &str) -> String {
+    file_about(path).description
+}
+
+/// What an executable says about itself.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FileAbout {
+    pub description: String,
+    pub product: String,
+    pub company: String,
+}
+
+/// The version resource of an executable; empty texts for what it does not have.
+pub fn file_about(path: &str) -> FileAbout {
     unsafe {
         let wide = to_wide(path);
         let size = GetFileVersionInfoSizeW(PCWSTR(wide.as_ptr()), None);
         if size == 0 {
-            return String::new();
+            return FileAbout::default();
         }
         let mut data = vec![0u8; size as usize];
         if GetFileVersionInfoW(PCWSTR(wide.as_ptr()), None, size, data.as_mut_ptr() as *mut c_void).is_err() {
-            return String::new();
+            return FileAbout::default();
         }
         // Read the first language/codepage pair, then fall back to common ones.
         let mut langs: Vec<(u16, u16)> = Vec::new();
@@ -403,20 +416,23 @@ pub fn file_description(path: &str) -> String {
             }
         }
         langs.extend([(0x0409, 0x04B0), (0x0409, 0x04E4), (0x0804, 0x04B0), (0x0000, 0x04B0)]);
-        for (lang, cp) in langs {
-            let key = to_wide(&format!(r"\StringFileInfo\{lang:04x}{cp:04x}\FileDescription"));
-            let mut p: *mut c_void = std::ptr::null_mut();
-            let mut l = 0u32;
-            if VerQueryValueW(data.as_ptr() as *const c_void, PCWSTR(key.as_ptr()), &mut p, &mut l).as_bool() && l > 1 {
-                let s = std::slice::from_raw_parts(p as *const u16, l as usize);
-                let s = String::from_utf16_lossy(s);
-                let s = s.trim_end_matches('\0').trim().to_string();
-                if !s.is_empty() {
-                    return s;
+        let text = |name: &str| {
+            for (lang, cp) in &langs {
+                let key = to_wide(&format!(r"\StringFileInfo\{lang:04x}{cp:04x}\{name}"));
+                let mut p: *mut c_void = std::ptr::null_mut();
+                let mut l = 0u32;
+                if VerQueryValueW(data.as_ptr() as *const c_void, PCWSTR(key.as_ptr()), &mut p, &mut l).as_bool() && l > 1 {
+                    let s = std::slice::from_raw_parts(p as *const u16, l as usize);
+                    let s = String::from_utf16_lossy(s);
+                    let s = s.trim_end_matches('\0').trim().to_string();
+                    if !s.is_empty() {
+                        return s;
+                    }
                 }
             }
-        }
-        String::new()
+            String::new()
+        };
+        FileAbout { description: text("FileDescription"), product: text("ProductName"), company: text("CompanyName") }
     }
 }
 
@@ -1214,6 +1230,9 @@ mod tests {
             return;
         }
         assert!(!file_description(notepad).is_empty());
+        let about = file_about(notepad);
+        assert!(about.description == file_description(notepad) && about.company.contains("Microsoft") && !about.product.is_empty(), "{about:?}");
+        assert_eq!(file_about(r"C:\no such file.exe"), FileAbout::default());
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("n.png");
         assert!(extract_icon_png(notepad, &out));

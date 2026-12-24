@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvar
 /// `BackgroundLogModels`: how long an app ran or played sound without being in front, see `background.rs`. Like
 /// `LinkLogModels` in shape and in being part of no total.
 ///
+/// `Sort…Models`, `CategoryClassModels`: what Tai has sorted by itself, see `sort_log.rs`.
+///
 /// The names end in `s` like all others: 1.x derives table names from its class names that way.
 const RUST_SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS "LinkLogModels" ([ID] INTEGER PRIMARY KEY,[DataTime] datetime NULL DEFAULT '',[Time] int NULL DEFAULT 0,[AppModelID] int NULL DEFAULT 0);
@@ -80,8 +82,14 @@ CREATE TABLE IF NOT EXISTS "BackgroundLogModels" ([ID] INTEGER PRIMARY KEY,[Data
 CREATE INDEX IF NOT EXISTS idx_background_app_time ON BackgroundLogModels(AppModelID, DataTime, Time);
 "#;
 
-/// The tables of [`RUST_SCHEMA`].
+/// The tables of [`RUST_SCHEMA`] and [`crate::sort_log`].
 pub const RUST_TABLES: &[&str] = &[
+    "SortBatchModels",
+    "SortItemModels",
+    "SortNoneModels",
+    "SortCategoryModels",
+    "SortUndoModels",
+    "CategoryClassModels",
     "LinkLogModels",
     "CategoryRuleModels",
     "SiteAppCategoryModels",
@@ -146,10 +154,13 @@ pub struct Db {
     conn: Mutex<Connection>,
     /// Memo of the all-time site day rows (categories.rs), keyed by the data version; see `categories::site_days_memo`.
     pub(crate) site_days: Mutex<Option<crate::categories::SiteDaysMemo>>,
-    /// Memo of the hours with websites in app categories ([`crate::site_share`]); its key says when it is out of date.
+    /// Memo of the time that websites of days before today move ([`crate::site_share`]); its key says when it is out of
+    /// date.
     pub(crate) share_web: Mutex<Option<crate::site_share::ShareMemo>>,
     /// Bumped by every write to the browse log on this connection (the `site_days` key; app writes leave it alone).
     pub(crate) web_gen: std::sync::atomic::AtomicU64,
+    /// Bumped when records of days before today change, of apps, websites or window titles: by hand or by a late record.
+    pub(crate) past_gen: std::sync::atomic::AtomicU64,
     /// Memo of the time that windows of days before today move ([`crate::window_rules`]).
     pub(crate) title_moves: Mutex<Option<crate::window_rules::TitleMemo>>,
     /// Bumped when window titles of days before today change, by hand or by a late record, and with every change of the
@@ -174,6 +185,10 @@ pub struct Db {
     /// What the temporary object `UsageDays` of the connection was made for ([`crate::usage_days`]). Locked after the
     /// connection.
     pub(crate) usage_days: Mutex<crate::usage_days::Built>,
+    /// Sorts new apps and websites; None = off. See [`crate::sorter`].
+    pub(crate) sorter: parking_lot::RwLock<Option<std::sync::Arc<crate::sorter::Sorter>>>,
+    /// See [`Db::take_sorted`].
+    pub(crate) sorted: std::sync::atomic::AtomicBool,
     /// See [`Db::set_host`].
     pub(crate) host: std::sync::OnceLock<String>,
     /// An import is running ([`Db::begin_import`]). Only changed while the connection is locked.
@@ -255,6 +270,7 @@ impl Db {
             share_web: Mutex::new(None),
             title_moves: Mutex::new(None),
             web_gen: Default::default(),
+            past_gen: Default::default(),
             title_gen: Default::default(),
             epoch: Default::default(),
             stats_rule: Default::default(),
@@ -264,6 +280,8 @@ impl Db {
             cleared: Default::default(),
             timeline: Default::default(),
             usage_days: Mutex::new(Some((0, 0))),
+            sorter: Default::default(),
+            sorted: Default::default(),
             host: Default::default(),
             importing: Default::default(),
             snapshot: Default::default(),
@@ -276,12 +294,25 @@ impl Db {
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(INDEXES)?;
         conn.execute_batch(RUST_SCHEMA)?;
+        conn.execute_batch(crate::sort_log::SCHEMA)?;
         Self::with_conn(PathBuf::from(":memory:"), conn)
     }
 
     /// Mark the browse log as changed (invalidates the all-time site memo of categories.rs).
     pub(crate) fn web_changed(&self) {
+        self.web_recorded(true);
+    }
+
+    /// The same for new visits. `past`: also on a day before today.
+    pub(crate) fn web_recorded(&self, past: bool) {
         self.web_gen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if past {
+            self.past_changed();
+        }
+    }
+
+    pub(crate) fn past_changed(&self) {
+        self.past_gen.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     /// Browse rows were deleted. More than [`Db::web_changed`]: some caches only look at the number of pages or
@@ -327,15 +358,15 @@ impl Db {
         self.importing.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// True when any app, daily or browse row or a category exists.
+    /// True when any app, daily or browse row or a category of the user exists.
     pub fn has_rows(&self) -> Result<bool> {
         let c = self.conn();
-        Ok(c.query_row(
-            "SELECT EXISTS(SELECT 1 FROM AppModels) OR EXISTS(SELECT 1 FROM DailyLogModels) OR EXISTS(SELECT 1 FROM WebBrowseLogModels) \
-             OR EXISTS(SELECT 1 FROM CategoryModels) OR EXISTS(SELECT 1 FROM WebSiteCategoryModels)",
+        let rows: bool = c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM AppModels) OR EXISTS(SELECT 1 FROM DailyLogModels) OR EXISTS(SELECT 1 FROM WebBrowseLogModels)",
             [],
-            |r| r.get::<_, bool>(0),
-        )?)
+            |r| r.get(0),
+        )?;
+        Ok(rows || crate::sort_log::has_own_categories(&c)?)
     }
 
     /// Copy the live database to the new file `dst`. It appears under that name when it is complete.
@@ -561,8 +592,10 @@ pub(crate) fn complete_tables(conn: &Connection) -> Result<()> {
 
 fn add_rust_tables(conn: &Connection, rep: &mut MigrateReport) -> Result<()> {
     conn.execute_batch(RUST_SCHEMA).context("create 2.0 tables")?;
+    conn.execute_batch(crate::sort_log::SCHEMA).context("create the tables of the sorting")?;
     add_columns(conn, RUST_LATE_COLUMNS, rep)?;
-    conn.execute_batch(DROP_OWNERLESS).context("drop rows without an owner")
+    conn.execute_batch(DROP_OWNERLESS).context("drop rows without an owner")?;
+    crate::sort_log::tidy(conn).context("tidy what was sorted")
 }
 
 fn add_tables(conn: &Connection, rep: &mut MigrateReport) -> Result<()> {

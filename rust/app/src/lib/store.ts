@@ -111,9 +111,10 @@ export async function saveConfig(c: Config) {
   // `c` can be older than the notice about what is recorded; the shell keeps it as well.
   if (before?.Behavior.IsTitleNoticeShown) saved.Behavior.IsTitleNoticeShown = true;
   if (before?.Behavior.IsTimelineNoticeShown) saved.Behavior.IsTimelineNoticeShown = true;
-  // the shell takes these from `setLive`, `setUpdateCheck` and `setDayStart` only
+  // the shell takes these from `setLive`, `setSorting`, `setUpdateCheck` and `setDayStart` only
   if (state.config) {
     saved.Live = state.config.Live;
+    saved.Sorting = state.config.Sorting;
     saved.General.CheckUpdateOnStart = state.config.General.CheckUpdateOnStart;
     saved.Behavior.DayStartHour = state.config.Behavior.DayStartHour;
   }

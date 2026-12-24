@@ -10,7 +10,7 @@
 import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { t } from "../i18n";
-import { api, dataGen, type UncHint } from "../lib/api";
+import { api, dataGen, type SortHint, type UncHint } from "../lib/api";
 import {
   catInfos,
   catOfId,
@@ -36,6 +36,7 @@ import { appMenu, siteMenu } from "../lib/actions";
 import { hideTip } from "../lib/charts";
 import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
 import { confirmDeleteCategory } from "../lib/deleteCategory";
+import { batches, loadBatches } from "../lib/sorting";
 import { sameSelQuery, selFromQuery, selToQuery, today, ymd, type Period, type Sel } from "../lib/time";
 import CategoryEditor from "../components/CategoryEditor.vue";
 import PeriodNav from "../components/PeriodNav.vue";
@@ -93,6 +94,7 @@ const { work, hours, hoursKey, hoursQuery } = useWorkHours();
 // ------------------------------------------------------------------ data
 const page = shallowRef<CatPage | null>(null);
 const hints = shallowRef<UncHint[] | null>(null);
+const known = shallowRef<SortHint[]>([]);
 const months = shallowRef<ShareMonth[] | null>(null);
 const fallback = shallowRef<MekkoFallback | null>(null);
 const busy = ref(false);
@@ -136,6 +138,16 @@ async function load(withHints = true) {
     if (my === seq) busy.value = false;
   }
 }
+/** 分类整理: what can be taken back, and what the library knows. The second only for somebody who has used it. */
+async function loadSorting() {
+  await loadBatches();
+  const used = batches.value.length > 0 || !!state.config?.Sorting?.IsEnabled;
+  try {
+    known.value = used ? await api.sortHints() : [];
+  } catch (e) {
+    fail(e);
+  }
+}
 /** recorded days in [s, e] (any category time > 0), from the daily category series */
 async function recordedDays(k: CatalogKind, s: string, e: string): Promise<number> {
   const days = k === "app" ? await api.categorySeries("day", s, e) : await api.webCategorySeries(s, e);
@@ -167,6 +179,7 @@ watch(
 );
 // Records deleted or moved by something that does not reload this page itself (撤销 clicked after coming back here)
 watch(dataGen, () => {
+  void loadSorting();
   const n = seq;
   setTimeout(() => {
     if (n !== seq) return;
@@ -174,7 +187,10 @@ watch(dataGen, () => {
     void load(true);
   }, 200);
 });
-onMounted(() => void load(true));
+onMounted(() => {
+  void load(true);
+  void loadSorting();
+});
 
 // ------------------------------------------------------------------ layout
 const root = ref<HTMLElement>();
@@ -332,6 +348,7 @@ const tbTitle = computed(() => t("cats.title", { period: W.value.tag }));
           :sel="sel"
           :page="page"
           :hints="hints"
+          :known="known"
           :narrow="narrow"
           :work="work"
           @move="move($event.ids, $event.to, $event.label)"
