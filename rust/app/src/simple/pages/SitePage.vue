@@ -2,6 +2,7 @@
 // 网站 (Views/WebSiteDetailPage): what it is, its time in a period, and the pages that were open.
 import { computed, ref, shallowRef, watch } from "vue";
 import { t, tn } from "../../i18n";
+import SortedBy from "../../components/SortedBy.vue";
 import { api, type PageVisit, type WebSite } from "../../lib/api";
 import { fail } from "../../lib/store";
 import { addDays, parseYmd, sameDay, today, ymd } from "../../lib/time";
@@ -137,6 +138,7 @@ function when(v: PageVisit) {
             <div class="g"><span :title="t('simple.site.domain')">{{ site.domain }}</span></div>
           </template>
           <Pick v-if="hasCat" class="cat" pad="0 10px" :height="30" :options="cats" :model-value="site.categoryId" :title="t('remind.kind.siteCategory')" :label="t('remind.kind.siteCategory')" @pick="setCat" />
+          <SortedBy kind="site" :id="site.id" :category="site.categoryId" />
         </div>
       </div>
       <Tabs v-model="period.at.tab" class="tabs" :width="180" :items="[t('simple.by.day'), t('simple.by.week'), t('simple.by.month'), t('simple.by.year')]" />

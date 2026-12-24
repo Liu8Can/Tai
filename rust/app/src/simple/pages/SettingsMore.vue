@@ -1,16 +1,19 @@
 <script setup lang="ts">
 // 更多: what 1.x did not have, drawn like its settings. The same rows as in pages/Settings.vue, with the same texts.
-import { computed, nextTick, onMounted, ref, shallowRef } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { langs, t, tn } from "../../i18n";
+import { clockText } from "../../i18n/fmt";
 import CategoryEditor from "../../components/CategoryEditor.vue";
-import { api, type App, type AppInfo, type Category, type CategoryImport, type Config, type WebCategory } from "../../lib/api";
+import { api, dataGen, type App, type AppInfo, type Category, type CategoryImport, type Config, type WebCategory } from "../../lib/api";
 import { displayName } from "../../lib/actions";
 import { backupLine, everyText, fileSize } from "../../lib/backup";
+import { dayStart } from "../../lib/dayStart";
 import { openLegacyImport } from "../../lib/legacy";
 import { mergeReq } from "../../lib/mergeApps";
 import { UI_MODES } from "../../lib/mode";
-import { SYSTEM_FONT, fail, loadCategories, setLive, state, toast } from "../../lib/store";
+import { askUndo, batchFacts, batches, loadBatches, openResort, openSort, setAutoSort } from "../../lib/sorting";
+import { SYSTEM_FONT, fail, loadCategories, setDayStart, setLive, state, toast } from "../../lib/store";
 import { rangeOf, today, ymd } from "../../lib/time";
 import { confirm, copyText } from "../../lib/ui";
 import { setUpdateCheck } from "../../lib/update";
@@ -25,6 +28,7 @@ import Months from "../ui/Months.vue";
 import Pick from "../ui/Pick.vue";
 import Texts from "../ui/Texts.vue";
 import Toggle from "../ui/Toggle.vue";
+import SettingsBackground from "./SettingsBackground.vue";
 import SettingsReminders from "./SettingsReminders.vue";
 
 const props = defineProps<{ flush: () => Promise<void>; info: AppInfo | null }>();
@@ -48,12 +52,15 @@ async function run(what: string, f: () => Promise<unknown>) {
 const paused = computed(() => state.status.state === "paused");
 const record = () => run("rec", async () => (state.status = await api.setPaused(!paused.value)));
 const away = computed(() => [1, 3, 5, 10, 15, 30].map((n) => ({ value: n, label: t("common.nMin", { n }) })));
+const hours = computed(() => [0, 1, 2, 3, 4, 5, 6].map((h) => ({ value: h, label: clockText(h) })));
 const rules = computed(() => [...cfg.value.Behavior.IgnoreProcessList, ...cfg.value.Behavior.IgnoreURLList].some((s) => s.trim()));
 const clearIgnored = () =>
   run("ignored", async () => {
     await props.flush(); // the backend matches the saved lists
     const d = await api.ignoredData();
-    const apps = d.apps ? tn("set.clearIgnored.apps", d.apps, { dur: dur(d.appSeconds) }) : "";
+    const back = d.backgroundSeconds ? dur(d.backgroundSeconds) : "";
+    const secs = dur(d.appSeconds);
+    const apps = !d.apps ? "" : back ? tn("set.clearIgnored.appsBack", d.apps, { dur: secs, back }) : tn("set.clearIgnored.apps", d.apps, { dur: secs });
     const sites = d.sites ? tn("set.clearIgnored.sites", d.sites, { dur: dur(d.siteSeconds) }) : "";
     if (!apps && !sites) return toast(t("set.clearIgnored.nothing"));
     const what = apps && sites ? t("set.clearIgnored.both", { apps, sites }) : apps || sites;
@@ -75,6 +82,26 @@ const clearTitles = () =>
     await countTitles();
     toast(t("common.cleared"));
   });
+/** From when to when each app was used. */
+const hasTimeline = ref(false);
+const findTimeline = () => api.hasTimeline().then((v) => (hasTimeline.value = v), fail);
+onMounted(findTimeline);
+function setTimeline(on: boolean) {
+  cfg.value.Behavior.IsTimelineEnabled = on;
+  if (on) cfg.value.Behavior.IsTimelineNoticeShown = true;
+}
+const clearTimeline = () =>
+  run("timeline", async () => {
+    if (!(await confirm(t("set.clearTimeline"), t("set.clearTimeline.ask"), { ok: t("common.clear"), danger: true }))) return;
+    await api.clearTimeline();
+    await findTimeline();
+    toast(t("common.cleared"));
+  });
+
+// ---- sorting, see components/settings/SortSection.vue
+const autoSort = computed(() => !!state.config?.Sorting?.IsEnabled);
+onMounted(loadBatches);
+watch(dataGen, loadBatches);
 
 // ---- the window
 const modes = computed(() => UI_MODES.map((v) => ({ value: v as string, label: t(`mode.${v}`) })));
@@ -222,13 +249,25 @@ const copyDiag = () => run("diag", async () => copyText(await api.diagnosticsTex
     <Group :title="t('simple.more.rec')">
       <Line :name="t(paused ? 'rec.off' : 'rec.on')" :text="t('simple.more.rec.d')"><Btn :width="100" @click="record">{{ t(paused ? "rec.start" : "rec.stop") }}</Btn></Line>
       <Line v-if="cfg.Behavior.IsSleepWatch" :name="t('set.awayAfter')" :text="t('set.awayAfter.d')"><Pick v-model="cfg.Behavior.AwayMinutes" :options="away" :label="t('set.awayAfter')" /></Line>
+      <Line :name="t('set.dayStart')" :text="t('set.dayStart.d')"><Pick :model-value="dayStart" :options="hours" :label="t('set.dayStart')" @update:model-value="(h) => run('day', () => setDayStart(h))" /></Line>
       <Line :name="t('set.hideIgnored')" :text="t('set.hideIgnored.d')"><Toggle v-model="cfg.General.HideIgnoredInStats" :label="t('set.hideIgnored')" /></Line>
       <Line :name="t('set.clearIgnored')" :text="t(cfg.Behavior.IgnoreURLList.length ? 'set.clearIgnored.dBoth' : 'set.clearIgnored.d')">
         <Btn kind="danger" icon="Delete" :width="100" :disabled="!rules || !!busy" @click="clearIgnored">{{ t("set.clearIgnored.button") }}</Btn>
       </Line>
       <Line data-at="titles" :name="t('set.titles')" :text="t('set.titles.d')"><Toggle :model-value="cfg.Behavior.IsWindowTitleEnabled" :label="t('set.titles')" @update:model-value="setTitles" /></Line>
       <Line v-if="titles" :name="t('set.clearTitles')" :text="t('set.clearTitles.d')"><Btn kind="danger" icon="Delete" :width="100" :disabled="!!busy" @click="clearTitles">{{ t("common.clear") }}</Btn></Line>
+      <Line data-at="timeline" :name="t('set.timeline')" :text="t('simple.more.timeline.d')"><Toggle :model-value="cfg.Behavior.IsTimelineEnabled" :label="t('set.timeline')" @update:model-value="setTimeline" /></Line>
+      <Line v-if="hasTimeline" :name="t('set.clearTimeline')" :text="t('set.clearTimeline.d')"><Btn kind="danger" icon="Delete" :width="100" :disabled="!!busy" @click="clearTimeline">{{ t("common.clear") }}</Btn></Line>
     </Group>
+
+    <Group :title="t('set.sec.sort')" data-at="sort">
+      <Line :name="t('sort.title')" :text="t('set.sort.d')"><Btn :width="100" @click="openSort()">{{ t("sort.open") }}</Btn></Line>
+      <Line :name="t('sort.auto')" :text="t('set.sort.auto.d')"><Toggle :model-value="autoSort" :label="t('sort.auto')" @update:model-value="setAutoSort" /></Line>
+      <Line :name="t('resort.title')" :text="t('set.sort.all.d')"><Btn :width="100" @click="openResort">{{ t("sort.open") }}</Btn></Line>
+      <Line v-for="b in batches" :key="b.id" :name="t(`sort.undo.${b.kind}`)" :text="batchFacts(b)"><Btn :width="100" @click="askUndo(b)">{{ t("common.undo") }}</Btn></Line>
+    </Group>
+
+    <Group :title="t('set.back')"><SettingsBackground v-model="cfg.Behavior.BackgroundApps" /></Group>
 
     <Group :title="t('set.mode')">
       <Line :name="t('set.mode')" :text="t('set.mode.d')"><Pick v-model="cfg.General.UiMode" :options="modes" :label="t('set.mode')" /></Line>

@@ -7,12 +7,14 @@ import T from "../../i18n/T";
 import LogoMark from "../../components/LogoMark.vue";
 import { themeName } from "../../components/settings/names";
 import { api, type AppInfo } from "../../lib/api";
+import { withDayStart } from "../../lib/actions";
 import { fail, state } from "../../lib/store";
 import { rangeOf, today, ymd } from "../../lib/time";
 import { checkNow, openUpdate } from "../../lib/update";
 import { accent } from "../color";
 import { useConfig } from "../config";
 import { ask, done, wrong } from "../msg";
+import { askDays } from "../text";
 import Btn from "../ui/Btn.vue";
 import ColorPick from "../ui/ColorPick.vue";
 import Group from "../ui/Group.vue";
@@ -34,7 +36,7 @@ const tabs = computed(() => [t("set.sec.general"), t("set.sec.links"), t("set.se
 /** From a notice: /settings#titles, /settings#web. */
 async function jump() {
   const to = (props.hash ?? "").replace(/^#/, "");
-  const at = ({ links: 1, behavior: 2, data: 3, about: 4, titles: 5, reminders: 5, live: 5, web: 0 } as Record<string, number>)[to];
+  const at = ({ links: 1, behavior: 2, data: 3, about: 4, titles: 5, timeline: 5, sort: 5, reminders: 5, live: 5, web: 0 } as Record<string, number>)[to];
   if (at === undefined) return;
   tab.value = at;
   await nextTick();
@@ -65,7 +67,7 @@ function span(from: Date, to: Date): [string, string] | false {
 }
 async function clear() {
   const r = span(delFrom.value, delTo.value);
-  if (!r || !(await ask(t("simple.set.delTitle"), t("simple.set.delAsk")))) return;
+  if (!r || !(await ask(t("simple.set.delTitle"), askDays(t("simple.set.delAsk"))))) return;
   busy.value = true;
   try {
     await api.clearRange(...r);
@@ -172,7 +174,7 @@ const guide = computed(() => `${REPO}/blob/master/${lang.value === "zh-CN" ? "RE
       </Group>
       <Group :title="t('set.export')">
         <div class="mo out">
-          <span>{{ t("simple.set.outAs") }}</span>
+          <span>{{ withDayStart(t("simple.set.outAs")) }}</span>
           <Months v-model:from="outFrom" v-model:to="outTo"><Btn icon="Share" :width="80" :disabled="busy" @click="write">{{ t("common.export") }}</Btn></Months>
         </div>
       </Group>

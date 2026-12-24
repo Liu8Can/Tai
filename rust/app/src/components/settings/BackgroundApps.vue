@@ -1,60 +1,22 @@
 <script setup lang="ts">
 // 设置 › 行为 › 后台计时 (#386, #258): apps that are also timed while another window is in front (tai-core background.rs).
 // One row, plus one per chosen app; all of it edits the bound array in place (deep-watched by Settings).
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { t } from "../../i18n";
 import { displayName } from "../../lib/actions";
-import { api, type App, type BackgroundApp, type IgnoreState } from "../../lib/api";
+import type { App, BackgroundApp } from "../../lib/api";
 import { normText } from "../../lib/catalog";
-import { fail, state } from "../../lib/store";
-import { dur, today, ymd } from "../../lib/time";
+import { fail } from "../../lib/store";
+import { dur } from "../../lib/time";
 import AppIcon from "../AppIcon.vue";
 import { Button, Dialog, IconButton, SearchInput, Segmented, Select } from "../ui";
 import SettingRow from "./SettingRow.vue";
+import { useBackground, type When } from "./background";
 
 const rules = defineModel<BackgroundApp[]>({ required: true });
 const router = useRouter();
-
-const WHEN = ["sound", "run"] as const;
-const whens = computed(() => WHEN.map((value) => ({ value, label: t(`set.back.${value}`) })));
-
-// ------------------------------------------------------------------ rows
-const apps = ref<App[]>([]);
-const todays = ref(new Map<number, number>());
-const states = ref(new Map<string, IgnoreState>());
-const key = (process: string) => process.toLowerCase();
-const byName = computed(() => new Map(apps.value.map((a) => [key(a.name), a])));
-const appOf = (r: BackgroundApp) => byName.value.get(key(r.Process));
-const nameOf = (r: BackgroundApp) => (appOf(r) ? displayName(appOf(r)!) : r.Process);
-
-async function load() {
-  if (!rules.value.length) return;
-  try {
-    const d = ymd(today());
-    const [all, back] = await Promise.all([api.allApps(), api.backgroundDays(d, d)]);
-    apps.value = all;
-    todays.value = new Map(back.days.map((x) => [x.id, x.seconds]));
-    const list = await Promise.all(rules.value.map(async (r) => [key(r.Process), await api.appIgnoreState(r.Process, appOf(r)?.file ?? "")] as const));
-    states.value = new Map(list);
-  } catch {
-    /* logged by the backend; the rows fall back to the process name */
-  }
-}
-watch(
-  () => [rules.value.map((r) => r.Process).join(), state.tick, state.config?.Behavior.IgnoreProcessList.join("\n"), state.config?.Behavior.IsWhiteList, state.config?.Behavior.ProcessWhiteList.join("\n")],
-  load,
-  { immediate: true },
-);
-
-/** Today's time, or why there is none. */
-function about(r: BackgroundApp): string | undefined {
-  const s = states.value.get(key(r.Process));
-  if (s?.ignored) return t("set.back.ignored");
-  if (s && state.config?.Behavior.IsWhiteList && !s.whiteListed) return t("set.back.notAllowed");
-  const secs = todays.value.get(appOf(r)?.id ?? 0);
-  return secs ? t("set.back.today", { dur: dur(secs) }) : undefined;
-}
+const { whens, appOf, nameOf, about, free, loadApps } = useBackground(rules, dur);
 function openApp(r: BackgroundApp) {
   const a = appOf(r);
   if (a) router.push(`/app/${a.id}`);
@@ -64,14 +26,11 @@ function openApp(r: BackgroundApp) {
 const MAX_ROWS = 50;
 const open = ref(false);
 const loading = ref(false);
-const when = ref<(typeof WHEN)[number]>("sound");
+const when = ref<When>("sound");
 const q = ref("");
 const choices = computed(() => {
-  const have = new Set(rules.value.map((r) => key(r.Process)));
   const k = normText(q.value);
-  return apps.value
-    .filter((a) => a.totalTime > 0 && !have.has(key(a.name)) && (!k || normText(`${displayName(a)} ${a.name}`).includes(k)))
-    .sort((a, b) => b.totalTime - a.totalTime);
+  return k ? free.value.filter((a) => normText(`${displayName(a)} ${a.name}`).includes(k)) : free.value;
 });
 async function pick() {
   q.value = "";
@@ -79,7 +38,7 @@ async function pick() {
   open.value = true;
   loading.value = true;
   try {
-    apps.value = await api.allApps();
+    await loadApps();
   } catch (e) {
     fail(e);
   } finally {
