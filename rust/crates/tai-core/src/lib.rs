@@ -4,6 +4,7 @@
 pub mod app_merge;
 pub mod app_names;
 pub mod autostart;
+pub mod background;
 pub mod backup;
 mod cat_add;
 pub mod cat_icons;

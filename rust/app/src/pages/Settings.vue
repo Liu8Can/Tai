@@ -36,6 +36,7 @@ import SkinPicker from "../components/settings/SkinPicker.vue";
 import DateRange from "../components/settings/DateRange.vue";
 import LinkGroups from "../components/settings/LinkGroups.vue";
 import SettingsGlance from "../components/settings/SettingsGlance.vue";
+import BackgroundApps from "../components/settings/BackgroundApps.vue";
 import ReminderRules from "../components/settings/ReminderRules.vue";
 import RuleStats from "../components/settings/RuleStats.vue";
 import UsageHistory from "../components/settings/UsageHistory.vue";
@@ -688,7 +689,11 @@ async function clearIgnored() {
   clearingIgnored.value = true;
   try {
     const d = await api.ignoredData();
-    const apps = d.apps ? tn("set.clearIgnored.apps", d.apps, { dur: dur(d.appSeconds) }) : "";
+    const apps = !d.apps
+      ? ""
+      : d.backgroundSeconds
+        ? tn("set.clearIgnored.appsBack", d.apps, { dur: dur(d.appSeconds), back: dur(d.backgroundSeconds) })
+        : tn("set.clearIgnored.apps", d.apps, { dur: dur(d.appSeconds) });
     const sites = d.sites ? tn("set.clearIgnored.sites", d.sites, { dur: dur(d.siteSeconds) }) : "";
     if (!apps && !sites) {
       toast(t("set.clearIgnored.nothing"));
@@ -974,6 +979,7 @@ const saveText = computed(() => t(saving.value ? "set.saving" : savedFlash.value
               <Select v-model="cfg.Behavior.AwayMinutes" :options="awayMinutes" size="sm" :width="88" placement="bottom-end" />
             </template>
           </SettingRow>
+          <BackgroundApps v-model="cfg.Behavior.BackgroundApps" />
           <SettingRow icon="filter" :label="t('set.hideIgnored')" :description="t('set.hideIgnored.d')" :keywords="t('set.hideIgnored.kw')">
             <template #control><Switch v-model="cfg.General.HideIgnoredInStats" size="sm" /></template>
           </SettingRow>

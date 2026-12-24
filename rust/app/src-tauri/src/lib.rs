@@ -217,7 +217,7 @@ pub fn apply_paused(app: &AppHandle, paused: bool) -> Status {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     let st = shared.status();
-    if paused { Status { state: TrackState::Paused, process: None } } else { st }
+    if paused { Status::new(TrackState::Paused, None) } else { st }
 }
 
 /// `set_paused(paused)`: pause (true) or resume (false) recording; returns the new status.
@@ -775,6 +775,7 @@ pub fn run() {
             detail::site_detail,
             insight_app::app_hour_cells,
             insight_app::app_times,
+            insight_app::background_days,
             insight_app::category_timeline,
             insight_app::category_year,
             insight_app::uncategorized_hints,

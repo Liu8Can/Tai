@@ -66,6 +66,7 @@ pub(crate) const SLOT_KINDS: &[SlotKind] = &[
     SlotKind { id: DAILY, table: "DailyLogModels", time: "Date", secs: "Time", item: "AppModelID", cap: DAY_CAP, of: SlotItem::App },
     SlotKind { id: 3, table: "LinkLogModels", time: "DataTime", secs: "Time", item: "AppModelID", cap: HOUR_CAP, of: SlotItem::App },
     SlotKind { id: 4, table: "WebBrowseLogModels", time: "LogTime", secs: "Duration", item: "UrlId", cap: HOUR_CAP, of: SlotItem::Url },
+    SlotKind { id: 5, table: "BackgroundLogModels", time: "DataTime", secs: "Time", item: "AppModelID", cap: HOUR_CAP, of: SlotItem::App },
 ];
 
 /// `(item, slot) -> seconds`; a slot is `yyyyMMddHH`, 00 in the day table.
@@ -360,10 +361,11 @@ mod tests {
              INSERT INTO HoursLogModels (DataTime, Time, AppModelID) SELECT d||' 10:00:00', 600, a FROM (SELECT '2026-01-04' d UNION SELECT '2026-01-05'), (SELECT 1 a UNION SELECT 2);
              INSERT INTO DailyLogModels (Date, Time, AppModelID) SELECT substr(DataTime,1,10)||' 00:00:00', 700, AppModelID FROM HoursLogModels;
              INSERT INTO LinkLogModels (DataTime, Time, AppModelID) SELECT DataTime, 60, AppModelID FROM HoursLogModels;
+             INSERT INTO BackgroundLogModels (DataTime, Time, AppModelID) SELECT DataTime, 90, AppModelID FROM HoursLogModels;
              INSERT INTO WebBrowseLogModels (LogTime, Duration, UrlId, SiteId) SELECT DataTime, 300, AppModelID, AppModelID FROM HoursLogModels;
              INSERT INTO ImportSlotModels (Kind, ItemID, Slot, SourceID, Seen, Given)
                SELECT k, i, s*100 + CASE k WHEN 2 THEN 0 ELSE 10 END, 9, 50, 40
-               FROM (SELECT 1 k UNION SELECT 2 UNION SELECT 3 UNION SELECT 4), (SELECT 1 i UNION SELECT 2), (SELECT 20260104 s UNION SELECT 20260105);",
+               FROM (SELECT 1 k UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5), (SELECT 1 i UNION SELECT 2), (SELECT 20260104 s UNION SELECT 20260105);",
         );
         db
     }
@@ -380,12 +382,12 @@ mod tests {
     fn each_clear_marks_only_its_own_ledger_rows() {
         let db = filled();
         let r = db.clear_app(1, Some((day(5), day(5)))).unwrap();
-        assert_eq!((r.seconds, r.link_seconds, r.days), (700, 60, 1));
-        assert_eq!(cleared(&db), ["1.1.5", "2.1.5", "3.1.5"]);
+        assert_eq!((r.seconds, r.link_seconds, r.background_seconds, r.days), (700, 60, 90, 1));
+        assert_eq!(cleared(&db), ["1.1.5", "2.1.5", "3.1.5", "5.1.5"]);
         assert_eq!(q(&db, "SELECT COUNT(*) FROM HoursLogModels"), 3);
         assert_eq!(q(&db, "SELECT TotalTime FROM AppModels WHERE ID=1"), 700);
         let again = db.clear_app(1, Some((day(5), day(5)))).unwrap();
-        assert_eq!((again.seconds, again.link_seconds, again.days), (0, 0, 0));
+        assert_eq!(again, Default::default());
 
         let db = filled();
         let r = db.clear_site(&[1], Some((day(5), day(5)))).unwrap();
@@ -396,14 +398,14 @@ mod tests {
 
         let db = filled();
         db.clear_range(day(4), day(4)).unwrap();
-        assert_eq!(cleared(&db), ["1.1.4", "1.2.4", "2.1.4", "2.2.4", "3.1.4", "3.2.4", "4.1.4", "4.2.4"]);
+        assert_eq!(cleared(&db), ["1.1.4", "1.2.4", "2.1.4", "2.2.4", "3.1.4", "3.2.4", "4.1.4", "4.2.4", "5.1.4", "5.2.4"]);
 
         let db = filled();
         let mut c = crate::config::Config::default();
         c.behavior.ignore_process_list = vec!["game".into()];
         c.behavior.ignore_url_list = vec!["a.com".into()];
         db.clear_ignored(&crate::filter::Filter::new(&c.behavior)).unwrap();
-        assert_eq!(cleared(&db), ["1.2.4", "1.2.5", "2.2.4", "2.2.5", "3.2.4", "3.2.5", "4.1.4", "4.1.5"]);
+        assert_eq!(cleared(&db), ["1.2.4", "1.2.5", "2.2.4", "2.2.5", "3.2.4", "3.2.5", "4.1.4", "4.1.5", "5.2.4", "5.2.5"]);
     }
 
     /// All time also removes rows whose date is empty or unreadable.
@@ -413,7 +415,7 @@ mod tests {
         run(&db, "INSERT INTO DailyLogModels (Date, Time, AppModelID) VALUES ('', 5, 1), (NULL, 5, 1)");
         db.clear_app(1, None).unwrap();
         assert_eq!(q(&db, "SELECT COUNT(*) FROM DailyLogModels WHERE AppModelID=1"), 0);
-        assert_eq!(cleared(&db).len(), 6);
+        assert_eq!(cleared(&db).len(), 8);
     }
 
     /// A new time table must be added to `SLOT_KINDS`, or clearing would leave its rows.

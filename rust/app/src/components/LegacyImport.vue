@@ -74,6 +74,7 @@ const result = computed(() => {
   // The time on websites is part of the browser's.
   const secs = m.addedSeconds || m.addedWebSeconds;
   const d = dur(secs);
+  if (!secs && m.addedSideSeconds) return tx("legacy.merged.side", { dur: dur(m.addedSideSeconds) });
   if (m.ownBackup) return secs ? tx("legacy.merged.ownNew", { dur: d }) : tx("legacy.merged.own");
   if (m.seenBefore && !m.sameUntil) return secs ? tx("legacy.merged.seenNew", { dur: d }) : tx("legacy.merged.seen");
   if (!secs) return tx("legacy.merged.nothing");

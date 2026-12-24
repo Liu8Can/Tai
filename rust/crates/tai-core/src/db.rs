@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvar
 /// `WindowTitleModels`, `TitleHourLogModels`: window titles and their share of an app's hour, see `title_store.rs`.
 /// `AppAliasModels`: process names of apps that were merged into another one, see `app_names.rs`.
 /// `SessionLogModels`: from when to when each app was used, see `timeline.rs`.
+/// `BackgroundLogModels`: how long an app ran or played sound without being in front, see `background.rs`. Like
+/// `LinkLogModels` in shape and in being part of no total.
 ///
 /// The names end in `s` like all others: 1.x derives table names from its class names that way.
 const RUST_SCHEMA: &str = r#"
@@ -74,6 +76,8 @@ CREATE TABLE IF NOT EXISTS "WindowTitleModels" ([ID] INTEGER PRIMARY KEY,[AppMod
 CREATE TABLE IF NOT EXISTS "TitleHourLogModels" ([AppModelID] INTEGER NOT NULL,[Hour] INTEGER NOT NULL,[TitleID] INTEGER NOT NULL,[Time] INTEGER NOT NULL,PRIMARY KEY (AppModelID,Hour,TitleID)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS "AppAliasModels" ([ID] INTEGER PRIMARY KEY,[Name] nvarchar NOT NULL UNIQUE,[AppID] INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS "SessionLogModels" ([Start] INTEGER NOT NULL,[AppModelID] INTEGER NOT NULL,[Seconds] INTEGER NOT NULL,[Used] INTEGER NOT NULL,PRIMARY KEY (Start,AppModelID)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS "BackgroundLogModels" ([ID] INTEGER PRIMARY KEY,[DataTime] datetime NULL DEFAULT '',[Time] int NULL DEFAULT 0,[AppModelID] int NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_background_app_time ON BackgroundLogModels(AppModelID, DataTime, Time);
 "#;
 
 /// The tables of [`RUST_SCHEMA`].
@@ -87,6 +91,7 @@ pub const RUST_TABLES: &[&str] = &[
     "TitleHourLogModels",
     "AppAliasModels",
     "SessionLogModels",
+    "BackgroundLogModels",
 ];
 
 /// Columns added to [`RUST_SCHEMA`] later.

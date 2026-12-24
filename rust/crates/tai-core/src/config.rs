@@ -207,6 +207,18 @@ pub struct Behavior {
     pub is_timeline_enabled: bool,
     /// The user has been told that the timeline is recorded.
     pub is_timeline_notice_shown: bool,
+    /// Apps that are also timed while they are not in front, see [`crate::background`]. New in the Rust version.
+    pub background_apps: Vec<BackgroundApp>,
+}
+
+/// An entry of `Behavior.BackgroundApps`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct BackgroundApp {
+    pub process: String,
+    /// "run" = while it runs, "sound" = while it plays sound. As text: with a value this version does not know the
+    /// file must still be readable, such an app is not timed.
+    pub when: String,
 }
 
 /// Default and allowed range of `Behavior.AwayMinutes`.
@@ -256,6 +268,7 @@ impl Default for Behavior {
             is_title_notice_shown: false,
             is_timeline_enabled: true,
             is_timeline_notice_shown: false,
+            background_apps: vec![],
         }
     }
 }
@@ -464,7 +477,7 @@ impl Config {
         let on = |v: bool| if v { "on" } else { "off" };
         let told = |v: bool, told: bool| if v && !told { "on (notice pending)" } else { on(v) };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -475,6 +488,7 @@ impl Config {
             b.ignore_process_list.len(),
             b.ignore_url_list.len(),
             b.overlay_process_list.len(),
+            b.background_apps.len(),
             told(b.is_window_title_enabled, b.is_title_notice_shown),
             b.title_ignore_process_list.len(),
             told(b.is_timeline_enabled, b.is_timeline_notice_shown),
@@ -548,6 +562,9 @@ impl Config {
         list("url whitelist entries", &ob.url_white_list, &nb.url_white_list);
         list("overlay apps", &ob.overlay_process_list, &nb.overlay_process_list);
         list("apps without titles", &ob.title_ignore_process_list, &nb.title_ignore_process_list);
+        if ob.background_apps != nb.background_apps {
+            out.push(format!("background apps {} -> {} entries", ob.background_apps.len(), nb.background_apps.len()));
+        }
         if ob.away_ms() != nb.away_ms() {
             out.push(format!("away after {} -> {} min", ob.away_ms() / 60_000, nb.away_ms() / 60_000));
         }
@@ -703,6 +720,22 @@ mod tests {
         assert!(!off.behavior.mark_told() && !off.behavior.is_timeline_notice_shown);
         assert_eq!(off.switch_diff(&old), ["timeline on -> off"]);
         assert!(off.summary().contains("timeline off, hide"));
+    }
+
+    #[test]
+    fn background_apps() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsSleepWatch":true}}"#).unwrap();
+        assert!(old.behavior.background_apps.is_empty() && old.summary().contains("background apps 0, "), "{}", old.summary());
+        let mut new = old.clone();
+        new.behavior.background_apps = vec![BackgroundApp { process: "secretgame".into(), when: "run".into() }];
+        let text = serde_json::to_string(&new).unwrap();
+        assert!(text.contains(r#""BackgroundApps":[{"Process":"secretgame","When":"run"}]"#), "{text}");
+        assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), new);
+        assert_eq!(new.switch_diff(&old), ["background apps 0 -> 1 entries"]);
+        assert!(new.summary().contains("background apps 1, ") && !new.summary().contains("secret"));
+        // what a later version may write does not cost the other settings
+        let later: Config = serde_json::from_str(r#"{"Behavior":{"AwayMinutes":7,"BackgroundApps":[{"Process":"a","When":"new","More":1},{}]}}"#).unwrap();
+        assert_eq!((later.behavior.away_minutes, later.behavior.background_apps.len()), (7, 2));
     }
 
     #[test]

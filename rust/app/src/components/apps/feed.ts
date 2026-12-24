@@ -11,6 +11,10 @@ export type Entry =
   | { k: "day"; key: string; label: string; n: number; secs: number; prior?: boolean }
   | { k: "hour"; key: string; label: string; n: number; secs: number; partial: boolean }
   | { k: "bucket"; key: string; label: string; n: number }
+  /** feed: 后台计时 of a day, above its hours: a title and one row per app. Not a row to select: it is no part of the
+   *  hours, the counts and the totals. */
+  | { k: "backs"; key: string; label: string }
+  | { k: "back"; key: string; item: CatalogItem; secs: number }
   /** feed: the selected day has nothing yet ("今天还没有记录 · 下面是 12/18") */
   | { k: "note"; key: string; label: string }
   /** table row */
@@ -23,7 +27,7 @@ export type Entry =
 export type RowEntry = Extract<Entry, { k: "row" | "app" | "page" }>;
 
 /** px per entry kind. */
-export const ENTRY_H: Record<Entry["k"], number> = { day: 30, hour: 24, bucket: 26, note: 28, row: 30, app: 28, page: 28 };
+export const ENTRY_H: Record<Entry["k"], number> = { day: 30, hour: 24, bucket: 26, backs: 24, back: 28, note: 28, row: 30, app: 28, page: 28 };
 
 export const isRowEntry = (e: Entry): e is RowEntry => e.k === "row" || e.k === "app" || e.k === "page";
 /** The id a row acts on (selection, category, detail page): app id / site id (0 = a page without a site). */
@@ -83,6 +87,36 @@ export function groupByHour(
     i = j;
   }
   return out;
+}
+
+/** The background time of the days, put above the hours of each; a day that has nothing else gets its place too. */
+export function withBack(es: Entry[], back: { day: string; item: CatalogItem; secs: number }[], opt: { multiDay: boolean; focusDay?: string; priorBefore?: string }): Entry[] {
+  if (!back.length) return es;
+  const days = new Map<string, { head: Entry[]; back: Entry[]; hours: Entry[] }>();
+  const of = (day: string) => {
+    let d = days.get(day);
+    if (!d) {
+      const head: Entry[] = [];
+      if (opt.multiDay || (opt.focusDay && day !== opt.focusDay))
+        head.push({ k: "day", key: "d" + day, label: dayTitle(day), n: 0, secs: 0, prior: !!opt.priorBefore && day < opt.priorBefore });
+      days.set(day, (d = { head, back: [{ k: "backs", key: "bh" + day, label: t("detail.fact.back") }], hours: [] }));
+    }
+    return d;
+  };
+  for (const b of back) of(b.day).back.push({ k: "back", key: `b${b.day}|${b.item.id}`, item: b.item, secs: b.secs });
+  const only = new Set(days.keys());
+  let notes: Entry[] = [];
+  let day = "";
+  for (const e of es) {
+    if (e.k === "note") notes = [e];
+    else if (e.k === "day") of((day = e.key.slice(1))).head = [e];
+    else {
+      if (e.k === "hour") day = e.key.slice(1, 11);
+      of(day).hours.push(e);
+    }
+  }
+  if (opt.focusDay && only.has(opt.focusDay)) notes = [];
+  return notes.concat(...[...days].sort((a, b) => (a[0] < b[0] ? 1 : -1)).flatMap(([k, d]) => [d.head, only.has(k) ? d.back : [], d.hours]));
 }
 
 /** Feed summary of the rows inside [from, to] (days, "yyyy-MM-dd"): distinct items (apps) or rows (pages) and the

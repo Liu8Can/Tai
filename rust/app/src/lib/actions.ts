@@ -155,13 +155,25 @@ export async function clearAppData(a: App, sel?: Sel): Promise<boolean> {
   try {
     const scope = scopeOf(sel);
     const p = await api.clearAppPreview(a.id, scope);
-    if (!p.seconds && !p.linkSeconds) {
+    // The first that is there goes into the question, the others are named after it.
+    const [first, ...rest] = [p.seconds, p.linkSeconds, p.backgroundSeconds].filter((s) => s > 0);
+    if (!first) {
       toast(t("common.noRecords"));
       return false;
     }
-    if (!(await askClear(displayName(a), scope, p.seconds, p.linkSeconds ? t("dlg.clear.linked", { dur: about(p.linkSeconds) }) : ""))) return false;
+    const linked = rest.length && p.seconds ? about(p.linkSeconds) : "";
+    const back = rest.length ? about(p.backgroundSeconds) : "";
+    const more =
+      p.seconds && p.linkSeconds && p.backgroundSeconds
+        ? t("dlg.clear.linkedBack", { linked, back })
+        : p.seconds && p.linkSeconds
+          ? t("dlg.clear.linked", { dur: linked })
+          : rest.length
+            ? t("dlg.clear.back", { dur: back })
+            : "";
+    if (!(await askClear(displayName(a), scope, first, more))) return false;
     const done = await api.clearApp(a.id, scope);
-    toast(t("toast.cleared", { dur: about(done.seconds || done.linkSeconds) }));
+    toast(t("toast.cleared", { dur: about(done.seconds || done.linkSeconds || done.backgroundSeconds) }));
     return true;
   } catch (e) {
     fail(e);

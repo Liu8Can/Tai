@@ -102,12 +102,13 @@ fn time_is_added_up_and_never_too_long() {
     rec(&db, "code", "05 10:00:00", 60);
     for app in ["tg", "Telegram"] {
         db.record_link_duration(app, 2000, at("05 10:00:00")).unwrap();
+        db.record_background_duration(app, 1500, at("05 10:00:00")).unwrap();
     }
     let m = merge(&db, 1, 2);
     assert_eq!((m.source, m.target, m.total, m.titles), (3500, 1900, 4800, 0));
     assert_eq!(hours(&db), ["05 10 2 3600", "05 10 3 60", "05 11 2 500", "06 09 2 700"]);
     assert_eq!(days(&db), ["05 2 4100", "05 3 60", "06 2 700"]);
-    assert_eq!(q(&db, "SELECT Time FROM LinkLogModels"), 3600);
+    assert_eq!((q(&db, "SELECT Time FROM LinkLogModels"), q(&db, "SELECT Time FROM BackgroundLogModels")), (3600, 3000));
     assert_eq!((names(&db), aliases(&db)), (vec!["Telegram".to_string(), "code".into()], vec!["tg 2".to_string()]));
 
     // what comes later goes there too, and the row keeps what it says about its own program
@@ -333,6 +334,21 @@ fn settings_follow() {
     assert_eq!(c.links, [link("a", &["Telegram", "code"]), link("b", &["code", "telegram"]), link("c", &["Telegram", "telegram"])]);
     assert_eq!((c.behavior.ignore_process_list, c.behavior.process_white_list), (vec!["tg".to_string()], vec!["tg".to_string()]));
     assert_eq!(c.reminders.iter().map(|r| (r.id, r.target_id)).collect::<Vec<_>>(), [(1, 5), (2, 2), (3, 1)]);
+
+    // background time: the app keeps its own choice, else it takes over that of the other one
+    let back = |list: &[(&str, &str)]| -> Config {
+        let list = list.iter().map(|(p, w)| crate::config::BackgroundApp { process: p.to_string(), when: w.to_string() }).collect();
+        Config { behavior: crate::config::Behavior { background_apps: list, ..Default::default() }, ..Default::default() }
+    };
+    for (list, want) in [
+        (&[("code", "run"), ("TG", "sound")][..], &[("code", "run"), ("Telegram", "sound")][..]),
+        (&[("tg", "sound"), ("telegram", "run")], &[("telegram", "run")]),
+        (&[("code", "run")], &[("code", "run")]),
+    ] {
+        let mut c = back(list);
+        follow(&mut c, &m, 1, 2);
+        assert_eq!(c, back(want));
+    }
 }
 
 #[test]

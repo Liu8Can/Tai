@@ -9,11 +9,13 @@
 //! first appears 4 days ago (Cursor), an app used every single day (微信), risers (Figma, Steam) and
 //! browser sessions where the extension records only part of the browser time (Firefox only for the
 //! last 20 days). Web visits range from a few seconds to 40 minutes. Window titles exist for the last 45 days, exact
-//! times ([`tai_core::timeline`]) for the last 30, with short looks at other apps in between.
+//! times ([`tai_core::timeline`]) for the last 30, with short looks at other apps in between. The music player and
+//! Steam also have background time for these 30.
 
 use std::collections::HashSet;
 
 use chrono::{Datelike, Duration, Local, NaiveDate, NaiveDateTime, NaiveTime, Timelike, Weekday};
+use tai_core::config::BackgroundApp;
 use tai_core::models::{Category, WebCategory};
 use tai_core::session::TitleSpan;
 use tai_core::Db;
@@ -946,6 +948,20 @@ fn main() -> anyhow::Result<()> {
         }
     }
 
+    // ---- background time: music while working, Steam in the evening (random numbers of its own, like the short looks)
+    let music = if en { "Spotify" } else { "cloudmusic" };
+    let mut rng = Rng(SEED + 3);
+    for days_ago in (0..days.min(TIMELINE_DAYS)).rev() {
+        let date = today - Duration::days(days_ago);
+        for h in [9, 10, 11, 14, 15, 16, 20, 21, 22] {
+            let (name, p) = if h < 20 { (music, 0.6) } else { ("steam", 0.5) };
+            let (hit, start, secs) = (rng.chance(p), at(date, h, rng.range(0, 8)), rng.range(600, 3000));
+            if hit && start + Duration::seconds(secs) <= now {
+                db.record_background_duration(name, secs, start)?;
+            }
+        }
+    }
+
     // ---- web categories, site categories and an alias
     let mut wcat_ids = vec![];
     for (i, (name, color, emoji)) in WEB_CATEGORIES.into_iter().enumerate() {
@@ -977,6 +993,7 @@ fn main() -> anyhow::Result<()> {
     cfg.general.is_web_enabled = true;
     // the seed has window titles and a timeline: the notice about them has been seen
     cfg.behavior.mark_told();
+    cfg.behavior.background_apps = [(music, "sound"), ("steam", "run")].map(|(process, when)| BackgroundApp { process: process.into(), when: when.into() }).into();
     // so that the window does not ask
     cfg.general.ui_mode = "full".into();
     cfg.general.language = if en { "en" } else { "zh-CN" }.into();

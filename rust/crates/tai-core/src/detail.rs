@@ -32,7 +32,7 @@ use crate::db::{fmt_dt, parse_dt, Db};
 use crate::filter::{is_background_app, is_local_site};
 use crate::i18n::tr;
 use crate::models::{App, WebSite};
-use crate::store::{link_hour_rows, merged_days, merged_hours, row_app, HOUR_CAP};
+use crate::store::{merged_days, merged_hours, row_app, side_hour_rows, BACKGROUND, HOUR_CAP, LINKED};
 use crate::web::{row_site, SITE_COLS};
 use crate::web_insights::is_browser_process;
 
@@ -325,9 +325,12 @@ pub struct AppDetail {
     /// Time credited through a 关联 group (not part of any total).
     #[serde(default)]
     pub linked: LinkedTime,
+    /// Time it ran or played sound without being in front (not part of any total either).
+    #[serde(default)]
+    pub back_time: LinkedTime,
 }
 
-/// 关联计时 of one app: seconds credited while another app of its link group was in the foreground (issues #323 /
+/// Time of one app beside its screen time. For 关联计时: seconds credited while another app of its link group was in the foreground (issues #323 /
 /// #407). Not included in `period`, `facts`, the bars or any total; 1.x wrote such time into the normal tables, so
 /// history from before the Rust version cannot be told apart and stays in the normal totals.
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
@@ -1644,16 +1647,19 @@ impl Db {
         let apps = apps_by_ids(&c, &app_ids, &totals)?;
         let sites = sites_by_ids(&c, &site_ids)?;
         // 关联计时: time credited through a link group, shown here only (never in totals, #323 / #407).
-        let (mut lp, mut la) = (0, 0);
-        for (t, v) in link_hour_rows(&c, app_id, ALL_LO, ALL_HI)? {
-            la += v;
-            if t.date() >= cx.a.start && t.date() <= cx.a.end {
-                lp += v;
+        let side = |table: &str| -> Result<LinkedTime> {
+            let mut out = LinkedTime::default();
+            for (t, v) in side_hour_rows(&c, table, app_id, ALL_LO, ALL_HI)? {
+                out.total += v;
+                if t.date() >= cx.a.start && t.date() <= cx.a.end {
+                    out.period += v;
+                }
             }
-        }
-        let linked = LinkedTime { period: lp, total: la };
+            Ok(out)
+        };
         Ok(AppDetail {
-            linked,
+            linked: side(LINKED)?,
+            back_time: side(BACKGROUND)?,
             app,
             browser,
             light,
@@ -2120,7 +2126,11 @@ mod tests {
         db.record_link_duration("b", 1800, dt("2026-01-10 14:00:00")).unwrap();
         db.record_link_duration("b", 600, dt("2026-01-03 09:00:00")).unwrap();
         let r = db.app_detail(2, day_args(d(2026, 1, 10), "2026-01-12 09:00:00")).unwrap();
-        assert_eq!(r.linked, LinkedTime { period: 1800, total: 2400 });
+        assert_eq!((r.linked, r.back_time), (LinkedTime { period: 1800, total: 2400 }, LinkedTime::default()));
+        db.record_background_duration("b", 900, dt("2026-01-10 15:00:00")).unwrap();
+        db.record_background_duration("b", 100, dt("2026-01-04 15:00:00")).unwrap();
+        let r = db.app_detail(2, day_args(d(2026, 1, 10), "2026-01-12 09:00:00")).unwrap();
+        assert_eq!((r.linked, r.back_time), (LinkedTime { period: 1800, total: 2400 }, LinkedTime { period: 900, total: 1000 }));
         assert_eq!(r.period.total, 600, "own time only");
         assert_eq!(r.period.all, 7200 + 600);
         assert_eq!(db.app_detail(1, day_args(d(2026, 1, 10), "2026-01-12 09:00:00")).unwrap().linked, LinkedTime::default());

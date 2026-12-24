@@ -207,11 +207,32 @@ fn first_pair() -> (Db, Db) {
     (here, src)
 }
 
+/// Background time alone is a gain too, and is told apart from the screen time.
+#[test]
+fn background_time_is_added_up() {
+    let (here, src) = (pc("a"), old());
+    add(&here, "code", 5, 10, 1200);
+    here.record_background_duration("code", 3000, at(5, 10)).unwrap();
+    for (app, h) in [("code", 10), ("code", 11), ("music", 11)] {
+        src.ensure_app(app, "", "", "").unwrap();
+        src.record_background_duration(app, 1000, at(5, h)).unwrap();
+    }
+    let r = merge(&here, &src);
+    assert_eq!((r.added_seconds, r.added_side_seconds, r.added_days, r.changed), (0, 2600, 0, true), "600 to the full hour");
+    assert_eq!(slots(&here, "BackgroundLogModels"), "5.10 code 3600, 5.11 code 1000, 5.11 music 1000");
+    let r = merge(&here, &src);
+    assert_eq!((r.added_side_seconds, r.changed), (0, false));
+    // cleared here: it does not come back
+    here.clear_app(id(&here, "music"), None).unwrap();
+    settled(&here, &src);
+    assert_eq!(slots(&here, "BackgroundLogModels"), "5.10 code 3600, 5.11 code 1000");
+}
+
 #[test]
 fn time_is_added_up() {
     let (here, src) = first_pair();
     let r = merge(&here, &src);
-    assert_eq!((r.added_seconds, r.added_web_seconds, r.added_days), (2350, 290, 2));
+    assert_eq!((r.added_seconds, r.added_side_seconds, r.added_web_seconds, r.added_days), (2350, 3100, 290, 2));
     assert_eq!((r.new_apps, r.new_sites, r.skipped_rows), (1, 1, 5));
     assert_eq!((r.seen_before, r.own_backup, r.same_until), (false, false, None));
     assert_eq!(slots(&here, "HoursLogModels"), "5.10 chrome 750, 5.10 code 2100, 5.11 code 3600, 6.9 game 700");

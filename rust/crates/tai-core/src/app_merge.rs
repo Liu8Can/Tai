@@ -312,7 +312,7 @@ impl Db {
     }
 }
 
-/// The settings after the app `source` was merged into `target`: link groups and reminders. The ignore list and the
+/// The settings after the app `source` was merged into `target`: link groups, reminders and background time. The ignore list and the
 /// whitelist stay as they are, they hold for both names ([`crate::filter::Filter::counts`]).
 pub fn follow(cfg: &mut Config, m: &AppMerge, source: i64, target: i64) {
     for l in &mut cfg.links {
@@ -327,6 +327,14 @@ pub fn follow(cfg: &mut Config, m: &AppMerge, source: i64, target: i64) {
             .collect();
     }
     cfg.reminders = crate::reminders::app_merged(std::mem::take(&mut cfg.reminders), source, target);
+    let back = &mut cfg.behavior.background_apps;
+    if back.iter().any(|b| same_name(&b.process, &m.target_name)) {
+        back.retain(|b| same_name(&b.process, &m.target_name) || !same_name(&b.process, &m.source_name));
+    } else {
+        for b in back.iter_mut().filter(|b| same_name(&b.process, &m.source_name)) {
+            b.process = m.target_name.clone();
+        }
+    }
 }
 
 const BEFORE_MERGE: &str = "data-before-merge-";

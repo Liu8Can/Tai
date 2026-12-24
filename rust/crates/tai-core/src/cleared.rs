@@ -184,13 +184,14 @@ mod tests {
         db.record_app_duration("code", 600, at("05 10:00:00")).unwrap();
         db.record_app_duration("code", 300, at("06 10:00:00")).unwrap();
         db.record_link_duration("code", 120, at("05 11:00:00")).unwrap();
-        let want = AppClear { seconds: 2400, link_seconds: 120, days: 1 };
+        db.record_background_duration("code", 900, at("05 11:00:00")).unwrap();
+        let want = AppClear { seconds: 2400, link_seconds: 120, background_seconds: 900, days: 1 };
         assert_eq!(db.app_clear_preview(1, one(5)).unwrap(), want);
         assert_eq!(db.clear_app(1, one(5)).unwrap(), want);
         assert_eq!((day_secs(&db, 4), day_secs(&db, 5), day_secs(&db, 6)), (1800, 0, 300));
         assert_eq!(q(&db, "SELECT TotalTime FROM AppModels"), 2100);
         assert_eq!(db.clear_app(1, one(5)).unwrap(), AppClear::default());
-        assert_eq!(db.app_clear_preview(1, None).unwrap(), AppClear { seconds: 2100, link_seconds: 0, days: 2 });
+        assert_eq!(db.app_clear_preview(1, None).unwrap(), AppClear { seconds: 2100, days: 2, ..Default::default() });
     }
 
     /// 1.x left duplicate day rows: the dialog says what the page says, and all of them go.
@@ -212,9 +213,11 @@ mod tests {
         db.clear_app_at(1, one(5), at("05 10:05:00")).unwrap();
         assert!(db.record_app_duration("code", 60, at("05 10:04:20")).unwrap());
         db.record_link_duration("code", 60, at("05 10:04:20")).unwrap();
+        db.record_background_duration("code", 60, at("05 10:04:20")).unwrap();
         assert_eq!(day_secs(&db, 5), 20);
         assert_eq!(q(&db, "SELECT SUM(Time) FROM HoursLogModels"), 20);
         assert_eq!(q(&db, "SELECT SUM(Time) FROM LinkLogModels"), 20);
+        assert_eq!(q(&db, "SELECT SUM(Time) FROM BackgroundLogModels"), 20);
         assert_eq!(q(&db, "SELECT TotalTime FROM AppModels"), 20);
     }
 

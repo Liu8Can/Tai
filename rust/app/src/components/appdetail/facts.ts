@@ -16,20 +16,25 @@ const muted = (s: string) => `<span class="m">${esc(s)}</span>`;
 const withNote = (v: string, note: string) => esc(v) + muted(` · ${note}`);
 
 /** `short` (narrow window): long muted tails shrink so the rows are never cut with "…". `linked` = all-time seconds
- *  credited through a 关联 group (not in 一共 or any total), shown as its own row when > 0. */
-export function identityFacts(f: DetailFacts, short = false, linked = 0): Fact[] {
+ *  credited through a 关联 group (not in 一共 or any total), shown as its own row when > 0; `back` = the same for 后台计时. */
+export function identityFacts(f: DetailFacts, short = false, linked = 0, back = 0): Fact[] {
   const rows: Fact[] = [];
   const add = (k: string, v: string) => rows.push({ k, v });
-  const addLinked = () => linked > 0 && add(t("detail.fact.linked"), short ? esc(dur(linked)) : withNote(dur(linked), t("detail.fact.linkedNote")));
+  const addSide = (k: string, secs: number, note: string) => secs > 0 && add(k, short ? esc(dur(secs)) : withNote(dur(secs), note));
+  const addSides = () => {
+    addSide(t("detail.fact.linked"), linked, t("detail.fact.linkedNote"));
+    // both can count the same minutes
+    addSide(t("detail.fact.back"), back, t(linked > 0 ? "detail.fact.backNote" : "detail.fact.linkedNote"));
+  };
   if (!f.first) {
-    add(t("apps.col.ever"), esc(t("detail.never.app")));
-    addLinked();
+    add(t("apps.col.ever"), esc(t(back > 0 ? "detail.never.front" : "detail.never.app")));
+    addSides();
     return rows;
   }
   add(t("detail.fact.first.app"), th("detail.fact.dateHour", { date: ymdShort(f.first.slice(0, 10)), h: Number(f.first.slice(11, 13)) }));
   add(t("detail.fact.last.app"), esc(relHour(f.last)));
   add(t("apps.col.ever"), bold(dur(f.total)));
-  addLinked();
+  addSides();
   add(t("detail.fact.days.app"), th("detail.fact.daysOf.app", { n: f.days, m: f.span }));
   add(t("detail.fact.avg.app"), esc(dur(f.avg)));
   add(t("detail.fact.usual"), th("detail.fact.usualAt", { a: f.peakHour, b: (f.peakHour + 3) % 24 || 24, p: Math.round(f.peakShare * 100) }));

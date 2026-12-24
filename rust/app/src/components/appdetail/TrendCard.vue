@@ -25,6 +25,8 @@ const props = defineProps<{
   laneKind: "app" | "site";
   apps: App[];
   sites: WebSite[];
+  /** Background time in the period: named in the footer, no bars. */
+  back?: number;
   /** Note + button when the page moved to the last used period on open. */
   jump?: string | null;
   jumpBack?: string;
@@ -261,7 +263,8 @@ const foot = computed<FootPart[]>(() => {
     else if (unit === "day") out.push(tx("detail.trend.most.day", { date: dateText("date.mdNumW", k), dur: most }));
     else out.push(tx("detail.trend.most.month", { month: dateText("date.mSp", k), dur: most }));
   }
-  if (!out.length) out.push(tx("detail.notUsedIn.app", { period: psp(props.sel) }));
+  if (props.back) out.push(out.length ? " · " : "", tx("detail.trend.back", { dur: dur(props.back) }));
+  else if (!out.length) out.push(tx("detail.notUsedIn.app", { period: psp(props.sel) }));
   return out;
 });
 
@@ -320,7 +323,7 @@ function onTap(L: L, x: number) {
           <span>{{ tx("detail.trend.title.app", { period: psp(sel) }) }}</span>
           <span class="hero">{{ dur(period.total) }}</span>
         </template>
-        <span v-else>{{ tx("detail.notUsedIn.app", { period: psp(sel) }) }}</span>
+        <span v-else>{{ tx(back ? "detail.notInFront" : "detail.notUsedIn.app", { period: psp(sel) }) }}</span>
         <span v-if="cmp.text" class="chip" :class="{ up: cmp.tone === 'up' }">{{ cmp.text }}</span>
       </template>
       <template v-if="rank" #tools>

@@ -250,7 +250,7 @@ async function actions(ui, back) {
   for (const c of ['set_app_alias', 'set_site_alias', 'set_list_entry', 'add_to_link']) back.commands[c] = nothing;
   // a year of an app with linked time, a website with sub-domains; nothing on a single day
   const cleared = (all, part) => ({ scope }) => (scope.kind === 'all' ? all : scope.start === scope.end ? { seconds: 0 } : part);
-  back.commands.clear_app_preview = back.commands.clear_app = cleared({ seconds: 3275 * H, linkSeconds: 0 }, { seconds: 11 * H + 10 * M, linkSeconds: 30 * M });
+  back.commands.clear_app_preview = back.commands.clear_app = cleared({ seconds: 3275 * H, linkSeconds: 0, backgroundSeconds: 0 }, { seconds: 11 * H + 10 * M, linkSeconds: 30 * M, backgroundSeconds: 0 });
   back.commands.clear_site_preview = back.commands.clear_site = cleared({ seconds: 40, siteIds: [1], subdomains: 0 }, { seconds: 5 * H + 2 * M, siteIds: [1, 2, 3, 4], subdomains: 3 });
   Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
 
@@ -312,6 +312,13 @@ async function actions(ui, back) {
   const year = { period: 'year', anchor: D('2025-06-01'), end: null };
   const oneDay = { period: 'day', anchor: D('2026-12-07'), end: null };
   put('actions.clear', [await shown(() => m.clearAppData(app)), await shown(() => m.clearAppData(app, week)), await shown(() => m.clearAppData(app, oneDay))]);
+  // front, linked and background time: the first that is there is asked about, the others are named after it
+  const three = [];
+  for (const [seconds, linkSeconds, backgroundSeconds] of [[0, 0, 0], [5 * H, 0, 2 * H], [5 * H, 3 * H, 2 * H], [0, 3 * H, 2 * H], [0, 3 * H, 0], [0, 0, 2 * H]]) {
+    back.commands.clear_app_preview = back.commands.clear_app = () => ({ seconds, linkSeconds, backgroundSeconds, days: 1 });
+    three.push(await shown(() => m.clearAppData(app)));
+  }
+  put('actions.clearSide', three);
   put('actions.clearSite', [await shown(() => m.clearSiteData(site)), await shown(() => m.clearSiteData(site, { group: true, sel: year }))]);
   await m.siteMenu(ev, site, router, undefined, { sel: week, group: [site.id] });
   put('actions.siteMenu/own-page', labels());

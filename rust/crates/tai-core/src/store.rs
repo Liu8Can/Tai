@@ -28,11 +28,11 @@ pub type ExportRow = (String, App, i64);
 pub const HOUR_CAP: i64 = 3600;
 pub const DAY_CAP: i64 = 86_400;
 
-fn date_start(d: NaiveDate) -> String {
+pub(crate) fn date_start(d: NaiveDate) -> String {
     fmt_dt(d.and_hms_opt(0, 0, 0).expect("midnight"))
 }
 
-fn date_end(d: NaiveDate) -> String {
+pub(crate) fn date_end(d: NaiveDate) -> String {
     fmt_dt(d.and_hms_opt(23, 59, 59).expect("end of day"))
 }
 
@@ -339,6 +339,16 @@ impl Db {
     /// tables, so it does not add to screen time, bars, category totals or rankings (issues #323 / #407). Returns
     /// false if the app is unknown.
     pub fn record_link_duration(&self, process: &str, seconds: i64, start: NaiveDateTime) -> Result<bool> {
+        self.record_side(LINKED, process, seconds, start)
+    }
+
+    /// Record `seconds` that `process` ran or played without being in front, starting at `start`. Goes to
+    /// `BackgroundLogModels`, for which the same holds as for linked time.
+    pub fn record_background_duration(&self, process: &str, seconds: i64, start: NaiveDateTime) -> Result<bool> {
+        self.record_side(BACKGROUND, process, seconds, start)
+    }
+
+    fn record_side(&self, table: &str, process: &str, seconds: i64, start: NaiveDateTime) -> Result<bool> {
         if process.is_empty() || seconds <= 0 {
             return Ok(false);
         }
@@ -349,7 +359,7 @@ impl Db {
         let parts = self.cleared.lock().keep(Writes::App(app.id), start, seconds);
         let tx = c.transaction()?;
         for (hour, secs) in parts.into_iter().flat_map(|(start, seconds)| split_hours(start, seconds)) {
-            upsert_capped(&tx, "LinkLogModels", "DataTime", app.id, hour, secs, HOUR_CAP)?;
+            upsert_capped(&tx, table, "DataTime", app.id, hour, secs, HOUR_CAP)?;
         }
         tx.commit()?;
         Ok(true)
@@ -358,7 +368,7 @@ impl Db {
     /// Linked seconds of one app per clock hour in `[start, end]` (see [`Db::record_link_duration`]).
     pub fn link_hours(&self, app_id: i64, start: NaiveDate, end: NaiveDate) -> Result<Vec<(NaiveDateTime, i64)>> {
         let c = self.conn();
-        link_hour_rows(&c, app_id, &date_start(start), &date_end(end))
+        side_hour_rows(&c, LINKED, app_id, &date_start(start), &date_end(end))
     }
 
     // ---------------------------------------------------------- statistics
@@ -759,13 +769,19 @@ impl Db {
     fn ignored_counts(c: &Connection, rule: &Filter, apps: &[i64], urls: &[i64]) -> Result<IgnoredData> {
         let mut out = IgnoredData { url_rules: rule.has_user_url_rules(), ..Default::default() };
         if !apps.is_empty() {
+            let ids = id_csv(apps);
             let sql = format!(
-                "SELECT COUNT(DISTINCT AppModelID), COALESCE(SUM(Time),0) FROM ({}) WHERE Time > 0",
-                merged_days(&format!("AND AppModelID IN ({})", id_csv(apps)))
+                "SELECT COUNT(DISTINCT AppModelID), COALESCE(SUM(Time),0), COALESCE(SUM(Back),0) FROM (
+                   SELECT AppModelID, Time, 0 Back FROM ({})
+                   UNION ALL
+                   SELECT AppModelID, 0, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) FROM {BACKGROUND} WHERE AppModelID IN ({ids}) GROUP BY AppModelID, DataTime
+                 ) WHERE Time > 0 OR Back > 0",
+                merged_days(&format!("AND AppModelID IN ({ids})"))
             );
-            let (n, secs): (i64, i64) = c.query_row(&sql, params![ALL_LO, ALL_HI], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let (n, secs, back): (i64, i64, i64) = c.query_row(&sql, params![ALL_LO, ALL_HI], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
             out.apps = n as usize;
             out.app_seconds = secs;
+            out.background_seconds = back;
         }
         if !urls.is_empty() {
             let (n, secs): (i64, i64) = c.query_row(
@@ -782,7 +798,7 @@ impl Db {
         Ok(out)
     }
 
-    /// Delete the statistics of every app matched by the ignore list (day, hour and linked rows; the app rows and
+    /// Delete the statistics of every app matched by the ignore list (all time rows; the app rows and
     /// their categories stay) and the browse rows of every URL matched by the user's URL ignore list (#383). Totals
     /// are recomputed. Returns what was removed (see [`Db::ignored_data`]).
     pub fn clear_ignored(&self, rule: &Filter) -> Result<IgnoredData> {
@@ -816,10 +832,11 @@ impl Db {
         }
         drop(c);
         log::info!(
-            "clear ignored: {} app(s) matched ({} with time, {} s), rows deleted: {}; {} url(s) matched ({} site(s), {} s), rows deleted: {}",
+            "clear ignored: {} app(s) matched ({} with time, {} s, {} s in the background), rows deleted: {}; {} url(s) matched ({} site(s), {} s), rows deleted: {}",
             apps.len(),
             before.apps,
             before.app_seconds,
+            before.background_seconds,
             rows_text(&app_rows),
             urls.len(),
             before.sites,
@@ -865,10 +882,14 @@ impl Db {
     }
 }
 
-/// `(clock hour, seconds)` of one app's linked time in `[lo, hi]`, merged per hour and capped.
-pub(crate) fn link_hour_rows(c: &Connection, app_id: i64, lo: &str, hi: &str) -> Result<Vec<(NaiveDateTime, i64)>> {
+/// The tables with time that is part of no total.
+pub(crate) const LINKED: &str = "LinkLogModels";
+pub(crate) const BACKGROUND: &str = "BackgroundLogModels";
+
+/// `(clock hour, seconds)` of one app's linked or background time in `[lo, hi]`, merged per hour and capped.
+pub(crate) fn side_hour_rows(c: &Connection, table: &str, app_id: i64, lo: &str, hi: &str) -> Result<Vec<(NaiveDateTime, i64)>> {
     let mut s = c.prepare(&format!(
-        "SELECT DataTime, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) FROM LinkLogModels
+        "SELECT DataTime, MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) FROM {table}
          WHERE AppModelID = ?1 AND DataTime >= ?2 AND DataTime <= ?3 GROUP BY DataTime"
     ))?;
     let mut rows = s.query(params![app_id, lo, hi])?;
@@ -883,7 +904,7 @@ pub(crate) fn link_hour_rows(c: &Connection, app_id: i64, lo: &str, hi: &str) ->
     Ok(out)
 }
 
-/// The time of one app in `r` as its page counts it: every day and every linked hour capped.
+/// The time of one app in `r` as its page counts it: every day and every linked or background hour capped.
 fn app_clear_counts(c: &Connection, app_id: i64, r: DateRange) -> Result<AppClear> {
     let (lo, hi) = r.map_or_else(|| (ALL_LO.to_string(), ALL_HI.to_string()), |(a, b)| (date_start(a), date_end(b)));
     let (seconds, days) = c.query_row(
@@ -891,15 +912,17 @@ fn app_clear_counts(c: &Connection, app_id: i64, r: DateRange) -> Result<AppClea
         params![lo, hi, app_id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    let link_seconds = c.query_row(
-        &format!(
-            "SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) x FROM LinkLogModels
-             WHERE DataTime>=?1 AND DataTime<=?2 AND AppModelID=?3 GROUP BY DataTime)"
-        ),
-        params![lo, hi, app_id],
-        |r| r.get(0),
-    )?;
-    Ok(AppClear { seconds, link_seconds, days })
+    let side = |table: &str| {
+        c.query_row(
+            &format!(
+                "SELECT COALESCE(SUM(x),0) FROM (SELECT MIN(SUM(COALESCE(Time,0)), {HOUR_CAP}) x FROM {table}
+                 WHERE DataTime>=?1 AND DataTime<=?2 AND AppModelID=?3 GROUP BY DataTime)"
+            ),
+            params![lo, hi, app_id],
+            |r| r.get(0),
+        )
+    };
+    Ok(AppClear { seconds, link_seconds: side(LINKED)?, background_seconds: side(BACKGROUND)?, days })
 }
 
 /// For the log.
@@ -979,6 +1002,8 @@ mod tests {
         db.record_app_duration("game", 1800, dt("2026-01-06 10:00:00")).unwrap();
         db.record_app_duration("code", 600, dt("2026-01-05 10:00:00")).unwrap();
         db.record_link_duration("steam", 60, dt("2026-01-05 12:00:00")).unwrap();
+        db.record_background_duration("steam", 90, dt("2026-01-05 12:00:00")).unwrap();
+        db.record_background_duration("code", 90, dt("2026-01-05 12:00:00")).unwrap();
         db.record_web_duration("https://ads.example.com/a", "", 120, dt("2026-01-05 10:00:00")).unwrap();
         db.record_web_duration("https://github.com/x", "", 300, dt("2026-01-05 10:00:00")).unwrap();
         db.record_web_duration("chrome://settings", "", 30, dt("2026-01-05 10:00:00")).unwrap();
@@ -988,7 +1013,7 @@ mod tests {
             ..Default::default()
         };
         let rule = Filter::new(&b);
-        let want = IgnoredData { apps: 2, app_seconds: 5400, sites: 1, site_seconds: 120, url_rules: true };
+        let want = IgnoredData { apps: 2, app_seconds: 5400, background_seconds: 90, sites: 1, site_seconds: 120, url_rules: true };
         assert_eq!(db.ignored_data(&rule).unwrap(), want, "idle has no time, so 2 apps");
         assert_eq!(db.clear_ignored(&rule).unwrap(), want);
         assert_eq!(db.ignored_data(&rule).unwrap(), IgnoredData { url_rules: true, ..Default::default() });
@@ -1002,7 +1027,14 @@ mod tests {
         assert_eq!(db.all_sites().unwrap().iter().find(|s| s.domain == "ads.example.com").unwrap().duration, 0);
         // no URL rules: sites are not touched and not counted
         let none = Filter::new(&Behavior { ignore_process_list: vec!["code".into()], ..Default::default() });
-        assert_eq!(db.ignored_data(&none).unwrap(), IgnoredData { apps: 1, app_seconds: 600, ..Default::default() });
+        assert_eq!(db.ignored_data(&none).unwrap(), IgnoredData { apps: 1, app_seconds: 600, background_seconds: 90, ..Default::default() });
+        // an app with nothing but background time counts too
+        db.ensure_app("radio", "", "", "").unwrap();
+        db.record_background_duration("radio", 4000, dt("2026-01-05 12:00:00")).unwrap();
+        let radio = Filter::new(&Behavior { ignore_process_list: vec!["radio".into()], ..Default::default() });
+        let want = IgnoredData { apps: 1, background_seconds: 4000, ..Default::default() };
+        assert_eq!((db.ignored_data(&radio).unwrap(), db.clear_ignored(&radio).unwrap()), (want.clone(), want));
+        assert_eq!(db.ignored_data(&radio).unwrap(), IgnoredData::default());
     }
 
     fn db_with_app() -> Db {

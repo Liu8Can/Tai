@@ -36,12 +36,13 @@ pub const DIRS_ENV: &str = "TAI_LEGACY_DIRS";
 pub enum Detail {
     Titles,
     Timeline,
+    Background,
 }
 
 /// What is in a database, which can be of any version.
 fn details(c: &Connection) -> Result<Vec<Detail>> {
     let mut out = Vec::new();
-    for (table, what) in [("TitleHourLogModels", Detail::Titles), ("SessionLogModels", Detail::Timeline)] {
+    for (table, what) in [("TitleHourLogModels", Detail::Titles), ("SessionLogModels", Detail::Timeline), ("BackgroundLogModels", Detail::Background)] {
         let known: bool = c.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)", [table], |r| r.get(0))?;
         if known && c.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table})"), [], |r| r.get(0))? {
             out.push(what);
@@ -1424,10 +1425,11 @@ mod tests {
         db.set_timeline(true);
         db.record_app_duration("a", 60, t).unwrap();
         assert_eq!(of(&db), [Detail::Titles, Detail::Timeline]);
-        assert_eq!(serde_json::to_string(&of(&db)).unwrap(), r#"["titles","timeline"]"#);
+        db.record_background_duration("a", 60, t).unwrap();
+        assert_eq!(serde_json::to_string(&of(&db)).unwrap(), r#"["titles","timeline","background"]"#);
         let file = tmp.path().join("copy.db");
         db.backup_to(&file).unwrap();
-        assert_eq!(read_stats(&file).unwrap().details, [Detail::Timeline]);
+        assert_eq!(read_stats(&file).unwrap().details, [Detail::Timeline, Detail::Background]);
         // 1.x has none of the tables
         let old = Connection::open_in_memory().unwrap();
         old.execute_batch("CREATE TABLE AppModels ([ID] INTEGER PRIMARY KEY)").unwrap();

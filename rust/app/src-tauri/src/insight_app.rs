@@ -199,6 +199,14 @@ pub fn app_times(st: State<AppState>, day: String) -> R<Vec<tai_core::timeline::
     st.shared.db.app_times(d(&day)?).map_err(e("app_times"))
 }
 
+/// 明细 feed: background time per app and day. Contract: `BackDays` in `app/src/lib/api.ts`.
+#[tauri::command(async)]
+pub fn background_days(st: State<AppState>, start: String, end: String) -> R<tai_core::background::BackDays> {
+    // Its own copy: the shared one must not be locked while this waits for the database.
+    let rule = tai_core::filter::Filter::new(&st.shared.config.read().behavior);
+    st.shared.db.background_days(d(&start)?, d(&end)?, &rule).map_err(e("background_days"))
+}
+
 // ------------------------------------------------------------------ Categories page (design 16 §10)
 // Contract: `app/src/lib/categories.ts`. `kind` = "app" | "site"; category id 0 = 未分类.
 
