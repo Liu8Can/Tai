@@ -48,19 +48,20 @@ app	rstudio	C:\Program Files\RStudio\rstudio.exe	RStudio	RStudio	Posit Software,
 app	rstudio	C:\Program Files\R-Studio\rstudio.exe	R-Studio	R-Studio	R-Tools Technology Inc.	apply	system.os
 app	et	C:\Program Files\Kingsoft\WPS Office\12.1.0\office6\et.exe	WPS Spreadsheets	WPS Office	Zhuhai Kingsoft Office Software Co.,Ltd	apply	office.docs
 app	vlc	C:\Program Files\VideoLAN\VLC\vlc.exe	VLC media player	VLC media player	VideoLAN	apply	media.video
-app	krita	C:\Program Files\Krita (x64)\bin\krita.exe	Krita	Krita	KDE e.V.	suggest	design.image
+app	signal	C:\Users\Li\AppData\Local\Programs\signal-desktop\Signal.exe	Signal	Signal	Signal Messenger, LLC	apply	comm.chat
+app	signal	D:\Tools\Signal.exe	Signal	Signal		suggest	comm.chat
 app	EA	C:\Program Files\Electronic Arts\EA Desktop\EA Desktop\EA.exe				apply	game.hub
 app	EA	C:\Sparx Systems\EA.exe	Enterprise Architect			apply	dev.code
 # The start of a name
 app	rufus-4.6p	D:\Tools\rufus-4.6p.exe	Rufus	Rufus	Akeo Consulting	apply	system.os
 app	NFS25	D:\Games\NFS25.exe				apply	game.play
-app	aow_exe					suggest	game.play
+app	GTJ2099					apply	design.cad
 # What proves nothing: the name itself, the file name in the path, the name of the user
 app	rstudio	C:\Program Files\RStudio\rstudio.exe	RStudio	RStudio		suggest	dev.data
 app	rstudio					suggest	dev.data
 app	rstudio64	D:\r-tools\rstudio64.exe				apply	system.os
-app	vlc	D:\Tools\vlc.exe				suggest	media.video
-app	vlc	D:\Tools\Media Player\vlc.exe				apply	media.video
+app	plex	D:\Tools\plex.exe				suggest	media.video
+app	plex	D:\Tools\Media Player\plex.exe				apply	media.video
 app	jd	C:\Users\Taobao\Desktop\jd.exe				suggest	life.shop
 app	PAGES	D:\apple.exe				suggest	office.docs
 # 5. The name of a known product: only suggested
@@ -100,9 +101,18 @@ site	somecompany.feishu.cn	apply	comm.work
 site	ja.wikipedia.org	apply	learn.ref
 site	us02web.zoom.us	apply	comm.meet
 site	some.town.gov.cn	apply	life.gov
+site	store.steampowered.com	apply	game.hub
+site	partner.steampowered.com	suggest	game.hub
+site	platgit.mihoyo.com	suggest	game.play
+site	minecraft.fandom.com	apply	game.info
+site	starwars.fandom.com	apply	media.video
+site	something.fandom.com	suggest	game.info
+site	family.microsoft.com	apply	system.util
 # Hosting: only the start page
 site	lofter.com	apply	social.feed
 site	www.lofter.com	apply	social.feed
+site	wordpress.com	apply	office.publish
+site	somebody.wordpress.com	none	
 site	somebody.lofter.com	none	
 site	somebody.github.io	none	
 site	somebody.blogspot.com	none	

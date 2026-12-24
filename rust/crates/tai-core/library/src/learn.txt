@@ -7,30 +7,36 @@ ClassIn; EEO | ClassIn X
 # Classroom programs
 EasiNote; EasiNote5; EasiCamera; EasiCare; EasiAction; EasiUpdate_c; EasiClass; EasiRecorder; swenlauncher; HiteBoard; HiteVision; HHTWhiteboard
 ActivInspire; promethean; SMARTNotebook; NotebookSMART; OpenBoard; YuKeTang; RainClassroom; ChaoXing; StudentMain; TeacherMain; REDAgent; veyon-master
-NetSupport; LanSchool; Nearpod; ClassDojo; ClassPoint; Blackboard; Mentimeter; Quizizz; Wayground; Ink Canvas; InkCanvasForClass; InkClass
+NetSupport; LanSchool; Nearpod; ClassDojo; ClassPoint; Mentimeter; Quizizz; Wayground; Ink Canvas; InkCanvasForClass; InkClass
 ClassIsland; ClassIsland2; SecRandom
 | 希沃白板; 希沃白板5; 希沃易课堂; 希沃品课; 班级优化大师; 剪辑师_希沃; 101教育PPT; SMART Notebook; 雨课堂; 长江雨课堂; 学习通; 课堂派; 畅言智慧课堂; 讯飞畅言; 智学网; 极域电子教室; 红蜘蛛; 伽卡他卡; Classroom Assistant
 | Canvas Student; InkCanvas; Ink Canvas Annotation; 智绘教; 电子课程表
-Seewo; 101PPT; ND101; Inspire; Notebook; Classroom; Kahoot; Kahoot!; Moodle; Slido | 鸿合; 超星; 畅言; 天喻; 极域; Veyon; 云幻; 傲梦 | need 希沃/seewo/cvte/101/nd/网龙/鸿合/hite/inspire/promethean/smart/openboard/雨课堂/学堂/超星/学习通/课堂/畅言/讯飞/iflytek/智学/天喻/极域/mythware/蜘蛛/veyon/netsupport/lanschool/云幻/傲梦/class/nearpod/kahoot/moodle/black/canvas/menti/slido/quizizz/ink/智绘/island/random/课程
+Seewo; 101PPT; Kahoot; Kahoot!; Moodle
+ND101; Inspire; Notebook; Classroom; Slido | 鸿合; 超星; 畅言; 天喻; 极域; Veyon; 云幻; 傲梦 | need 希沃/seewo/cvte/101/nd/网龙/鸿合/hite/inspire/promethean/smart/openboard/雨课堂/学堂/超星/学习通/课堂/畅言/讯飞/iflytek/智学/天喻/极域/mythware/蜘蛛/veyon/netsupport/lanschool/云幻/傲梦/class/nearpod/kahoot/moodle/black/canvas/menti/slido/quizizz/ink/智绘/island/random/课程
 # Lessons and exams
 edu_tencent; TencentEdu; icourse; xueersi; yuanfudao; zuoyebang; genshuixue; koolearn; codemao; Hetao101; xiaomawang; xiaoetong; XueLang; CdelPlayer
 sunland; jiakaobaodian; XueXiQiangGuo; Coursera; ABCmouse
 | 腾讯课堂; 网易云课堂; 中国大学MOOC; 有道精品课; 学而思; 学而思网校; 学而思培优; 猿辅导; 猿编程; 小猿搜题; 作业帮; 作业帮直播课; 高途课堂; 跟谁学; 新东方; 新东方在线; 粉笔公考; 腾讯企鹅辅导; 企鹅辅导; 清北网校; 斑马AI课; 火花思维; 豌豆思维; 编程猫
 | 编程猫海龟编辑器; 海龟编辑器; 核桃编程; 小码王; 小码王在线; 西瓜创客; 童程童美; 小鹅通; 学浪课堂; 荔枝微课; 腾讯会议教育; 对啊网; 环球网校; 中公教育; 华图在线; 233网校; 东奥会计在线; 中华会计网校; 之了课堂; 高顿网校; 尚德机构; 金考典; 考试宝; 考无忧
 | 刷题神器; 驾考宝典; 驾校一点通; 元贝驾考; 学习强国; Khan Academy
-TXEDU; ketang; xes; gaotu; fenbi; Kitten; hetao; dedao; dongao; cdel; gaodun; xuexi; Udemy; EdX; Brilliant; Prodigy; IXL | 高途; 粉笔; 斑马; 得到; 学浪; 千聊; 嗨学; 东奥; 正保; 高顿; 对啊; 尚德 | need 课堂/腾讯/tencent/网易/163/mooc/有道/youdao/学而思/tal/xes/猿/作业帮/高途/跟谁学/新东方/koolearn/粉笔/企鹅/清北/斑马/火花/豌豆/编程/codemao/hetao/核桃/小码/西瓜/童程/得到/小鹅/学浪/字节/千聊/荔枝/对啊/嗨学/环球/中公/华图/网校/东奥/正保/cdel/之了/高顿/尚德/考/驾/元贝/强国/udemy/coursera/edx/khan/brilliant/mouse/prodigy/ixl
+gaotu; fenbi; Udemy
+TXEDU; ketang; xes; Kitten; hetao; dedao; dongao; cdel; gaodun; xuexi; EdX; Brilliant; Prodigy; IXL | 高途; 粉笔; 斑马; 得到; 学浪; 千聊; 嗨学; 东奥; 正保; 高顿; 对啊; 尚德 | need 课堂/腾讯/tencent/网易/163/mooc/有道/youdao/学而思/tal/xes/猿/作业帮/高途/跟谁学/新东方/koolearn/粉笔/企鹅/清北/斑马/火花/豌豆/编程/codemao/hetao/核桃/小码/西瓜/童程/得到/小鹅/学浪/字节/千聊/荔枝/对啊/嗨学/环球/中公/华图/网校/东奥/正保/cdel/之了/高顿/尚德/考/驾/元贝/强国/udemy/coursera/edx/khan/brilliant/mouse/prodigy/ixl
 # School tools
 Scratch 3; ScratchJr; mindplus; mBlock5; Kittenblock; MakeCode; Greenfoot; MSWLogo; Minecraft.Education; GeoGebra; GeoGebraGeometry; GSP5chs
-Cinderella; GraphCalc; Stellarium; CrocodilePhysics; CrocodileChemistry; KAlgebra; TuxMath; GCompris
+GraphCalc; Stellarium; CrocodilePhysics; CrocodileChemistry; KAlgebra; TuxMath; GCompris
 | Scratch Desktop; Scratch 2; 慧编程; Minecraft Education; 信奥编程; NOI Linux; GeoGebra Classic; GeoGebra Graphing; 几何画板; 网络画板; 玲珑画板; 超级画板; Graphmatica
 | Algodoo; WorldWide Telescope; NB实验室; NB物理实验; NB化学实验; 仿真物理实验室; 金华科仿真; TuxPaint; gcompris-qt; Tux Typing
-mBlock; Snap!; Alice; BlueJ; Turtle; Logo; Kodu; Karel; GSP5; GSP; NetPad; Desmos; Cabri; PhET; Phun; Celestia; NOBOOK; Kig; KStars | Scratch; Mind+; 矩道; Yenka; Marble | need scratch/mit/mind/dfrobot/慧编/mblock/makeblock/kitten/snap/makecode/microsoft/alice/green/bluej/turtle/logo/kodu/mine/karel/geo/gsp/几何/key/画板/netpad/desmos/cabri/cinder/graph/phet/colorado/algo/phun/stella/celestia/telescope/nobook/nb/实验/矩道/crocodile/yenka/kde/tux/gcompris/marble
+mBlock; GSP5
+Snap!; Alice; BlueJ; Turtle; Logo; Kodu; Karel; GSP; NetPad; Desmos; Cabri; PhET; Phun; Celestia; NOBOOK; Kig; KStars | Scratch; Mind+; 矩道; Yenka; Marble | need scratch/mit/mind/dfrobot/慧编/mblock/makeblock/kitten/snap/makecode/microsoft/alice/green/bluej/turtle/logo/kodu/mine/karel/geo/gsp/几何/key/画板/netpad/desmos/cabri/cinder/graph/phet/colorado/algo/phun/stella/celestia/telescope/nobook/nb/实验/矩道/crocodile/yenka/kde/tux/gcompris/marble
 # Language learning
 AnkiDroid; Anki-Launcher; SuperMemo; Quizlet; Memrise; Duolingo; baicizhan; shanbay; maimemo; hujiang; Liulishuo; RosettaStone; HelloTalk; 51TalkAC
-acadsoc; TypingMaster; TypeEasy; RapidTyping; KeyBlaze; Balabolka
+acadsoc; TypingMaster; TypeEasy; RapidTyping; KeyBlaze
 | Mnemosyne; 多邻国; 百词斩; 扇贝单词; 墨墨背单词; 不背单词; 沪江开心词场; 沪江网校; 知米背单词; 新东方背单词; 我爱背单词; 开心词场; 流利说; 英语流利说; 每日英语听力; 每日法语听力; 每日德语听力; 每日日语听力; 每日西语听力; 每日韩语听力; 可可英语
 | 英语魔方秀; 趣配音; 英语趣配音; 薄荷阅读; 羊驼单词; Rosetta Stone; 阿卡索; 哒哒英语; typing master; 金山打字通; 金山打字; Klavaro; 打字高手; 打字侠; Qwerty Learner; 影子跟读; Language Reactor; 朗读女
-anki; sm18; sm19; CCtalk; ting_en; ting_fr; ting_de; ting_jp; ting_es; ting_kr; Babbel; Busuu; LingQ; Cambly; italki; Preply; VIPKID; 51Talk; ACTalk; DaDa; TIPP10; Aboboo | 扇贝; 沪江; 拓词; Tandem; 达内 | need anki/memo/quizlet/mnemo/memrise/duo/多邻/百词/扇贝/墨墨/不背/沪江/hujiang/cctalk/拓词/知米/新东方/背单词/词场/流利/听力/eudic/欧路/francochinois/可可/魔方/配音/薄荷/羊驼/rosetta/babbel/busuu/lingq/hello/tandem/cambly/italki/preply/vipkid/51talk/阿卡索/哒哒/dada/typ/打字/klavaro/qwerty/跟读/aboboo/language/朗读/balabolka
+anki; CCtalk; ting_en; ting_fr; ting_de; ting_jp; ting_es; ting_kr; Babbel; Busuu; LingQ; italki; 51Talk; TIPP10; Aboboo
+sm18; sm19; Cambly; Preply; VIPKID; ACTalk; DaDa | 扇贝; 沪江; 拓词; Tandem; 达内 | need anki/memo/quizlet/mnemo/memrise/duo/多邻/百词/扇贝/墨墨/不背/沪江/hujiang/cctalk/拓词/知米/新东方/背单词/词场/流利/听力/eudic/欧路/francochinois/可可/魔方/配音/薄荷/羊驼/rosetta/babbel/busuu/lingq/hello/tandem/cambly/italki/preply/vipkid/51talk/阿卡索/哒哒/dada/typ/打字/klavaro/qwerty/跟读/aboboo/language/朗读/balabolka
+# Longer names that several products share
+Blackboard; Cinderella | | need blackboard inc/learn/geometry/course/springer
 
 [learn.course sites]
 chaoxing.com mooc1.chaoxing.com xueyinonline.com zhihuishu.com icourse163.org icourses.cn imooc.com study.163.com open.163.com ke.qq.com xuetangx.com
@@ -70,19 +76,22 @@ arcademics.com topmarks.co.uk kidzsearch.com tynker.com codecombat.com codemonke
 wonderworkshop.com hourofcode.com dfrobotedu.com 51cocoding.com aicode.com longgame.cn xiaomawang.cn hiknow.com jingyupeiyou.com huohua.cn wandou.cn
 banmaaike.com kaikeba.com walkclass.com hjclass.com kekenet.cn hujiang.cn jp.hjenglish.com kr.hujiang.com fr.hujiang.com de.hujiang.com de-moe.org
 goethe.de institutfrancais.cn lingohut.com clozemaster.com drops.com pimsleur.com mangolanguages.com fluentu.com yabla.com speakly.me lingoda.com
-verbling.com rype.com openenglish.com coerll.utexas.edu
+verbling.com rype.com openenglish.com coerll.utexas.edu makecode.com makecode.microbit.org microbit.org
 
 [learn.ref apps]
 YoudaoDict; YoudaoDictHelper; YoudaoTranslate | 有道词典; 网易有道翻译; 网易有道词典
 # Dictionaries and translators
-frhelper; dehelper; eshelper; ruhelper; PowerWord; Lingoes; Lingoes64; GoldenDict; MdxDict; BabelPad; Babylon; StarDict; Longman; WordWeb; WordNet
+frhelper; dehelper; eshelper; ruhelper; PowerWord; Lingoes; Lingoes64; GoldenDict; MdxDict; BabelPad; StarDict; Longman; WordWeb; WordNet
 Merriam-Webster; TheSage; mojidict; BingDict; 百度翻译; BaiduTranslate; baidufanyi; baidu-translate-client; DeepL.WPF; SogouTranslate; ColorfulClouds
 QTranslate; CopyTranslator; STranslate; Translatium; LunaTranslator; LunaTranslator_admin; ScreenTranslator; gscreentranslator; Capture2Text
-Dictionary; kiwix-desktop; Wikipedia
+kiwix-desktop; Wikipedia
 | 欧路词典; 欧路词典 eudic; 法语助手; 德语助手; 西语助手; 俄语助手; 日语助手; 韩语助手; 金山词霸; Kingsoft PowerWord; 灵格斯; GoldenDict-ng; 牛津高阶; MOJi辞書; 沪江小D; 小D词典; 海词词典; 必应词典; 搜狗翻译; 腾讯翻译君
 | 腾讯交互翻译; 彩云小译; 小牛翻译; 火山翻译; 沉浸式翻译; Crow Translate; Saladict; Mate Translate; 划词翻译; 知云文献翻译; 天若翻译; Luna Translator; Textractor; Visual Novel Reader; 团子翻译器
 | 御坂翻译器; Misaka Hooker; Screen Translator; Ultimate Vocal; 百度汉语; 纯纯看英文
-eudic; XDict; MDict; bilingual; LDOCE5; LDOCE6; oald8; oald9; OALD; OALD10; Collins; wweb32; Lexico; Encarta; MOJi; HJDict; DeepL; Pot; pot-app; TTime; Bob; crow; Translate; ZhiYun; MTool; VNR; XUnity | 海词; Kiwix; 汉典 | need 有道/youdao/163/网易/eudic/欧路/助手/francochinois/helper/power/金山/kingsoft/词霸/lingoes/灵格/golden/dict/babel/babylon/star/longman/ldoce/oxford/oald/牛津/collins/wordweb/webster/sage/encarta/moji/沪江/海词/必应/bing/microsoft/百度/baidu/deepl/搜狗/sogou/翻译/译/caiyun/彩云/translat/pot/ttime/crow/salad/知云/luna/mtool/textractor/visual novel/xunity/capture/kiwix/wiki/汉典/辞/词
+eudic; LDOCE5; LDOCE6; oald8; oald9; OALD10; wweb32; HJDict; DeepL
+XDict; MDict; bilingual; OALD; Collins; Lexico; Encarta; MOJi; Pot; pot-app; TTime; Bob; crow; Translate; ZhiYun; MTool; VNR; XUnity | 海词; Kiwix; 汉典 | need 有道/youdao/163/网易/eudic/欧路/助手/francochinois/helper/power/金山/kingsoft/词霸/lingoes/灵格/golden/dict/babel/babylon/star/longman/ldoce/oxford/oald/牛津/collins/wordweb/webster/sage/encarta/moji/沪江/海词/必应/bing/microsoft/百度/baidu/deepl/搜狗/sogou/翻译/译/caiyun/彩云/translat/pot/ttime/crow/salad/知云/luna/mtool/textractor/visual novel/xunity/capture/kiwix/wiki/汉典/辞/词
+# Longer names that several products share
+Babylon; Dictionary | | need babylon ltd/babylon software/translat/词典/dictionaries/oxford/webster/collins/longman
 
 [learn.ref sites]
 fanyi.baidu.com fanyi.youdao.com dict.youdao.com translate.google.com translate.google.com.hk translate.google.cn deepl.com linguee.com linguee.cn
@@ -103,7 +112,8 @@ mendeleydesktop; Mendeley Reference Manager; EndNote; EndNoteWeb; NoteExpress; B
 SciHubEVA
 | Mendeley; Mendeley Desktop; EndNote X9; EndNote 20; EndNote 21; Citavi 6; ReadPaper; 知网研学; CNKI E-Study; 学术志; ReadCube Papers; Paperpile
 | Connected Papers; 小绿鲸; 小绿鲸英文文献阅读器; 青泥学术; 斯科特学术; 文献鸟; Research Rabbit
-zotero; Citavi; JabRef; Cnki; Docear; Qiqqa; Scite | Papers | need zotero/mendeley/elsevier/endnote/clarivate/thomson/note/aegean/citavi/swiss/jabref/bib/paper/知网/cnki/学术/read/connected/绿鲸/青泥/文献/docear/qiqqa/sci/scite/rabbit
+zotero; Citavi; JabRef; Docear; Qiqqa
+Cnki; Scite | Papers | need zotero/mendeley/elsevier/endnote/clarivate/thomson/note/aegean/citavi/swiss/jabref/bib/paper/知网/cnki/学术/read/connected/绿鲸/青泥/文献/docear/qiqqa/sci/scite/rabbit
 CAJViewer; CAJVieweru; CAJCloud | CAJViewer 7.3; CAJViewer 8.0
 # LaTeX and formulas
 texstudio; texmaker; TeXworks; LyX; LyX2.3; LyX2.4; Texifier; TexPad; miktex-console; tlshell; MathType; mathpix-snipping-tool; InlineX; BaKoMa
@@ -113,37 +123,42 @@ Overleaf; TikzEdt; KLatexFormula; Bibtex
 Origin64; Origin96_64; Origin94_64; Origin95_64; OriginPro; Origin2*; Origin9*; GraphPad; SigmaPlot; KaleidaGraph; gnuplot; wgnuplot; QtiPlot
 SciDAVis; LabPlot; PlotDigitizer; GetData; Engauge; WebPlotDigitizer; TableCurve; CurveExpert; PeakFit
 | GraphPad Prism; Prism 10; Igor Pro; labplot2; GetData Graph Digitizer
-Origin; prism; Spw; Igor64; Igor; Grapher; Veusz; Fityk; ggplot | Prism 8; Prism 9 | need origin/graphpad/prism/sigma/systat/igor/wavemetrics/kaleida/graph/golden/gnuplot/qti/sci/lab/veusz/plot/get/engauge/curve/peak/fit
+Origin; prism; Spw; Igor64; Igor; Grapher; Veusz; Fityk; ggplot | Prism 8; Prism 9 | need origin/graphpad/prism/sigma/systat/igor/wavemetrics/kaleida/graph/golden/gnuplot/qti/sci/lab/veusz/plot/get/engauge/curve/peak/fit/originlab
 # Research methods
 Atlas.ti; MAXQDA2022; MAXQDA2024; Transana; f4transkript; f4analyse; Covidence; EStudio; E-Studio; OpenSesame; AnyLogic; Vensim_PLE; FlexSim
 lingo64_18; gamside
 | NVivo 12; NVivo 14; QDA Miner; Review Manager; PsychoPy; Inquisit; Presentation NBS; Tobii Pro Lab; NetLogo; netlogo 6; Plant Simulation
-nvivo; atlasti; MAXQDA; QCAmap; Praat; RevMan; CMA; Rayyan; E-Prime; Vensim; venple; Stella; Arena; Simio; Lingo; GAMS; CPLEX; oplide; Gurobi; STAR | ELAN | need nvivo/qsr/lumivero/atlas/max/verbi/qda/elan/planck/praat/transana/f4/review/cochrane/meta/rayyan/covid/prime/pst/psycho/inquisit/neuro/sesame/tobii/logo/anylogic/vensim/ventana/isee/arena/rockwell/flexsim/siemens/simio/lingo/lindo/gams/ibm/cplex/gurobi
+nvivo; MAXQDA; Praat; RevMan; CPLEX; Gurobi
+atlasti; QCAmap; CMA; Rayyan; E-Prime; Vensim; venple; Stella; Arena; Simio; Lingo; GAMS; oplide; STAR | ELAN | need nvivo/qsr/lumivero/atlas/max/verbi/qda/elan/planck/praat/transana/f4/review/cochrane/meta/rayyan/covid/prime/pst/psycho/inquisit/neuro/sesame/tobii/logo/anylogic/vensim/ventana/isee/arena/rockwell/flexsim/siemens/simio/lingo/lindo/gams/ibm/cplex/gurobi
 # Laboratory programs
 ChemDraw; ChemOffice; ChemBioDraw; ChemSketch; MarvinSketch; KingDraw; Avogadro; avogadro2; Gaussian; GaussView; MatStudio; PyMOLWin; ChimeraX
-DiscoveryStudio; Maestro; Schrodinger; AutoDock; CrystalMaker; HighScore; FullProf; CasaXPS; Avantage; Omnic32; MestReNova; TopSpin; ChemStation
+DiscoveryStudio; Schrodinger; AutoDock; CrystalMaker; FullProf; CasaXPS; Omnic32; MestReNova; ChemStation
 MassHunter; Xcalibur; Empower3; ZSimpWin; chi660e; DigitalMicrograph; Gwyddion; ImageJ-win64; fiji-windows-x64; ImagePro; ImageLab; CellProfiler
 ZenLite; NIS-Elements; CaseViewer; SlideViewer; ImageScope; NDP.view2; NDPView2; FlowJo10; SnapGene; Geneious; Benchling; VectorNTI; DNASTAR; MegAlign
-Lasergene; BioEdit; primer5; ugeneui; Jalview; Chromas; FinchTV; TBtools; TBtools-II; CFXManager; QuantStudio; LightCycler; NanoDrop; BioRender
+Lasergene; BioEdit; primer5; ugeneui; Jalview; FinchTV; TBtools; TBtools-II; CFXManager; QuantStudio; LightCycler; NanoDrop; BioRender
 | ChemDraw Professional; ChemDoodle; Materials Studio; Discovery Studio; Diamond Crystal; HighScore Plus; MDI Jade; NanoScope Analysis; Image-Pro Plus
 | Image Lab; Ilastik; ZEN blue; FCS Express; SnapGene Viewer; Geneious Prime; Vector NTI; Primer Premier 5; Unipro UGENE; IGV-Web Desktop
 | Bio-Rad CFX Manager; CFX Maestro
-Chem3D; chemsk; ACD; Marvin; InDraw; g16w; g09w; gview; VESTA; VMD; Chimera; ds; adt; Vina; Moe; Coot; Mercury; Olex2; Jade; X'Pert; TOPAS; GSAS; OMNIC; Delta; Empower; EC-Lab; eclab; NOVA; ZView; CHI; LandDT; Gatan; ImageJ; ipp; QuPath; Imaris; ZEN; LASX; nis_ar; NIS; OlyVIA; SeqMan; EditSeq; DNAMAN; MEGA; MEGA11; MEGA7; MEGAX; primer; Oligo; oligo7; ApE; Cn3D; 7500 | PyMOL; Jmol; Fiji; LAS X; Aperio; FlowJo; ugene; IGV | need chem/revvity/perkin/cambridge/acd/marvin/chemaxon/king/in draw/鹰谷/avogadro/gauss/materials/biovia/accelrys/dassault/vesta/vmd/illinois/pymol/schr/chimera/ucsf/discovery/maestro/dock/scripps/moe/ccg/coot/mol/crystal/mercury/ccdc/olex/jade/mdi/score/panalytical/bruker/gsas/prof/xps/casa/thermo/nicolet/mestre/topspin/delta/jeol/agilent/hunter/waters/empower/ec-lab/bio-logic/metrohm/zview/zsimp/chi/land/蓝电/gatan/nano/gwy/imagej/fiji/image/bio-rad/qupath/cell/ilastik/imaris/oxford/zen/zeiss/leica/las/nikon/nis/oly/3dhistech/aperio/hamamatsu/ndp/flow/fcs/snap/geneious/bench/nti/invitrogen/dna/seq/gene/mega/bio/primer/premier/oligo/ape/ugene/unipro/igv/broad/jalview/chromas/techne/finch/tbtools/cn3d/cfx/quant/applied/cycler/roche/drop
+g16w; g09w; Olex2; EC-Lab; ImageJ; QuPath; Imaris; SeqMan; DNAMAN; MEGA11; MEGA7; MEGAX | PyMOL; FlowJo
+Chem3D; chemsk; ACD; Marvin; InDraw; gview; VESTA; VMD; Chimera; ds; adt; Vina; Moe; Coot; Mercury; Jade; X'Pert; TOPAS; GSAS; OMNIC; Delta; Empower; eclab; NOVA; ZView; CHI; LandDT; Gatan; ipp; ZEN; LASX; nis_ar; NIS; OlyVIA; EditSeq; MEGA; primer; Oligo; oligo7; ApE; Cn3D; 7500 | Jmol; Fiji; LAS X; Aperio; ugene; IGV | need chem/revvity/perkin/cambridge/acd/marvin/chemaxon/king/in draw/鹰谷/avogadro/gauss/materials/biovia/accelrys/dassault/vesta/vmd/illinois/pymol/schr/chimera/ucsf/discovery/maestro/dock/scripps/moe/ccg/coot/mol/crystal/mercury/ccdc/olex/jade/mdi/score/panalytical/bruker/gsas/prof/xps/casa/thermo/nicolet/mestre/topspin/delta/jeol/agilent/hunter/waters/empower/ec-lab/bio-logic/metrohm/zview/zsimp/chi/land/蓝电/gatan/nano/gwy/imagej/fiji/image/bio-rad/qupath/cell/ilastik/imaris/oxford/zen/zeiss/leica/las/nikon/nis/oly/3dhistech/aperio/hamamatsu/ndp/flow/fcs/snap/geneious/bench/nti/invitrogen/dna/seq/gene/mega/bio/primer/premier/oligo/ape/ugene/unipro/igv/broad/jalview/chromas/techne/finch/tbtools/cn3d/cfx/quant/applied/cycler/roche/drop/perkinelmer
+# Longer names that several products share
+Maestro | | need schr
+HighScore; TopSpin; Avantage; Chromas | | need panalytical/xrd/bruker/nmr/thermo/xps/technelysium
 
 [learn.paper sites]
 cnki.net cnki.com.cn wanfangdata.com.cn wanfangdata.com cqvip.com vip.com.cn? nssd.cn nssd.org ncpssd.org ncpssd.cn sciengine.com chinaxiv.org
-las.ac.cn cas.cn cssn.cn cass.cn duxiu.com ssreader.com chinesecitation.com cnki.com scidb.cn xueshu.baidu.com xueshu.com xueshu.lanfanshu.cn
-letpub.com.cn letpub.com muchong.com emuch.net sciencenet.cn blog.sciencenet.cn jcr.clarivate.com scholarscope.cn fenqubiao.com nsfc.gov.cn
-most.gov.cn? keyan.com tougao.com ablesci.com scipaper.net readpaper.com aminer.cn aminer.org paperswithcode.com semanticscholar.org
-scholar.google.com scholar.google.com.hk connectedpapers.com researchrabbit.ai elicit.com elicit.org consensus.app scite.ai scispace.com typeset.io
-paperpass.com paperyy.com gocheck.cn check.cnki.net arxiv.org biorxiv.org medrxiv.org chemrxiv.org ssrn.com researchgate.net academia.edu nature.com
-science.org sciencemag.org sciencedirect.com elsevier.com springer.com link.springer.com springeropen.com biomedcentral.com wiley.com
-onlinelibrary.wiley.com tandfonline.com sagepub.com journals.sagepub.com oup.com academic.oup.com cambridge.org jstor.org ieee.org ieeexplore.ieee.org
-acm.org dl.acm.org aps.org journals.aps.org aip.org iop.org iopscience.iop.org acs.org pubs.acs.org rsc.org pubs.rsc.org cell.com pnas.org plos.org
-journals.plos.org mdpi.com frontiersin.org hindawi.com degruyter.com emerald.com annualreviews.org nber.org repec.org philpapers.org projecteuclid.org
-ams.org siam.org epubs.siam.org aeaweb.org webofscience.com webofknowledge.com clarivate.com scopus.com pubmed.ncbi.nlm.nih.gov ncbi.nlm.nih.gov
-nlm.nih.gov europepmc.org doi.org dx.doi.org orcid.org crossref.org dblp.org dblp.uni-trier.de openreview.net scirp.org proquest.com ebsco.com
-ebscohost.com worldcat.org base-search.net core.ac.uk zenodo.org figshare.com osf.io dataverse.org eric.ed.gov ethos.bl.uk hal.science cyberleninka.ru
+las.ac.cn cas.cn cssn.cn cass.cn duxiu.com chinesecitation.com cnki.com scidb.cn xueshu.baidu.com xueshu.com xueshu.lanfanshu.cn letpub.com.cn
+letpub.com muchong.com emuch.net sciencenet.cn blog.sciencenet.cn jcr.clarivate.com scholarscope.cn fenqubiao.com nsfc.gov.cn most.gov.cn? keyan.com
+tougao.com ablesci.com scipaper.net readpaper.com aminer.cn aminer.org paperswithcode.com semanticscholar.org scholar.google.com scholar.google.com.hk
+connectedpapers.com researchrabbit.ai elicit.com elicit.org consensus.app scite.ai scispace.com typeset.io paperpass.com paperyy.com gocheck.cn
+check.cnki.net arxiv.org biorxiv.org medrxiv.org chemrxiv.org ssrn.com researchgate.net academia.edu nature.com science.org sciencemag.org
+sciencedirect.com elsevier.com springer.com link.springer.com springeropen.com biomedcentral.com wiley.com onlinelibrary.wiley.com tandfonline.com
+sagepub.com journals.sagepub.com oup.com academic.oup.com cambridge.org jstor.org ieee.org ieeexplore.ieee.org acm.org dl.acm.org aps.org
+journals.aps.org aip.org iop.org iopscience.iop.org acs.org pubs.acs.org rsc.org pubs.rsc.org cell.com pnas.org plos.org journals.plos.org mdpi.com
+frontiersin.org hindawi.com degruyter.com emerald.com annualreviews.org nber.org repec.org philpapers.org projecteuclid.org ams.org siam.org
+epubs.siam.org aeaweb.org webofscience.com webofknowledge.com clarivate.com scopus.com pubmed.ncbi.nlm.nih.gov ncbi.nlm.nih.gov nlm.nih.gov
+europepmc.org doi.org dx.doi.org orcid.org crossref.org dblp.org dblp.uni-trier.de openreview.net scirp.org proquest.com ebsco.com ebscohost.com
+worldcat.org base-search.net core.ac.uk zenodo.org figshare.com osf.io dataverse.org eric.ed.gov ethos.bl.uk hal.science cyberleninka.ru
 jstage.jst.go.jp cinii.ac.jp ci.nii.ac.jp kci.go.kr dbpia.co.kr zotero.org mendeley.com endnote.com citavi.com jabref.org overleaf.com cn.overleaf.com
 latex-project.org ctan.org texpage.com latexstudio.net tex.stackexchange.com mathpix.com simpletex.cn latexlive.com originlab.com graphpad.com
 snapgene.com benchling.com biorender.com uniprot.org rcsb.org ensembl.org genecards.org string-db.org kegg.jp genome.jp ebi.ac.uk addgene.org
@@ -154,13 +169,18 @@ ejmanager.com scholarone.com aries-systems.com
 [learn.pro apps]
 # Medical programs
 SlicerApp-real; RadiAntViewer; MicroDicom; mDicomViewer; ITK-SNAP; santeviewer; InVesalius; invesalius3; MRIcron; MRIcroGL; FreeSurfer; BrainVoyager
-Hyperspace; Hyperdrive; PowerChart; eClinicalWorks; Dentrix; EndoVis
+eClinicalWorks; Dentrix; EndoVis
 | 3D Slicer; RadiAnt DICOM Viewer; ITKSnap; Materialise Mimics; Philips DICOM Viewer; Sante DICOM Viewer; Sante DICOM Viewer Pro; Ginkgo CADx; 用药助手
 | 临床指南; 丁香园; 医脉通; Vesta PACS; 东软HIS; 卫宁健康; 电子病历; 创业慧康; 中医处方
-Slicer; mDicom; Horos; OsiriX; Weasis; Mimics; 3-matic; SPM; Epic; Cerner; PACS; HIS; EMR; LIS; EHR | | need slicer/dicom/horos/pixmeo/osirix/weasis/itk/mimics/materialise/matic/philips/sante/ginkgo/invesalius/cron/crogl/surfer/spm/brain/药/临床/丁香/医/epic/cerner/oracle/clinical/dentrix/pacs/his/emr/lis/东软/卫宁/病历/慧康/health
+mDicom; OsiriX; Weasis
+Slicer; Horos; Mimics; 3-matic; SPM; Epic; Cerner; PACS; HIS; EMR; LIS; EHR | | need slicer/dicom/horos/pixmeo/osirix/weasis/itk/mimics/materialise/matic/philips/sante/ginkgo/invesalius/cron/crogl/surfer/spm/brain/药/临床/丁香/医/epic/cerner/oracle/clinical/dentrix/pacs/his/emr/lis/东软/卫宁/病历/慧康/health/slicer community/3d slicer/kitware/nema
 # Legal programs
-Westlaw; LexisNexis; PracticePanther; Relativity; Casetext; iManage; Worldox | 北大法宝; 威科先行
+Westlaw; LexisNexis; PracticePanther; Casetext; iManage; Worldox | 北大法宝; 威科先行
 Alpha; Clio | 法信; 无讼; Lexis | need 法/pkulaw/威科/wolters/alpha/icourt/无讼/west/thomson/lexis/clio/panther/relativity/case/manage/worldox
+# Longer names that several products share
+Hyperspace; Hyperdrive | | need epic systems/ehr/hospital
+Relativity | | need kcura/ediscovery/relativity oda
+PowerChart | | need cerner/oracle
 
 [learn.pro sites]
 pkulaw.com pkulaw.cn faxin.cn wenshu.court.gov.cn court.gov.cn chinacourt.org chinacourt.gov.cn wkinfo.com.cn lawxp.com itslaw.com alphalawyer.cn
@@ -177,4 +197,5 @@ merckmanuals.com clinicalkey.com clinicalkey.com.cn cochranelibrary.com cochrane
 jamanetwork.com ahajournals.org who.int cdc.gov fda.gov ema.europa.eu nice.org.uk nccn.org drugs.com rxlist.com epocrates.com dynamed.com amboss.com
 radiopaedia.org osmosis.org kenhub.com geekymedics.com teachmeanatomy.info figure1.com nmpa.gov.cn cde.org.cn nhc.gov.cn chinacdc.cn zysj.com.cn
 zhongyoo.com cmkx.com iiyi.com xsyx.com bimt.com yxj.org.cn cardiothoracicsurgery.org yaozh.com db.yaozh.com menet.com.cn yaozs.com std.samr.gov.cn
-openstd.samr.gov.cn gb688.cn csres.com bzfxw.com iso.org astm.org ansi.org ul.com spc.net.cn anquan.com.cn safehoo.com cnca.gov.cn
+openstd.samr.gov.cn gb688.cn csres.com bzfxw.com iso.org astm.org ansi.org ul.com spc.net.cn anquan.com.cn safehoo.com cnca.gov.cn findbiz.nat.gov.tw
+law.moj.gov.tw elegislation.gov.hk find-and-update.company-information.service.gov.uk j-platpat.inpit.go.jp elaws.e-gov.go.jp

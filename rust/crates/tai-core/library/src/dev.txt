@@ -3,7 +3,8 @@
 [dev.code apps]
 Code; VSCodium | Code - Insiders; Visual Studio Code
 | Visual Studio; Microsoft Visual Studio
-devenv; Blend | | need visual studio/microsoft/devenv
+devenv
+Blend | | need visual studio/microsoft/devenv
 idea64; idea | IntelliJ IDEA
 pycharm64 | pycharm
 webstorm64; webstorm
@@ -136,8 +137,7 @@ developers.weixin.qq.com open.weixin.qq.com open.feishu.cn open.dingtalk.com dev
 jetbrains.com cursor.com trae.ai trae.cn windsurf.com qoder.com kiro.dev geeksforgeeks.org tutorialspoint.com javatpoint.com dev.to hashnode.com
 hashnode.dev freecodecamp.org dzone.com smashingmagazine.com sitepoint.com news.ycombinator.com lobste.rs slashdot.org devdocs.io regex101.com
 regexr.com json.cn bejson.com jsonlint.com jsonformatter.org tool.lu toolhelper.cn crontab.guru postman.com apifox.com apifox.cn swagger.io
-hoppscotch.io qt.io cmake.org opencv.org opengl.org khronos.org vulkan.org raspberrypi.com raspberrypi.org espressif.com arm.com eevblog.com
-elecfans.com eeworld.com.cn 21ic.com openedv.com
+hoppscotch.io qt.io cmake.org opencv.org opengl.org khronos.org vulkan.org webaim.org
 
 [dev.ops apps]
 MobaXterm; MobaXterm_Personal_* | MobaXterm_Personal
@@ -161,7 +161,8 @@ smsniff; WirelessNetView; NetAssist; sscom5.13.1; sscom; SecureCRTPortable; seri
 XCOM | | ask
 # Network simulators
 eNSP_Client; PacketTracer; PacketTracer7; PNETLab | Packet Tracer
-ensp; HCL; gns3; EVE-NG; Cooja; pt | | need ensp/huawei/h3c/hcl/packet/cisco/gns3/eve/net
+ensp; gns3; EVE-NG
+HCL; Cooja; pt | | need ensp/huawei/h3c/hcl/packet/cisco/gns3/eve/net
 
 [dev.ops sites]
 aliyun.com cloud.tencent.com console.cloud.tencent.com huaweicloud.com volcengine.com cloud.baidu.com qcloud.com ucloud.cn ksyun.com jdcloud.com
@@ -172,17 +173,18 @@ dnspod.cn west.cn 22.cn bandwagonhost.com racknerd.com hostloc.com lowendtalk.co
 rancher.com helm.sh terraform.io hashicorp.com ansible.com jenkins.io grafana.com prometheus.io zabbix.com zabbix.org.cn elastic.co nginx.org
 nginx.com bt.cn 1panel.cn 1panel.pro cpanel.net plesk.com redhat.com ubuntu.com debian.org centos.org archlinux.org archlinuxcn.org opensuse.org
 fedoraproject.org kernel.org linux.org linuxmint.com proxmox.com openwrt.org mikrotik.com cisco.com! h3c.com ruijie.com.cn support.huawei.com
-e.huawei.com vmware.com broadcom.com! community.spiceworks.com spiceworks.com serverless.com datadoghq.com newrelic.com sentry.io pagerduty.com
-uptimerobot.com statuspage.io itdog.cn 17ce.com boce.com ping.pe ipip.net ip.sb ipinfo.io whatismyip.com speedtest.net speedtest.cn fast.com
-dnschecker.org mxtoolbox.com whois.com virustotal.com shodan.io fofa.info freebuf.com anquanke.com seebug.org t00ls.com kanxue.com bbs.kanxue.com
-xz.aliyun.com 4hou.com console.aliyun.com signin.aws.amazon.com
+e.huawei.com broadcom.com! community.spiceworks.com spiceworks.com serverless.com datadoghq.com newrelic.com sentry.io pagerduty.com uptimerobot.com
+statuspage.io itdog.cn 17ce.com boce.com ping.pe ipip.net ip.sb ipinfo.io whatismyip.com speedtest.net speedtest.cn fast.com dnschecker.org
+mxtoolbox.com whois.com virustotal.com shodan.io fofa.info freebuf.com anquanke.com seebug.org t00ls.com kanxue.com bbs.kanxue.com xz.aliyun.com
+4hou.com console.aliyun.com signin.aws.amazon.com
 
 [dev.data apps]
 navicat; navicat16; navicat17; navicat12; navicat15 | Navicat for MySQL; Navicat Premium Lite
 dbeaver; dbeaver-cli
 # SQL Server tools
 azuredatastudio
-Ssms; profiler | | need sql/azure/microsoft
+Ssms
+profiler | | need sql/azure/microsoft
 # Database clients
 heidisql; SQLyog; SQLyogCommunity; SQLyogEnt; plsqldev; sqldeveloper; sqldeveloper64W; pgAdmin4; DB Browser for SQLite; SQLiteExpertPro64; SQLiteSpy
 TablePlus; Beekeeper Studio; DbGate; chat2db; antares; SQLynx; DataStudio
@@ -211,9 +213,10 @@ MATLAB; MATLABWindow; Simulink; Mathematica; WolframNB; Wolfram; WolframDesktop;
 | Maple | need maplesoft/waterloo
 positron; Orange; marimo | | ask
 # Statistics
-statistics; StataMP-64; StataSE-64; StataIC-64; StataBE-64; EViews12_x64; EViews13_x64; EViews10_x64; EViews11_x64; seguide; SASEGuide; minitab
+StataMP-64; StataSE-64; StataIC-64; StataBE-64; EViews12_x64; EViews13_x64; EViews10_x64; EViews11_x64; seguide; SASEGuide; minitab
 SmartPLS; amosgraphics; oxmetrics; OxMetrics9; gretl_x64; psppire; Winsteps; Statistica
-spss; stats; stata; EViews; sas; jmp; Mtb; Amos; mplus; GAUSS; HLM8; gretl; PSPP; PASW; Lisrel; SPSSAU | | need spss/ibm/stata/sas/jmp/eviews/estima/minitab/amos/pls/plus/hlm/gauss/ox/gretl/pspp/lisrel/statistic/winsteps
+spss; stata; EViews; gretl; PSPP; SPSSAU
+stats; sas; jmp; Mtb; Amos; mplus; GAUSS; HLM8; PASW; Lisrel | | need spss/ibm/stata/sas/jmp/eviews/estima/minitab/amos/pls/plus/hlm/gauss/ox/gretl/pspp/lisrel/statistic/winsteps
 # Network analysis
 gephi; gephi64; Pajek; Pajek64; UcinetWindow; VOSviewer; CiteSpace; NodeXL | Cytoscape
 ucinet | | ask
@@ -225,6 +228,8 @@ CHINER元数建模; CHINER; PDMan; PDManer; ERMaster; navicat_dm; navicatdm; Erw
 DBDesigner; dbforgemysql; dbforgesql; Freezam; FishBowl; DBSchemaViewer; SqlDbx
 | PDManer元数建模; Navicat Data Modeler; erwin Data Modeler; Toad Data Modeler; Moon Modeler; DbVisualizer Pro; SQL Power Architect
 | Oracle SQL Developer Data Modeler; MySQL Model; dbForge Studio for MySQL; dbForge Studio for SQL Server; Sqlectron
+# Longer names that several products share
+Statistics | | need ibm/spss
 
 [dev.data sites]
 kaggle.com colab.research.google.com jupyter.org anaconda.com anaconda.org conda.io deepnote.com tianchi.aliyun.com heywhale.com datafountain.cn

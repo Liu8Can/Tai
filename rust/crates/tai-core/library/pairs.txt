@@ -1,1 +1,16 @@
 # A program and a website with the same name in different categories: looked at, and right this way. The build reports every other pair.
+# two products that only share the name
+acs.org allegro.pl animate.cn animate.tv arena.ai aspire.io cass.cn cma.cn code.org comet.com copilot.money deadline.com delta.com dida.com
+divvy.com eeo.com.cn estar.jp fireworks.ai gemini.com gscloud.cn kankan.com lens.google leonardo.ai mega.io mega.nz moe.edu.cn moe.gov.cn
+moji.com origin.com photo.net poe.ninja remote.co remote.com sam.gov start.me storm.mg synthesia.io tally.so time.com toutiao.io xingtu.cn
+zoom.earth
+# the program is the terminal for traders, the site is a newspaper
+bloomberg.com
+# the program writes code, the sites are about electronics
+arduino.cc arduino.cn arduino.me
+# the program is the player that Daum makes, the site is a portal
+daum.net
+# the program plans rooms or connects a phone, the site is the shop of the maker
+ikea.cn ikea.com oppo.cn oppo.com
+# the program is for buyers, the site is for sellers from China
+shopee.cn

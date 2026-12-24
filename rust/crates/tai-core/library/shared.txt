@@ -9,8 +9,9 @@ dev.data: rstudio
 finance.market: ths
 learn.paper: prism; arena
 media.music: soda
-media.read: qidian
+comm.work: qidian
 system.os: reflect; stellar
 system.remote: synergy
 system.util: seer
 web.browser: dia; epic; mercury; thorium; zen
+office.manage: basecamp

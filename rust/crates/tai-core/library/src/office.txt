@@ -10,8 +10,8 @@ WINWORD | Microsoft Word; Microsoft Office Word
 EXCEL | Microsoft Excel; Microsoft Office Excel
 POWERPNT | Microsoft PowerPoint; Microsoft Office PowerPoint
 # Microsoft Office
+VISIO; MSPUB
 MSACCESS; INFOPATH; OfficeHub; Microsoft.Office.Officehub; M365Copilot
-VISIO; MSPUB | | need microsoft/office/visio/publisher/access
 wps; wpsoffice; ksolaunch; wpp; wpspdf; kwps; promecefpluginhost | WPS Office
 | WPS 表格
 et | | need wps/kingsoft/金山/表格/spreadsheet
@@ -21,7 +21,7 @@ soffice; swriter; scalc; simpress; sdraw; soffice.bin
 DesktopEditors | onlyoffice
 editors | | ask
 # Other office suites
-HncWord; FreeOffice; TextMaker; PlanMaker; Presentations; TextMakerFree; wordperfect; quattro; Calligra
+HncWord; FreeOffice; TextMaker; PlanMaker; TextMakerFree; wordperfect; Calligra
 hwp; wpwin; numbers; pages | | need hancom/office/softmaker/corel/calligra/apple/word
 Acrobat; AcroRd32 | Acrobat Reader; Acrobat DC; Adobe Acrobat; Adobe Acrobat Reader; Adobe Reader
 # Foxit PDF
@@ -39,6 +39,8 @@ suwellreader; OFDReader; GWReader; TrustOFD | 数科阅读器; 数科OFD阅读�
 # Online documents
 TencentDocs; tdappdesktop; 石墨文档; KDocs; vika; SeaTable | 腾讯文档; Shimo; 飞书文档; 金山文档; Airtable; Dropbox Paper; SmartSheet; 维格表; 伙伴云; 简道云
 Quip; Coda; Rows | | ask
+# Longer names that several products share
+Presentations; Quattro | | need softmaker/corel/wordperfect
 
 [office.docs sites]
 docs.google.com docs.qq.com kdocs.cn wps.cn wps.com 365.kdocs.cn shimo.im office.com microsoft365.com m365.cloud.microsoft officeapps.live.com
@@ -90,7 +92,7 @@ notion.so notion.site notion.com yuque.com wolai.com flowus.cn note.youdao.com y
 obsidian.md logseq.com roamresearch.com flomoapp.com cubox.pro cubox.cc wiz.cn b3log.org siyuan-note.b3log.org craft.do anytype.io affine.pro
 appflowy.io heptabase.com tana.inc remnote.com capacities.io simplenote.com standardnotes.com joplinapp.org bear.app upnote.com mem.ai getupnote.com
 hackmd.io stackedit.io dillinger.io typora.io typora.net typoraio.cn markdown.com.cn grammarly.com languagetool.org prowritingaid.com hemingwayapp.com
-quillbot.com xiezuocat.com 1checker.com novelai.net sudowrite.com squibler.io reedsy.com nanowrimo.org worldanvil.com campfirewriting.com write.qq.com
+quillbot.com xiezuocat.com 1checker.com sudowrite.com squibler.io reedsy.com nanowrimo.org worldanvil.com campfirewriting.com write.qq.com
 author.qq.com zuozhe.qimao.com writer.fanqienovel.com author.jjwxc.net my.jjwxc.net chenggua.com chuangzuo.com zuojiawang.com
 
 [office.manage apps]
@@ -102,22 +104,28 @@ DesktopCal; Pomotodo; FocusToDo
 Things; Calendar; Forest | Todo; Motion; Cron | ask
 # Project management
 WINPROJ; Primavera; OmniPlan; EdrawProj; monday.com; basecamp 3; Worktile; PingCode; Leangoo; Airfocus; Productboard
-| ProjectLibre; GanttProject; Edraw Project; ClickUp; Jira Cloud; Basecamp; Basecamp 4; Teambition; 飞书项目; 板栗看板; Taskade; YouTrack
-Merlin; pm; P6; Trello; Jira; Wrike; Height; Shortcut; TAPD; zentao; ones; Tower; Aha!; Plane | Asana; monday; Linear; 禅道 | need project/plan/primavera/oracle/asana/click/trello/monday/linear/jira/atlassian/base/wrike/task/tapd/team/work/tower/zentao/禅道/one/ping/飞书/lean/看板/track/product/aha/height/short/plane/merlin/edraw/micro
+| ProjectLibre; GanttProject; Edraw Project; ClickUp; Jira Cloud; Basecamp 4; Teambition; 飞书项目; 板栗看板; Taskade; YouTrack
+TAPD; zentao
+Merlin; pm; P6; Trello; Jira; Wrike; Height; Shortcut; ones; Tower; Aha!; Plane | Asana; monday; Linear; 禅道 | need project/plan/primavera/oracle/asana/click/trello/monday/linear/jira/atlassian/base/wrike/task/tapd/team/work/tower/zentao/禅道/one/ping/飞书/lean/看板/track/product/aha/height/short/plane/merlin/edraw/micro/atlassian, inc/linear orbit/monday.com/projectwizards
 # Time records
-TogglDesktop; TogglTrack; ClockifyDesktop; timedoctor2; TimeDoctor; RescueTime; ManicTime; ManicTimeClient; TMetric; WorkTime
+TogglDesktop; TogglTrack; ClockifyDesktop; timedoctor2; TimeDoctor; RescueTime; ManicTime; ManicTimeClient; TMetric
+WakaTime; Wakapi
 | Toggl Track; Clockify; hubstaff; Time Doctor; ActivityWatch; DeskTime
-Harvest; aw-qt; Timely; Rize; Upwork | Memory | need toggl/clockify/harvest/hubstaff/time/rescue/manic/activity/rize/metric/upwork/memory
+Harvest; aw-qt; Timely; Rize | Memory | need toggl/clockify/harvest/hubstaff/time/rescue/manic/activity/rize/metric/upwork/memory
 # SAP
 saplogon; saplgpad; SAPgui; NWBC; nwbc64 | SAP Business Client
 # ERP, CRM and office systems
-Microsoft.Dynamics.Client; Microsoft.Dynamics.Nav.Client; finclient; Salesforce; HubSpot; fxiaoke; e-cology; EMobile; e-mobile; EMobile7; Landray
-TongdaOA; ispirit; EnterprisePortal; U8Login; UClient; NCClient; nccloud; YonSuite; Kingdee.BOS.XPF.App; Kingdee; K3Cloud; GSCloud
+Microsoft.Dynamics.Client; Microsoft.Dynamics.Nav.Client; Salesforce; HubSpot; fxiaoke; e-cology; EMobile; e-mobile; EMobile7; Landray
+TongdaOA; ispirit; U8Login; NCClient; nccloud; YonSuite; Kingdee.BOS.XPF.App; Kingdee; K3Cloud; GSCloud
 | Zoho CRM; 纷享销客; 销售易; 致远OA; 通达OA; 通达信使; 华天动力; 用友U8; 企业应用平台; 友空间; 金蝶云星空; 智邦国际; 管家婆
-dynamics; Ax32; Odoo; weaver; zhixin; seeyon; M3; UFIDA; UFO; yonyou; kdmain; K3Main; inspur; Epicor; Infor; Sage | 泛微; 致信; 蓝凌; 九思; 红帆; 万户; 浪潮; 鼎捷 | need dynamics/micro/sales/odoo/zoho/hub/纷享/fxiaoke/泛微/weaver/ecology/mobile/致远/seeyon/用友/ufida/yonyou/u8/nc/金蝶/kingdee/k3/浪潮/inspur/gs/epicor/infor/sage/鼎捷/智邦/管家婆/蓝凌/landray/通达/oa/友空间/企业应用平台
+Odoo; seeyon; UFIDA; yonyou; K3Main; inspur
+dynamics; Ax32; weaver; zhixin; M3; UFO; kdmain; Epicor; Infor | 泛微; 致信; 蓝凌; 九思; 红帆; 万户; 浪潮; 鼎捷 | need dynamics/micro/sales/odoo/zoho/hub/纷享/fxiaoke/泛微/weaver/ecology/mobile/致远/seeyon/用友/ufida/yonyou/u8/nc/金蝶/kingdee/k3/浪潮/inspur/gs/epicor/infor/sage/鼎捷/智邦/管家婆/蓝凌/landray/通达/oa/友空间/企业应用平台
 # Office automation
 UiPath.Studio; UiPath.Assistant; UiPath; ShadowBot; ShadowBot.Shell; UiBot; UiBotCreator; UiBotStudio; PAD.Console.Host; PAD.Designer
 | UiPath Studio; 影刀; 影刀RPA; 来也; Automation Anywhere; 实在RPA; 八爪鱼RPA
+# Longer names that several products share
+Basecamp | | need 37signals/basecamp, llc/basecamp llc/project
+EnterprisePortal; UClient; WorkTime; FinClient | | need yonyou/用友/oa/nestersoft/企业/办公
 
 [office.manage sites]
 dayee.com shrm.org cipd.org cipd.co.uk hrtechchina.com hrflag.com hr.com hrdive.com workable.com breezy.hr teamtailor.com recruitee.com icims.com
@@ -129,23 +137,26 @@ wrike.com teambition.com worktile.com tapd.cn zentao.net zentao.pm ones.cn ones.
 banlikanban.com taskade.com shortcut.com youtrack.cloud productboard.com aha.io productplan.com todoist.com ticktick.com dida365.com any.do
 to-do.live.com todo.microsoft.com planner.cloud.microsoft tasks.office.com calendar.google.com calendar.yahoo.com calendly.com cal.com toggl.com
 track.toggl.com clockify.me harvestapp.com getharvest.com hubstaff.com timedoctor.com rescuetime.com wakatime.com redmine.org openproject.org
-codes.wiki axureshop.com upwork.com fiverr.com freelancer.com toptal.com guru.com peopleperhour.com zbj.com epwk.com proginn.com codemart.com
-yuanjisong.com salesforce.com force.com lightning.force.com hubspot.com app.hubspot.com crm.zoho.com pipedrive.com odoo.com netsuite.com sap.com
-oraclecloud.com dynamics.com fxiaoke.com xiaoshouyi.com ikcrm.com weiwenjia.com yonyou.com yonyoucloud.com yonbip.com kingdee.com! k3cloud.com
+codes.wiki axureshop.com salesforce.com force.com lightning.force.com hubspot.com app.hubspot.com crm.zoho.com pipedrive.com odoo.com netsuite.com
+sap.com oraclecloud.com dynamics.com fxiaoke.com xiaoshouyi.com ikcrm.com weiwenjia.com yonyou.com yonyoucloud.com yonbip.com kingdee.com! k3cloud.com
 weaver.com.cn weaver.com e-cology.com.cn eteams.cn seeyon.com landray.com.cn tongda2000.com qingflow.com mingdao.com servicenow.com service-now.com
 bitrix24.com bitrix24.cn zapier.com make.com n8n.io ifttt.com jijyun.cn yingdao.com uipath.com mokahr.com beisen.com italent.cn workday.com
 myworkday.com successfactors.com successfactors.cn bamboohr.com gusto.com rippling.com adp.com dayforcehcm.com xinrenxinshi.com 2haohr.com
 i-renshi.com beisencloud.com hrloo.com hrbar.com hirevue.com? kaoshixing.com ihr360.com gaiaworks.cn gaiaworkforce.com oa.com ehire.51job.com
 lpt.liepin.com rd6.zhaopin.com deel.com remote.com oysterhr.com personio.com factorialhr.com culturamp.com lattice.com 15five.com zhiyin.com hroot.com
+h.liepin.com
 
 [office.trans apps]
 # Translation tools
 SDLTradosStudio; TradosStudio; MultiTerm2022; MultiTerm2021; WordFastPro; Wordfast; WordfastPro5; DejaVuX3; Transmate; SnowmanCAT; CafeTran
 crossClient; crossTerm; Passolo; Virtaal; Lokalize; SmartCAT; MemsourceEditor; Memsource; TMXEditor; Heartsome; HSStudio; Tmxmall; Olifant; MateCat
-ParaConc; WordSmith; SDLXLIFFCompare
+ParaConc; SDLXLIFFCompare
 | SDL Trados Studio; MultiTerm; Wordfast Pro; 雪人CAT; CafeTran Espresso; Alchemy Catalyst; ApSIC Xbench; 云译客; ABBYY Aligner; LF Aligner; AntConc
 | Subtitle Translator
-memoQ; OmegaT; DVX3; YiCAT; snowman; Across; psl; pslexe; Catalyst; Poedit; Xbench; Phrase; Rainbow; Felix | dejavu; 雪人; 译马 | need trados/sdl/rws/term/memoq/kilgray/omega/word/deja/vu/atril/transmate/yicat/snow/雪人/cafe/across/passolo/catalyst/alchemy/poedit/virtaal/lokalize/xbench/apsic/smartcat/phrase/memsource/tmx/heartsome/译/okapi/felix/cat/align/conc/transl
+memoQ; OmegaT; DVX3; YiCAT; Poedit; Xbench
+snowman; Across; psl; pslexe; Catalyst; Phrase; Rainbow; Felix | dejavu; 雪人; 译马 | need trados/sdl/rws/term/memoq/kilgray/omega/word/deja/vu/atril/transmate/yicat/snow/雪人/cafe/across/passolo/catalyst/alchemy/poedit/virtaal/lokalize/xbench/apsic/smartcat/phrase/memsource/tmx/heartsome/译/okapi/felix/cat/align/conc/transl
+# Longer names that several products share
+WordSmith | | need lexical/oxford/concord
 
 [office.trans sites]
 tmxmall.com yicat.vip yicat.com trados.com rws.com memoq.com memoq.cn memsource.com phrase.com smartcat.com smartcat.ai matecat.com crowdin.com
@@ -204,7 +215,7 @@ junglescout.cn sellersprite.com keepa.com amzscout.net amz123.com amz520.com asi
 sellerapp.com dataforseo.com algopix.com alura.io marmalead.com erank.com zhixia.com shopdora.com 10100.com cifnews.com ennews.com kjds.com chwang.com
 egainnews.com ikjzd.com mjzj.com wearesellers.com shopkeeper.com 100ec.cn ebrun.com dianshangbao.com diantoushi.com dianchacha.com kandianbao.com
 ecxotoday.com shipstation.com shippo.com goshippo.com easyship.com shipbob.com flexport.com linnworks.com sellbrite.com pospal.cn keruyun.com
-2dfire.com hualala.com shouqianba.com
+2dfire.com hualala.com shouqianba.com ebooking.trip.com partner.temu.com partner-us.temu.com
 
 [office.publish apps]
 # Running channels
@@ -235,4 +246,4 @@ sendinblue.com mailerlite.com campaignmonitor.com beehiiv.com ghost.org getrespo
 instapage.com chinaz.com seo.chinaz.com tool.chinaz.com aizhan.com 5118.com semrush.com ahrefs.com moz.com similarweb.com serpstat.com ubersuggest.com
 neilpatel.com spyfu.com majestic.com seranking.com mangools.com kwfinder.com answerthepublic.com screamingfrog.co.uk yoast.com rankmath.com
 searchengineland.com searchenginejournal.com ezoic.com mediavine.com raptive.com taboola.com outbrain.com criteo.com seo.com zhanzhang.toutiao.com
-admin5.com seowhy.com
+admin5.com seowhy.com wordpress.com artists.spotify.com creators.spotify.com creators.pinterest.com

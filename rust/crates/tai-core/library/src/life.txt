@@ -33,12 +33,16 @@ tenlong.com.tw sanmin.com.tw m.dangdang.com
 # Travel and maps
 BaiduMap; Microsoft.Msn.Maps; 12306Bypass; Booking; Booking.com; Expedia; Tripadvisor; Flightradar24; FlightAware; Trainline
 | 高德地图; 百度地图; Google Maps; 携程旅行; 去哪儿; 同程旅行; 铁路12306; 分流抢票; 携程抢票; 智行火车票; Google Trips; Little Navmap; 航旅纵横; 飞常准; 马蜂窝
-Amap; Maps; Ctrip; 12306; Airbnb | 携程; 飞猪; 滴滴 | need 高德/amap/autonavi/百度/baidu/microsoft/google/携程/ctrip/去哪/qunar/飞猪/fliggy/同程/12306/铁路/抢票/智行/滴滴/didi/booking/expedia/airbnb/trip/flight/navmap/航旅/飞常/马蜂窝/trainline
+Amap; Ctrip; 12306
+Maps; Airbnb | 携程; 飞猪; 滴滴 | need 高德/amap/autonavi/百度/baidu/microsoft/google/携程/ctrip/去哪/qunar/飞猪/fliggy/同程/12306/铁路/抢票/智行/滴滴/didi/booking/expedia/airbnb/trip/flight/navmap/航旅/飞常/马蜂窝/trainline
 # Timetables and routes
 BaseCamp_garmin; MapSource; Marble_map; OruxMaps; OrganicMaps
 | 路路通; 盛名时刻表; 盛名列车时刻表; 极品时刻表; 高铁管家; 铁路e卡通; 12306分流抢票; 12306订票助手; 订票助手.NET; 订票助手; 心蓝12306订票助手; 去哪儿旅行; 巴士管家; 车来了; 8684公交; 百度地图离线版; 国家地理; Garmin BaseCamp
 | Organic Maps; 两步路; 六只脚
-lltskb; smskb; Bypass; GPXSee; Viking | 心蓝; 智行 | need 路路通/时刻/盛名/极品/高铁/铁路/12306/订票/抢票/心蓝/bypass/分流/去哪/巴士/车来/公交/地图/地理/智行/gpx/garmin/map/viking/kde/orux/organic/路/脚
+lltskb; smskb; GPXSee
+Bypass; Viking | 心蓝; 智行 | need 路路通/时刻/盛名/极品/高铁/铁路/12306/订票/抢票/心蓝/bypass/分流/去哪/巴士/车来/公交/地图/地理/智行/gpx/garmin/map/viking/kde/orux/organic/路/脚
+# Longer names that several products share
+BaseCamp | | need garmin
 
 [life.travel sites]
 12306.cn kyfw.12306.cn ctrip.com trip.com qunar.com fliggy.com alitrip.com ly.com tuniu.com lvmama.com mafengwo.cn mafengwo.com qyer.com breadtrip.com
@@ -53,7 +57,8 @@ britishairways.com airfrance.com klm.com emirates.com qatarairways.com singapore
 easyjet.com ryanair.com airasia.com hilton.com hilton.com.cn marriott.com marriott.com.cn hyatt.com ihg.com accor.com all.accor.com map.baidu.com
 ditu.baidu.com amap.com gaode.com ditu.amap.com map.qq.com ditu.google.cn maps.google.com maps.apple.com openstreetmap.org waze.com here.com
 wego.here.com mapquest.com what3words.com citymapper.com moovitapp.com map.naver.com map.kakao.com tianditu.gov.cn 8684.cn bus.8684.cn chelaile.net.cn
-didiglobal.com uber.com lyft.com grab.com bolt.eu dida.com hellobike.com
+didiglobal.com uber.com lyft.com grab.com bolt.eu dida.com hellobike.com flights.booking.com cars.booking.com taxis.booking.com account.booking.com
+secure.booking.com
 
 [life.service apps]
 # Everyday services
@@ -62,7 +67,8 @@ ZwiftLauncher; TrainerRoad; TrainingPeaks; MyWhoosh; MyFitnessPal; Microsoft.Msn
 FamilyTreeMaker; MyHeritage; StarFate
 | 支付宝生活; 饿了么; 大众点评; 58同城; 贝壳找房; 安居客; 智能家居; Home Assistant; 涂鸦智能; 萤石云视频; iVMS-4200 Client; 海康互联; Blue Iris; Agent DVR; TP-LINK物联; 小米摄像机; 华为运动健康
 | Garmin Express; Fitbit Connect; 薄荷健康; 墨迹天气; 彩云天气; Family Tree Maker; RootsMagic; 下厨房; 顺丰速运; 菜鸟裹裹; 万年历; 老黄历
-Eleme; MiHome; EZVIZ; Imou; Health; Fitbit; WKO5; Rouvy; Strava; Keep; Windy; Gramps; Legacy; Paprika; Mealie; Recipe | 美团; 贝壳; 链家; 自如; 米家; Mi Home; Tuya; 萤石; 和目; 乐橙; 监控; 物联; Zwift; Weather; 天气; 星座; 八字; 占卜; 求测 | need 支付宝/美团/meituan/饿了么/ele/点评/58/贝壳/链家/安居/自如/米家/mijia/xiaomi/家居/home/涂鸦/tuya/萤石/ezviz/和目/乐橙/imou/dahua/大华/hik/海康/ivms/psspp/监控/iris/dvr/ispy/tp-link/物联/摄像/huawei/华为/健康/garmin/fitbit/google/zwift/trainer/training/wko/rouvy/whoosh/strava/fitness/keep/薄荷/weather/microsoft/天气/radar/windy/family/gramps/roots/heritage/legacy/paprika/meal/厨/recipe/顺丰/菜鸟/历/星座/八字/占/测
+Eleme; EZVIZ; Fitbit; WKO5; Strava
+MiHome; Imou; Health; Rouvy; Keep; Windy; Gramps; Legacy; Paprika; Mealie; Recipe | 美团; 贝壳; 链家; 自如; 米家; Mi Home; Tuya; 萤石; 和目; 乐橙; 监控; 物联; Zwift; Weather; 天气; 星座; 八字; 占卜; 求测 | need 支付宝/美团/meituan/饿了么/ele/点评/58/贝壳/链家/安居/自如/米家/mijia/xiaomi/家居/home/涂鸦/tuya/萤石/ezviz/和目/乐橙/imou/dahua/大华/hik/海康/ivms/psspp/监控/iris/dvr/ispy/tp-link/物联/摄像/huawei/华为/健康/garmin/fitbit/google/zwift/trainer/training/wko/rouvy/whoosh/strava/fitness/keep/薄荷/weather/microsoft/天气/radar/windy/family/gramps/roots/heritage/legacy/paprika/meal/厨/recipe/顺丰/菜鸟/历/星座/八字/占/测
 
 [life.service sites]
 meituan.com waimai.meituan.com ele.me dianping.com 58.com 58.com.cn ganji.com baixing.com ke.com lianjia.com anjuke.com fang.com ziroom.com danke.com
@@ -93,7 +99,9 @@ kaiwind.com legacy.com tousu.sina.com.cn 12315.com 315online.com.cn cca.org.cn 3
 trustpilot.com bbb.org consumerreports.org which.co.uk consumerfinance.gov sitejabber.com commonsensemedia.org kidsinmind.com parentpreviews.com
 internetmatters.org familyeducation.com zerotothree.org kidshealth.org parentmap.com fatherly.com raisingchildren.net.au nhs.uk nct.org.uk
 ohbaby.co.nz ertong.com jzb.com aarp.org ncoa.org ageuk.org.uk seniorplanet.org silversneakers.com cncaprc.gov.cn laoren.com 51laoren.com lnjk.com
-lnrb.com.cn caregiver.org agingcare.com aplaceformom.com senior.com cnsf99.com
+lnrb.com.cn caregiver.org agingcare.com aplaceformom.com senior.com cnsf99.com home-assistant.io community.home-assistant.io bbs.hassbian.com
+hassbian.com esphome.io smartthings.com home.mi.com tuya.com afb.org nfb.org visionaustralia.org rnib.org.uk blindcitizens.org hko.gov.hk
+weather.gov.hk
 
 [life.gov apps]
 # Public services
@@ -120,16 +128,18 @@ gongyi.alipay.com go.jp
 # Jobs
 bosszhipin | BOSS直聘; 智联招聘; 前程无忧; 超级简历; 五百丁; 全民简历
 BOSSZP; Indeed | 猎聘; 拉勾; 脉脉 | need boss/直聘/智联/zhaopin/无忧/51job/猎聘/liepin/拉勾/lagou/脉脉/maimai/indeed/简历/五百丁
+Upwork | | need upwork global/upwork inc/time tracker
 
 [life.job sites]
-zhipin.com zhaopin.com 51job.com we.51job.com jobs.51job.com liepin.com lagou.com boss.com chinahr.com yingjiesheng.com shixiseng.com ciwei.net
-dajie.com iguopin.com ncss.cn 24365.smartedu.cn job.ncss.cn cjol.com jobcn.com job5156.com 528.com.cn doumi.com qingtuanshe.com jianzhimao.com
-1010jz.com kanzhun.com jobui.com zhiyeapp.com hotjob.cn zhiye.com offershow.cn givemeoc.com wondercv.com 500d.me qmjianli.com jianlisheji.com
-jianli.com resume.io zety.com novoresume.com cvmaker.com.cn rezi.ai indeed.com cn.indeed.com jp.indeed.com glassdoor.com glassdoor.co.uk monster.com
+zhipin.com zhaopin.com 51job.com we.51job.com jobs.51job.com liepin.com lagou.com chinahr.com yingjiesheng.com shixiseng.com ciwei.net dajie.com
+iguopin.com ncss.cn 24365.smartedu.cn job.ncss.cn cjol.com jobcn.com job5156.com 528.com.cn doumi.com qingtuanshe.com jianzhimao.com 1010jz.com
+kanzhun.com jobui.com zhiyeapp.com hotjob.cn zhiye.com offershow.cn givemeoc.com wondercv.com 500d.me qmjianli.com jianlisheji.com jianli.com
+resume.io zety.com novoresume.com cvmaker.com.cn rezi.ai indeed.com cn.indeed.com jp.indeed.com glassdoor.com glassdoor.co.uk monster.com
 ziprecruiter.com careerbuilder.com simplyhired.com dice.com wellfound.com angel.co hired.com seek.com.au seek.co.nz reed.co.uk totaljobs.com
 cv-library.co.uk jobsdb.com hk.jobsdb.com jobstreet.com jobstreet.com.my stepstone.de xing.com welcometothejungle.com 104.com.tw 1111.com.tw
 yes123.com.tw cakeresume.com cake.me yourator.co wantedly.com rikunabi.com job.rikunabi.com mynavi.jp job.mynavi.jp doda.jp en-japan.com recruit.co.jp
 bizreach.jp green-japan.com openwork.jp saramin.co.kr jobkorea.co.kr wanted.co.kr hh.ru naukri.com weworkremotely.com remoteok.com remoteok.io
 flexjobs.com remote.co eleduck.com levels.fyi teamblind.com interviewbit.com pramp.com interviewing.io careercup.com greenhouse.io
 boards.greenhouse.io jobs.lever.co lever.co myworkdayjobs.com smartrecruiters.com jobs.ashbyhq.com moseeker.com campus.51job.com xiaoyuan.zhaopin.com
-xiaozhao.com gaoxiaojob.com qlrc.com hbrc.com jsrcsc.com
+xiaozhao.com gaoxiaojob.com qlrc.com hbrc.com jsrcsc.com upwork.com fiverr.com freelancer.com toptal.com guru.com peopleperhour.com zbj.com epwk.com
+proginn.com codemart.com yuanjisong.com mycareersfuture.gov.sg jobs.gov.hk hellowork.mhlw.go.jp

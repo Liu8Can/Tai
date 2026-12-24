@@ -9,7 +9,7 @@ FileCoAuth; SecHealthUI; SecurityHealthSystray; MSASCui; WindowsSecurity; Widget
 Microsoft.Windows.Photos_settings; msconfig; mstsc_cfg; hh; HelpPane; winver; charmap; fontview; osk; Magnify; Narrator; VoiceAccess; SpeechRuntime
 sndvol; mblctr; displayswitch; PrintDialog; SnippingTool_settings; CompPkgSrv; TextInputHost; ctfmon; ChsIME; ChtIME; JpnIME; InputPersonalization
 sihost; RuntimeBroker; smartscreen; UserOOBEBroker; SystemSettingsBroker; WindowsUpdate; wuauclt; MusNotifyIcon; Defrag; verclsid; optionalfeatures
-netplwiz; WpcMon; PerfWatson2; WWAHost; ShellHost; quickassist_settings; FirstLogonAnim; XboxGameCallableUI; PeopleExperienceHost; Win32WebViewHost
+netplwiz; PerfWatson2; WWAHost; ShellHost; quickassist_settings; FirstLogonAnim; XboxGameCallableUI; PeopleExperienceHost; Win32WebViewHost
 mspaint_settings
 | LiveCaptions; Optional Features
 # Security and PC managers
@@ -71,14 +71,13 @@ ASC; Optimizer; Tu; SUMo; epm; Reflect; DD; Stellar | Integrator; MAS | ask
 
 [system.os sites]
 support.microsoft.com answers.microsoft.com account.microsoft.com account.live.com login.live.com login.microsoftonline.com microsoft.com!
-windows.com! apps.microsoft.com store.microsoft.com update.microsoft.com catalog.update.microsoft.com uupdump.net massgrave.dev msdn.itellyou.cn
-next.itellyou.cn itellyou.cn hellowindows.cn sysin.org sysin.cn techbench.betaworld.cn tenforums.com elevenforum.com bleepingcomputer.com
-wilderssecurity.com kafan.cn bbs.kafan.cn huorong.cn 360.cn! 360.com! 360totalsecurity.com weishi.360.cn guanjia.qq.com ijinshan.com duba.net
-rising.com.cn kaspersky.com kaspersky.com.cn avast.com avg.com avira.com bitdefender.com eset.com norton.com mcafee.com malwarebytes.com qianxin.com
-sangfor.com.cn ludashi.com drivergenius.com 160.com drivethelife.com driverscloud.com nvidia.com! nvidia.cn! amd.com intel.com intel.cn msi.com msi.cn
-gigabyte.com gigabyte.cn realtek.com station-drivers.com guru3d.com techpowerup.com cpuid.com hwinfo.com userbenchmark.com cpubenchmark.net
-passmark.com notebookcheck.net 192.168.0.1 192.168.1.1 192.168.2.1 192.168.3.1 192.168.10.1 192.168.31.1 192.168.50.1 192.168.71.1 10.0.0.1 tplogin.cn
-tplinkwifi.net melogin.cn tendawifi.com miwifi.com router.asus.com routerlogin.net falogin.cn leike.cc phicomm.me p.to 192.168.123.1
+windows.com! apps.microsoft.com store.microsoft.com update.microsoft.com catalog.update.microsoft.com uupdump.net msdn.itellyou.cn next.itellyou.cn
+itellyou.cn hellowindows.cn sysin.org sysin.cn techbench.betaworld.cn tenforums.com elevenforum.com bleepingcomputer.com wilderssecurity.com kafan.cn
+bbs.kafan.cn huorong.cn 360.cn! 360.com! 360totalsecurity.com weishi.360.cn guanjia.qq.com ijinshan.com duba.net rising.com.cn kaspersky.com
+kaspersky.com.cn avast.com avg.com avira.com bitdefender.com eset.com norton.com mcafee.com malwarebytes.com qianxin.com sangfor.com.cn ludashi.com
+drivergenius.com 160.com drivethelife.com driverscloud.com nvidia.com! nvidia.cn! amd.com intel.com intel.cn msi.com msi.cn gigabyte.com gigabyte.cn
+realtek.com station-drivers.com guru3d.com techpowerup.com cpuid.com hwinfo.com userbenchmark.com cpubenchmark.net passmark.com notebookcheck.net
+tplogin.cn tplinkwifi.net melogin.cn tendawifi.com miwifi.com router.asus.com routerlogin.net falogin.cn leike.cc phicomm.me p.to
 
 [system.files apps]
 # Cloud drives
@@ -92,10 +91,11 @@ IEMonitor; ABDownloadManager; JDownloader; EagleGet; AriaNg Native; FlashGet; Bi
 transmission-qt; BiglyBT; Azureus; PicoTorrent; WebTorrent; easyMule; Soulseek; SoulseekQt; Nicotine+; FrostWire; LimeWire; RaiDrive.Service.x64
 yt-dlp-gui; Allavsoft; BiliDown; BBDownGUI; downkyi; res-downloader; N_m3u8DL-CLI-SimpleG; N_m3u8DL-RE; ClipGrab; HTTrack; WinHTTrack
 | InternetDownloadManager; Free Download Manager; Motrix Next; Neat Download Manager; AB Download Manager; Xtreme Download Manager; JDownloader2
-| Ant Download Manager; Persepolis; 比特彗星; BitComet; Transmission; RaiDrive; 比特球云盘; Internet Download Accelerator; 唧唧Down; jijidown; youtube-dl-gui
-| Stacher; 4K Video Downloader; 4K Video Downloader+; 4kvideodownloaderplus; Tartube; Parabolic; VideoDownloader; 哔哩下载姬; 哔哩哔哩视频下载器; 爱享素材下载器
+| Ant Download Manager; Persepolis; 比特彗星; BitComet; RaiDrive; 比特球云盘; Internet Download Accelerator; 唧唧Down; jijidown; youtube-dl-gui
+| Stacher; 4K Video Downloader; 4K Video Downloader+; 4kvideodownloaderplus; Tartube; VideoDownloader; 哔哩下载姬; 哔哩哔哩视频下载器; 爱享素材下载器
 | Offline Explorer; Teleport Pro; WebCopy; cyotek-webcopy
-IDMan; fdm; Motrix; NDM; NeatDM; Gopeed; abdm; Imfile; XDM; xdm-app; AntDM; uGet; aria2c; AriaNg; deluge; Tixati; tixati_*; Vuze; PikPak; eMule; eMule-*; VeryCD; aMule; yt-dlp; Downie; FLVCD; BBDown; m3u8; Lulu | IDM; Varia; 快车; 电驴; 唧唧; 硕鼠 | need idm/tonec/internet download/fdm/free download/softdeluxe/motrix/neat/gopeed/ab /abdm/imfile/xdm/xtreme/jd/appwork/eagle/ant/uget/persepolis/aria/varia/flash/快车/彗星/comet/bit/torrent/transmission/deluge/tixati/bigly/vuze/azureus/pico/pikpak/mule/电驴/cd/soulseek/nicotine/frost/lime/raidrive/openboxlab/比特/accelerator/唧/jiji/yt/youtube/stacher/4k/downie/tartube/parabolic/allav/video/硕鼠/flv/bb/bili/哔/down/res/素材/m3u8/lulu/clip/httrack/offline/teleport/metaproducts/copy
+IDMan; Motrix; NeatDM; Gopeed; abdm; uGet; aria2c; AriaNg; Tixati; tixati_*; Vuze; PikPak; eMule; eMule-*; aMule; yt-dlp; BBDown
+fdm; NDM; Imfile; XDM; xdm-app; AntDM; deluge; VeryCD; Downie; FLVCD; m3u8; Lulu | IDM; Varia; 快车; 电驴; 唧唧; 硕鼠 | need idm/tonec/internet download/fdm/free download/softdeluxe/motrix/neat/gopeed/ab /abdm/imfile/xdm/xtreme/jd/appwork/eagle/ant/uget/persepolis/aria/varia/flash/快车/彗星/comet/bit/torrent/transmission/deluge/tixati/bigly/vuze/azureus/pico/pikpak/mule/电驴/cd/soulseek/nicotine/frost/lime/raidrive/openboxlab/比特/accelerator/唧/jiji/yt/youtube/stacher/4k/downie/tartube/parabolic/allav/video/硕鼠/flv/bb/bili/哔/down/res/素材/m3u8/lulu/clip/httrack/offline/teleport/metaproducts/copy
 # Cloud drives and backup
 baidunetdisk; BaiduNetdiskUnite; baidunetdiskhost; BaiduYunGuanjia; BaiduYunDetect; aDrive; xbyyunpan; QuarkCloudDrive; eCloud; Cloud189; Weiyun
 WeiyunDisk; Nutstore; NutstoreClient; NutstoreLib; 115chrome; 115br; 123pan; ctfile; OneDrive; OneDriveStandaloneUpdater; Microsoft.SharePoint
@@ -113,7 +113,8 @@ Kopia; KopiaUI; Vorta; FileHistory; fhmanagew
 NanaZip; NanaZip.Modern.FileManager; NanaZip.Modern; WINZIP64; WINZIP32; Bandizip; Bandizip.x64; 360ZipHelper; 2345Pic_zip; KuaiZip; BreeZip; kwinzip
 ZipExtractor; UniExtract
 | 360压缩; 2345好压; 小黑压缩; Ashampoo ZIP; 金山压缩; WPS压缩; UniversalExtractor
-7zFM; 7zG; 7z; WinRAR; Rar; UnRAR; 360zip; HaoZip; PeaZip; peazip_*; ALZip; Explzh; wpszip | 7-Zip; WinZip; 好压; 快压; izarc | need zip/rar/7-/7z/压/peazip/izarc/explzh/extract/igor/bandisoft/360
+7zFM; 7zG; WinRAR; UnRAR; 360zip; HaoZip; PeaZip; peazip_*; ALZip | WinZip; izarc
+7z; Rar; Explzh; wpszip | 7-Zip; 好压; 快压 | need zip/rar/7-/7z/压/peazip/izarc/explzh/extract/igor/bandisoft/360
 # File tools and launchers
 TOTALCMD; TOTALCMD64; doublecmd; dopus; dopusrt; XYplorer; XYplorerFree; FilesUWP; Files.App; OneCommander; Q-Dir; Q-Dir_x64; FreeCommander; salamand
 xplorer2_64; xplorer2; xplorer2_lite; MultiCommander; RX-Explorer; RX_Explorer; Tablacus; TE64; TE32; Spacedrive; TagSpaces; FileLocator
@@ -134,7 +135,10 @@ XiaoMiFlash; miflash_unlock; flash_tool; ApkShellext; MobileTrans; Syncios; AnyT
 | Apple Devices; iMazing; 爱思助手; 华为手机助手; HiSuite; 小米助手; MiPhoneAssistant; 小米互联服务; 小米互联; 妙享中心; vivo手机助手; vivo办公套件; O+互联; 华为分享; 荣耀分享; Smart Switch
 | Samsung Flow; Quick Share; LocalSend; Send Anywhere; 茄子快传; 奶牛快传; 文叔叔; KDE Connect; 豌豆荚; 360手机助手; 应用汇; 腾讯应用宝_phone; 91助手; PP助手; 刷机大师; 刷机精灵; 线刷宝
 | SP Flash Tool; 搞机工具箱; WSATools; Droid Transfer; dr.fone toolkit; 换机助手; Phone Transfer
-OPPO; Feem; Odin3; Odin; QFIL; APK; dr.fone; iTools | 沙漏; 互传; 快牙; 奇兔; 解锁; 传易 | need apple/苹果/imazing/digidna/爱思/i4/沙漏/icarefone/华为/huawei/小米/xiaomi/mi/妙享/vivo/oppo/互联/互传/荣耀/honor/samsung/switch/google/quick/share/send/landrop/drop/feem/快牙/airdroid/sand/茄子/奶牛/文叔叔/kde/豌豆/wandou/360/应用/助手/pp/刷/奇兔/flash/解锁/odin/qfil/qualcomm/工具箱/apk/wsa/droid/trans/dr.fone/wondershare/syncios/换机/itools/funbox/explorer
+Odin3; QFIL; iTools
+OPPO; Feem; Odin; APK; dr.fone | 沙漏; 互传; 快牙; 奇兔; 解锁; 传易 | need apple/苹果/imazing/digidna/爱思/i4/沙漏/icarefone/华为/huawei/小米/xiaomi/mi/妙享/vivo/oppo/互联/互传/荣耀/honor/samsung/switch/google/quick/share/send/landrop/drop/feem/快牙/airdroid/sand/茄子/奶牛/文叔叔/kde/豌豆/wandou/360/应用/助手/pp/刷/奇兔/flash/解锁/odin/qfil/qualcomm/工具箱/apk/wsa/droid/trans/dr.fone/wondershare/syncios/换机/itools/funbox/explorer
+# Longer names that several products share
+Transmission; Parabolic | | need torrent/transmissionbt/download/nickvision
 
 [system.files sites]
 lanzoup.com pan.baidu.com yun.baidu.com aliyundrive.com alipan.com pan.quark.cn drive.uc.cn pan.xunlei.com xunlei.com 115.com 115cdn.com 123pan.com
@@ -151,8 +155,8 @@ softpedia.com majorgeeks.com portableapps.com alternativeto.net fosshub.com nini
 winstall.app apkpure.com apkmirror.com apkcombo.com uptodown.com aptoide.com f-droid.org play.google.com apps.apple.com chromewebstore.google.com
 addons.mozilla.org microsoftedge.microsoft.com crxsoso.com crx4chrome.com extfans.com greasyfork.org userscript.zone tampermonkey.net openuserjs.org
 onlinedown.net pc6.com crsky.com downza.cn duote.com pchome.net xiazaiba.com xiazai.zol.com.cn soft.360.cn pc.qq.com s.pcmgr.qq.com softmgr.qq.com
-sj.qq.com lestore.lenovo.com 423down.com ghxi.com carrotchou.blog 32r.com ddooo.com greenxf.com xitongzhijia.net xitongcheng.com cr173.com
-onlinedown.com mydown.com zhutix.com zhutix.net deskcity.org wandoujia.com apkgk.com pp.cn
+sj.qq.com lestore.lenovo.com 423down.com carrotchou.blog 32r.com ddooo.com greenxf.com xitongzhijia.net xitongcheng.com cr173.com onlinedown.com
+mydown.com zhutix.com zhutix.net deskcity.org wandoujia.com apkgk.com pp.cn
 
 [system.util apps]
 # Windows accessories
@@ -182,6 +186,7 @@ WindowGrid; DeskPins; OnTopReplica; LightBulb; Twinkle Tray; ClickMonitorDDC_7_2
 AutoDarkModeSvc; caffeine64; DontSleep_x64; ShutDown; PowerOff; DesktopClock; ClockX; DesktopDigitalClock; FluentClock; Clock64; TimeLeft
 NetSpeedMonitor; NetTraffic; BitMeter; KeePass; KeePassXC; Bitwarden; NordPass; Enpass; ProtonPass; Authy; WinAuth; yubikey; pwsafe; KeeWeb; Buttercup
 | ClipClip; Beaver Notes; 剪贴板; AutoHotkey; 按键精灵; MacroRecorder; 鼠标连点器; 连点器; Espanso; TextExpander; Kanata; Epic Pen; 屏幕画笔; Wallpaper Engine; 人工桌面; 元气壁纸
+CrosshairX; Desktop_Mate; DesktopMate; SoundVolumeView; Groupy; Groupy2; DeskScapes; WindowFX; DesktopGoose; Desktop Goose | Desktop Mate; Crosshair X
 | 元气桌面; 小鸟壁纸; 火萤; 火萤酱; 飞火动态壁纸; 飞火壁纸; Bing Wallpaper; 腾讯桌面整理; 腾讯桌面整理独立版; 酷呆桌面; 小智桌面; 360桌面助手; 360小鸟壁纸; 360画报; StartIsBack; StartAllBack; OpenShell
 | ClassicShell; Windhawk; DisplayFusion; DisplayFusion Settings; Actual Multiple Monitors; Actual Window Manager; UltraMon; Dual Monitor Tools; bug.n
 | AquaSnap; TurboTop; Always On Top; twinkle-tray; Monitorian; 护眼宝; 护眼卫士; Auto Dark Mode; Caffeine; Don't Sleep; Wise Auto Shutdown; 定时关机; NirCmd
@@ -197,27 +202,34 @@ mozc_tool; ATOK; Wispr; Voibe; VoiceInk; natspeak; Handy; CapsWriter
 | Superwhisper; 闪电说; 智谱AI输入法; 秒言; 语音输入; Dragon NaturallySpeaking; 微软拼音
 Rime; yong; Dragon | | ask
 # Aids for sight, hearing and hands
-nvda_slave; NVDA_noUIAccess; ZoomText; ZoomTextAT; Fusion_aisquared; SuperNova; Dolphin_supernova; Window-Eyes; Sunlogin_reader; ZDSRMain
+nvda_slave; NVDA_noUIAccess; ZoomText; ZoomTextAT; Fusion_aisquared; Dolphin_supernova; Window-Eyes; Sunlogin_reader; ZDSRMain
+Balabolka
 SunshineReader; YDReader; Tobii.EyeX.Interaction; EyeMouse; CameraMouse; Click-N-Type; OptiKey; OptiKeyPro; OptiKeyMouse; OptiKeyChat; Clicker8
 Boardmaker; NaturalReader; Read&Write; ReadAndWrite; Kurzweil; magnixi; nvda_uiAccess
 | System Access; 争渡读屏; 阳光读屏; 永德读屏; 晨光读屏; 保益悦听; 点明安全; Tobii Experience; Tobii Dynavox; Communicator 5; Camera Mouse; Precision Gaze Mouse
 | Hot Virtual Keyboard; Free Virtual Keyboard; Clicker 8; Immersive Reader; ClaroRead; Seeing AI; 搜狗听写; Live Transcribe; Virtual Magnifying Glass
-nvda; jfw; JAWS; zdsr; ZDSRUI; talon; Grid; Tobii; FreeVK; Dasher; Magic; Sttng | Zt; 永德; 点明; Grid 3; 天坦 | need nvda/access/jaws/freedom/vispero/zoom/ai squared/nova/dolphin/eyes/争渡/zdsr/读屏/阳光/永德/晨光/保益/点明/talon/smartbox/tobii/dynavox/communicator/eye/camera/gaze/click/virtual/keyboard/optikey/dasher/crick/board/grid/natural/immersive/claro/read/texthelp/kurzweil/seeing/天坦/听写/transcribe/magni/glass
+nvda; jfw; zdsr; ZDSRUI
+JAWS; talon; Grid; Tobii; FreeVK; Dasher; Magic; Sttng | Zt; 永德; 点明; Grid 3; 天坦 | need nvda/access/jaws/freedom/vispero/zoom/ai squared/nova/dolphin/eyes/争渡/zdsr/读屏/阳光/永德/晨光/保益/点明/talon/smartbox/tobii/dynavox/communicator/eye/camera/gaze/click/virtual/keyboard/optikey/dasher/crick/board/grid/natural/immersive/claro/read/texthelp/kurzweil/seeing/天坦/听写/transcribe/magni/glass/talon voice
 # Time tools
-tai-app_util; WorkTile_util; StayFree; FocusMe; Freedom_blocker; SelfControl; TomatoClock; Pomodoro; CatchMe
-| Screen Time; Cold Turkey Blocker; Cold Turkey; 番茄土豆_util; 番茄钟; Pomotroid; Focus Booster; Pomatez; WakaTime; 屏幕使用时间
-Tai_1x; YAPA; Wakapi | Tai; Freedom; YAPA2 | need tai/stay/screen/cold/focus/freedom/self/番茄/tomato/pomo/yapa/catch/waka/屏幕
+tai-app_util; WorkTile_util; StayFree; FocusMe; Freedom_blocker; SelfControl; TomatoClock; Pomodoro
+| Screen Time; Cold Turkey Blocker; Cold Turkey; 番茄土豆_util; 番茄钟; Pomotroid; Focus Booster; Pomatez; 屏幕使用时间
+Tai_1x; YAPA | Tai; Freedom; YAPA2 | need tai/stay/screen/cold/focus/freedom/self/番茄/tomato/pomo/yapa/catch/waka/屏幕
+# Parental control
+WpcMon; Qustodio; QustodioApp | Microsoft Family Safety; Kaspersky Safe Kids; Norton Family
+# Longer names that several products share
+Catchme | | need mouse/keyboard
+SuperNova | | need dolphin computer/screen reader/magnifi
 
 [system.util sites]
 freedomscientific.com vispero.com nvaccess.org nvda-project.org nvdacn.com zdsr.net zdsr.cn sunshine-reader.cn cabp.com.cn tatans.net siaa.org.cn
 nuance.com talonvoice.com naturalreaders.com readspeaker.com voicedream.com texthelp.com speechify.com balabolka.site claroread.com
-dolphincomputeraccess.com yourdolphin.com zoomtext.com tobii.com tobiidynavox.com bemyeyes.com webaim.org afb.org nfb.org visionaustralia.org
-rnib.org.uk aiaccess.cn blindcitizens.org time.is tool.browser.qq.com uutool.cn toolwa.com tool.oschina.net 67tool.com 60tool.com tooltt.com
-easyicon.net? calculator.net calculatorsoup.com omnicalculator.com rapidtables.com unitconverters.net convertunits.com xe.com x-rates.com random.org
-wheelofnames.com timer.guru stopwatch.online online-stopwatch.com pomofocus.io studywithme.io pinetools.com qr-code-generator.com cli.im caoliao.com
-qrcode-monkey.com bitly.com tinyurl.com dwz.cn passwords.google.com 1password.com my.1password.com bitwarden.com vault.bitwarden.com lastpass.com
-dashlane.com keepassxc.org keepass.info enpass.io nordpass.com haveibeenpwned.com temp.sh pastebin.com paste.ubuntu.com ghostbin.com privatebin.net
-rentry.co justpaste.it ip138.com ip.cn
+dolphincomputeraccess.com yourdolphin.com zoomtext.com tobii.com tobiidynavox.com bemyeyes.com aiaccess.cn time.is tool.browser.qq.com uutool.cn
+toolwa.com tool.oschina.net 67tool.com 60tool.com tooltt.com easyicon.net? calculator.net calculatorsoup.com omnicalculator.com rapidtables.com
+unitconverters.net convertunits.com xe.com x-rates.com random.org wheelofnames.com timer.guru stopwatch.online online-stopwatch.com pomofocus.io
+studywithme.io pinetools.com qr-code-generator.com cli.im caoliao.com qrcode-monkey.com bitly.com tinyurl.com dwz.cn passwords.google.com
+1password.com my.1password.com bitwarden.com vault.bitwarden.com lastpass.com dashlane.com keepassxc.org keepass.info enpass.io nordpass.com
+haveibeenpwned.com temp.sh pastebin.com paste.ubuntu.com ghostbin.com privatebin.net rentry.co justpaste.it ip138.com ip.cn family.microsoft.com
+families.google.com familylink.google.com qustodio.com
 
 [system.remote apps]
 # Company network access
@@ -267,6 +279,7 @@ WindowsSandbox; WindowsSandboxClient; WindowsSandboxRemoteSession; SandMan; Sbie
 DFServ; FrzState2k; PCem; 86Box; multipassd; multipass.gui; multipass; Vagrant; WinApps; LinuxReader
 | VMware Workstation; Parallels Desktop; Virtual PC; Sandboxie; Sandboxie-Plus; Shadow Defender; 影子系统; Deep Freeze; 冰点还原
 Parallels; Turbo; UTM | | ask
+VirtualDesktop.Streamer; Virtual_Desktop; VirtualDesktop.Server | Virtual Desktop Streamer
 
 [system.remote sites]
 sunlogin.oray.com oray.com todesk.com teamviewer.com teamviewer.cn login.teamviewer.com anydesk.com anydesk.com.cn rustdesk.com splashtop.com
@@ -275,4 +288,4 @@ remotedesktop.google.com windows365.microsoft.com client.wvd.microsoft.com windo
 omnissa.com wuying.aliyun.com nordvpn.com expressvpn.com surfshark.com protonvpn.com mullvad.net privateinternetaccess.com cyberghostvpn.com
 windscribe.com tunnelbear.com purevpn.com ipvanish.com astrill.com tailscale.com login.tailscale.com zerotier.com my.zerotier.com wireguard.com
 openvpn.net netbird.io twingate.com vpngate.net softether.org ngrok.com natfrp.com cpolar.com natapp.cn openfrp.net frp.top torproject.org psiphon.ca
-getlantern.org letsvpn.world virtualbox.org parallels.com sandboxie-plus.com qemu.org
+getlantern.org letsvpn.world virtualbox.org parallels.com sandboxie-plus.com qemu.org vmware.com
