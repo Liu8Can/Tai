@@ -28,6 +28,7 @@ const props = defineProps<{
   bar?: boolean;
   /** All-time 关联计时 seconds (0 = none). */
   linked?: number;
+  back?: number;
   ig: IgnoreState | null;
   /** The page period, for 清空所选时段统计. */
   sel: Sel;
@@ -118,7 +119,7 @@ function more(ev: MouseEvent) {
 
 /** no room for the words 打开所在文件夹 */
 const iconOnly = computed(() => !props.bar && (narrow.value || (!wide.value && !lang.value.startsWith("zh"))));
-const facts = computed(() => (props.facts ? identityFacts(props.facts, narrow.value, props.linked ?? 0) : []));
+const facts = computed(() => (props.facts ? identityFacts(props.facts, narrow.value, props.linked, props.back) : []));
 const box = ref<HTMLElement>();
 const { h } = useSize(box);
 const ROWH = computed(() => (narrow.value ? 21 : 24));

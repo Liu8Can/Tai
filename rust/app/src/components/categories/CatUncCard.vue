@@ -46,6 +46,8 @@ const props = defineProps<{
   page: CatPage | null;
   hints: UncHint[] | null;
   narrow: boolean;
+  /** Only the working hours count. */
+  work: boolean;
 }>();
 const emit = defineEmits<{
   /** move `ids` to category `to` (label = what the toast names) */
@@ -54,7 +56,7 @@ const emit = defineEmits<{
   itemMenu: [p: { ev: MouseEvent; id: number }];
 }>();
 
-const W = computed(() => catWords(props.sel));
+const W = computed(() => catWords(props.sel, props.work));
 const backlog = computed<Backlog | null>(() => (props.hints && props.page ? buildBacklog(props.kind, props.hints, props.page.items) : null));
 const unc = computed(() => props.page?.rows.find((r) => r.id === 0)?.period ?? 0);
 const total = computed(() => props.page?.period ?? 0);
@@ -239,7 +241,7 @@ function rowTip(ev: MouseEvent, r: Row) {
     ev,
     tip(
       tipTitle(r.name),
-      r.period > 0 && tipRow(null, W.value.pw, dur(r.period)),
+      r.period > 0 && tipRow(null, W.value.name, dur(r.period)),
       taken && tipNote(taken, "color:var(--muted-foreground)"),
       r.recent > 0 && tipRow(null, tn("period.lastDays", 30), dur(r.recent)),
       r.total > 0 && tipRow(null, tx("detail.allRecords"), dur(r.total)),

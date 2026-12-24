@@ -115,7 +115,7 @@ const pageMenu = (e: MouseEvent, v: PageVisit) =>
 function when(v: PageVisit) {
   const day = parseYmd(v.logTime.slice(0, 10));
   const text = sameDay(day, today()) ? t("date.today") : sameDay(day, addDays(today(), -1)) ? t("date.yesterday") : dayText(day);
-  return hourText(text, v.logTime.slice(11, 13));
+  return hourText(text, +v.logTime.slice(11, 13));
 }
 </script>
 

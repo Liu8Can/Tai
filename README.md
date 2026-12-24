@@ -15,7 +15,7 @@
 
 <table>
   <tr>
-    <td align="center" colspan="2"><b>Overview</b>: screen time, insights, hours, categories, websites, top apps and trends on one screen</td>
+    <td align="center" colspan="2"><b>Overview</b>: screen time, insights, hours, categories, websites, top apps, trends and the day as a timeline on one screen</td>
   </tr>
   <tr>
     <td colspan="2" align="center"><img src="docs/screenshots/en/overview.png" alt="Overview" width="800"/></td>
@@ -104,9 +104,9 @@ If you do not want that many charts on one screen, use “1.x style” (called �
 | App time | Records how long each window is in front, added up by hour. It pauses when you leave the PC (you can turn this off or choose after how many minutes). A gamepad counts as using the PC |
 | Website time | With the browser extension (Chrome / Edge / Firefox) it records the time and title of each page |
 | Windows of an app | Shows how long you used each document, mini program or emulator window of an app. Windows can count in another category by their title |
-| Periods | Every page can show a day, week, month, year or your own range, compared with the period before |
+| Periods | Every page can show a day, week, month, year or your own range, compared with the period before. A day can start as late as 6 AM, so a late night counts for the day before |
 | Insights | Says in plain words what is different today, such as “1.5 hours more than usual” |
-| Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo |
+| Categories | Group apps and websites. Rules sort them automatically by name, folder or address. A website can count in an app category, its time is then taken out of the browser. Categorize many at once or by dragging, with undo. Can count only your working hours, from and to the hours you set |
 | Merge apps | When a renamed program shows up twice, right-click to merge the two. Time under the old name counts there from then on. A backup is saved first |
 | Ignore list and allowlist | Leave out apps and websites by process name, address or regular expression, or track only the apps or websites on the allowlist |
 | Linked apps | For work on several screens: a group of apps counts time together |
@@ -280,6 +280,7 @@ The installer is `rust/target/release/bundle/nsis/Tai_<version>_x64-setup.exe`, 
 
 - Everything is stored in the program folder on your PC, in `Data\data.db` (SQLite, not encrypted) and `Data\AppConfig.json`
 - Window titles (such as document or chat names) are stored only on this PC. You can turn this off in Settings or exclude single apps. Browsers and password managers are left out by default. Automatic backups contain no window titles; exported CSV and category files may
+- The timeline (from when to when each app was in front) is stored only on this PC. You can turn it off in Settings. Automatic backups and exported CSV files contain it
 - Tai goes online in three cases only: to download website icons when website tracking is on (from the website; if that fails from DuckDuckGo, which then learns the name of the website, but not the page); to ask GitHub for the latest version and its release notes when you click “Check for updates” or turn on “Check on start” (off by default); and to download the new version from GitHub when you click “Download and update”
 - Apart from that, Tai does not collect or upload anything about you
 - The browser extension talks only to Tai on the same PC

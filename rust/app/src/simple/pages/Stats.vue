@@ -109,7 +109,7 @@ watch(col, (i) => pickCol("app", i, inCol, readCol));
 watch(webCol, (i) => pickCol("site", i, inWebCol, readWebCol));
 function when(i: number) {
   const { start } = period.range.value;
-  if (!at.tab) return hourText(dayText(start), String(i).padStart(2, "0"));
+  if (!at.tab) return hourText(dayText(start), i);
   return at.tab === 3 ? monthText(new Date(start.getFullYear(), i, 1)) : dayText(addDays(start, i));
 }
 

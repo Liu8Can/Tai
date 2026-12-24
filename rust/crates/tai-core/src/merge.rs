@@ -22,8 +22,10 @@ use crate::rules::RuleKind;
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MergeReport {
-    /// App time without linked time.
+    /// App time without linked and background time.
     pub added_seconds: i64,
+    /// Those two.
+    pub added_side_seconds: i64,
     pub added_web_seconds: i64,
     /// Days with added app or website time.
     pub added_days: i64,
@@ -95,6 +97,7 @@ pub(crate) fn merge_into(work: &mut Connection, src: &Connection) -> Result<Merg
     }
     m.write_gains(&ids, &mut rep)?;
     crate::title_store::merge_titles(&tx, src, &ids.apps, &m.gains[hours()])?;
+    crate::timeline::merge_rows(&tx, src, &ids.apps, &m.gains[hours()])?;
     rep.written = tx.total_changes() > before;
     tx.commit()?;
     Ok(rep)
@@ -763,6 +766,8 @@ impl Merge<'_> {
                 rep.added_seconds = added;
             } else if kind.of == SlotItem::Url {
                 rep.added_web_seconds = added;
+            } else if kind.id != 1 {
+                rep.added_side_seconds += added;
             }
             if kind.id == DAILY || kind.of == SlotItem::Url {
                 days.extend(gains.keys().map(day_of));

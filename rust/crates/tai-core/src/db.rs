@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS "WebUrlModels" ([ID] INTEGER PRIMARY KEY,[Title] nvar
 /// `ImportSourceModels`, `ImportSlotModels`: where recorded time comes from, see `ledger.rs`.
 /// `WindowTitleModels`, `TitleHourLogModels`: window titles and their share of an app's hour, see `title_store.rs`.
 /// `AppAliasModels`: process names of apps that were merged into another one, see `app_names.rs`.
+/// `SessionLogModels`: from when to when each app was used, see `timeline.rs`.
+/// `BackgroundLogModels`: how long an app ran or played sound without being in front, see `background.rs`. Like
+/// `LinkLogModels` in shape and in being part of no total.
 ///
 /// The names end in `s` like all others: 1.x derives table names from its class names that way.
 const RUST_SCHEMA: &str = r#"
@@ -72,6 +75,9 @@ CREATE TABLE IF NOT EXISTS "ImportSlotModels" ([Kind] INTEGER NOT NULL,[ItemID] 
 CREATE TABLE IF NOT EXISTS "WindowTitleModels" ([ID] INTEGER PRIMARY KEY,[AppModelID] INTEGER NOT NULL,[Title] nvarchar NOT NULL,UNIQUE (AppModelID,Title));
 CREATE TABLE IF NOT EXISTS "TitleHourLogModels" ([AppModelID] INTEGER NOT NULL,[Hour] INTEGER NOT NULL,[TitleID] INTEGER NOT NULL,[Time] INTEGER NOT NULL,PRIMARY KEY (AppModelID,Hour,TitleID)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS "AppAliasModels" ([ID] INTEGER PRIMARY KEY,[Name] nvarchar NOT NULL UNIQUE,[AppID] INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS "SessionLogModels" ([Start] INTEGER NOT NULL,[AppModelID] INTEGER NOT NULL,[Seconds] INTEGER NOT NULL,[Used] INTEGER NOT NULL,PRIMARY KEY (Start,AppModelID)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS "BackgroundLogModels" ([ID] INTEGER PRIMARY KEY,[DataTime] datetime NULL DEFAULT '',[Time] int NULL DEFAULT 0,[AppModelID] int NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_background_app_time ON BackgroundLogModels(AppModelID, DataTime, Time);
 "#;
 
 /// The tables of [`RUST_SCHEMA`].
@@ -84,6 +90,8 @@ pub const RUST_TABLES: &[&str] = &[
     "WindowTitleModels",
     "TitleHourLogModels",
     "AppAliasModels",
+    "SessionLogModels",
+    "BackgroundLogModels",
 ];
 
 /// Columns added to [`RUST_SCHEMA`] later.
@@ -161,6 +169,11 @@ pub struct Db {
     pub(crate) names: Mutex<crate::app_names::NamesMemo>,
     /// What was cleared since the start ([`crate::cleared`]). Locked after the connection.
     pub(crate) cleared: Mutex<crate::cleared::Marks>,
+    /// See [`Db::set_timeline`].
+    pub(crate) timeline: AtomicBool,
+    /// What the temporary object `UsageDays` of the connection was made for ([`crate::usage_days`]). Locked after the
+    /// connection.
+    pub(crate) usage_days: Mutex<crate::usage_days::Built>,
     /// See [`Db::set_host`].
     pub(crate) host: std::sync::OnceLock<String>,
     /// An import is running ([`Db::begin_import`]). Only changed while the connection is locked.
@@ -223,7 +236,7 @@ impl Db {
             opened.as_millis(),
             report
         );
-        Ok(Self::with_conn(path.to_path_buf(), conn))
+        Self::with_conn(path.to_path_buf(), conn)
     }
 
     /// Give the page cache back; it fills again with the next queries. For when nobody looks at the pages.
@@ -233,8 +246,9 @@ impl Db {
         }
     }
 
-    fn with_conn(path: PathBuf, conn: Connection) -> Self {
-        Self {
+    fn with_conn(path: PathBuf, conn: Connection) -> Result<Self> {
+        crate::usage_days::create_view(&conn)?;
+        Ok(Self {
             path,
             conn: Mutex::new(conn),
             site_days: Mutex::new(None),
@@ -248,10 +262,12 @@ impl Db {
             stats_memo: Mutex::new(None),
             names: Default::default(),
             cleared: Default::default(),
+            timeline: Default::default(),
+            usage_days: Mutex::new(Some((0, 0))),
             host: Default::default(),
             importing: Default::default(),
             snapshot: Default::default(),
-        }
+        })
     }
 
     /// In-memory database for tests.
@@ -260,7 +276,7 @@ impl Db {
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(INDEXES)?;
         conn.execute_batch(RUST_SCHEMA)?;
-        Ok(Self::with_conn(PathBuf::from(":memory:"), conn))
+        Self::with_conn(PathBuf::from(":memory:"), conn)
     }
 
     /// Mark the browse log as changed (invalidates the all-time site memo of categories.rs).
@@ -280,12 +296,16 @@ impl Db {
     }
 
     pub fn conn(&self) -> MutexGuard<'_, Connection> {
-        self.conn.lock()
+        let c = self.conn.lock();
+        self.usage_ready(&c);
+        c
     }
 
     /// [`Db::conn`] for somebody who can do without: None when it is busy for longer than `d`.
     pub(crate) fn conn_within(&self, d: Duration) -> Option<MutexGuard<'_, Connection>> {
-        self.conn.try_lock_for(d)
+        let c = self.conn.try_lock_for(d)?;
+        self.usage_ready(&c);
+        Some(c)
     }
 
     /// Key for process-wide caches of query results: the file plus the content epoch, so a cache filled before
@@ -424,8 +444,8 @@ impl Db {
     /// `same_ids`: `source` is this database with more in it, so what is known about its apps and pages stays true.
     pub(crate) fn replace_from_conn(&self, source: &Connection, expect: Option<u64>, same_ids: bool) -> Result<()> {
         let _one = self.snapshot.lock();
+        let mut c = self.conn();
         let result = (|| -> Result<()> {
-            let mut c = self.conn();
             if expect.is_some_and(|n| n != c.total_changes()) {
                 return Err(Written.into());
             }
@@ -437,6 +457,9 @@ impl Db {
             log::info!("database content replaced; {report}");
             quick_check(&c)
         })();
+        // While the connection is locked: nobody may see the days of the old content.
+        let result = result.and(self.usage_replaced(&c));
+        drop(c);
         // Whatever happened, cached results may describe the old content.
         *self.site_days.lock() = None;
         *self.share_web.lock() = None;

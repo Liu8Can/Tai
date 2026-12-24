@@ -72,7 +72,7 @@ export interface WebSummary {
 }
 /** Tracker state. "paused" = recording paused by the user (runtime only; a restart records again). */
 /** `error`: the tracker's ticks keep failing (it keeps retrying; see the log). */
-export interface Status { state: "idle" | "tracking" | "away" | "locked" | "paused" | "error"; process: string | null }
+export interface Status { state: "idle" | "tracking" | "away" | "locked" | "paused" | "error"; process: string | null; /** An app has background time now. */ background?: boolean }
 export interface IgnoreState {
   ignored: boolean;
   byRegex: boolean;
@@ -114,8 +114,10 @@ export interface AppInfo {
   sandbox: boolean;
 }
 /** What 清空已忽略应用的记录 removes: apps with time + their seconds, sites with time + seconds (#383). */
-export interface IgnoredData { apps: number; appSeconds: number; sites: number; siteSeconds: number; urlRules: boolean }
+export interface IgnoredData { apps: number; appSeconds: number; /** Not part of `appSeconds`. */ backgroundSeconds: number; sites: number; siteSeconds: number; urlRules: boolean }
 
+/** What a database can hold beyond time per hour and day. */
+export type LegacyDetail = "titles" | "timeline" | "background";
 /** A Tai 1.x folder found on this machine (从 1.x 导入). Days are yyyy-MM-dd. */
 export interface LegacyCandidate {
   dir: string;
@@ -129,8 +131,7 @@ export interface LegacyCandidate {
   hasIcons: boolean;
   hasFavicons: boolean;
   hasConfig: boolean;
-  /** Window titles are recorded in it. */
-  hasTitles: boolean;
+  details: LegacyDetail[];
   /** A Tai.exe from this folder is running (import is refused until it exits). */
   running: boolean;
   /** The enabled 1.x autostart task starts this folder. */
@@ -139,8 +140,8 @@ export interface LegacyCandidate {
   error: string | null;
 }
 /** `state`: marker of an earlier decision; `fresh`: 2.0 has no records older than 7 days; `hasRows`: 2.0 has any
- *  records (then an import merges or replaces them); `hasTitles`: it has window titles, or rules made of them. */
-export interface LegacyStatus { state: "imported" | "dismissed" | null; fresh: boolean; hasRows: boolean; hasTitles: boolean }
+ *  records (then an import merges or replaces them); `details`: what it has, rules made of window titles count too. */
+export interface LegacyStatus { state: "imported" | "dismissed" | null; fresh: boolean; hasRows: boolean; details: LegacyDetail[] }
 export type ImportMode = "merge" | "replace";
 /** What a category file added, or would add. */
 export interface CategoryImport {
@@ -160,6 +161,8 @@ export interface MergeReport {
   /** App time and website time. */
   addedSeconds: number;
   addedWebSeconds: number;
+  /** Linked and background time. */
+  addedSideSeconds: number;
   addedDays: number;
   newApps: number;
   newSites: number;
@@ -194,7 +197,7 @@ export type ClearScope = { kind: "all" } | { kind: "range"; start: string; end: 
 /** Merging an app into another one: seconds of both before and of the one that stays afterwards (less than the sum when
  *  they overlap), window titles that move, and its category (0 = none) and icon afterwards. */
 export interface AppMerge { source: number; target: number; total: number; titles: number; categoryId: number; iconFile: string }
-export interface AppClear { seconds: number; linkSeconds: number; days: number }
+export interface AppClear { seconds: number; linkSeconds: number; backgroundSeconds: number; days: number }
 /** `siteIds`: the website, then its sub-domains; `subdomains`: how many of those have time. */
 export interface SiteClear { seconds: number; siteIds: number[]; subdomains: number }
 
@@ -312,8 +315,23 @@ export interface Config {
     TitleIgnoreProcessList: string[];
     /** The user was told that window titles are recorded. Never goes back to false. */
     IsTitleNoticeShown: boolean;
+    /** Record from when to when each app is used (default true), but only once IsTimelineNoticeShown is set. */
+    IsTimelineEnabled: boolean;
+    /** The day starts at this hour, 0 to 6 (lib/dayStart.ts has the one in force). Only `setDayStart` changes it. */
+    DayStartHour: number;
+    /** The user was told about it. Never goes back to false. */
+    IsTimelineNoticeShown: boolean;
+    /** Apps that are also timed while they are not in front (后台计时). */
+    BackgroundApps: BackgroundApp[];
+    /** 工作时间 of 分类, hours on the clock: 0 to 23 and 1 to 24 (lib/workHours.ts). */
+    WorkFrom: number;
+    WorkTo: number;
   };
 }
+/** `When`: while it runs, or while it plays sound. */
+export interface BackgroundApp { Process: string; When: "run" | "sound" }
+/** Background time per app and day, last day first; `apps` = every app in it, `ignored` = those the ignore list matches. */
+export interface BackDays { days: { day: string; id: number; seconds: number }[]; apps: App[]; ignored: number[] }
 
 // ------------------------------------------------------------------ Apps page catalogue (design 14 §7)
 /** "app" = 应用 tab, "site" = 网站 tab. */
@@ -358,6 +376,9 @@ export interface SiteCatalogRow {
 }
 /** 明细 feed (14 §13): one app's seconds in one clock hour. `hour` = "yyyy-MM-dd HH:00"; seconds 1..3600. */
 export interface AppHourCell { hour: string; id: number; seconds: number }
+/** One use of an app from its first to its last second: clock time as seconds since 1970, `end` = the second after the
+ *  last. `used` = the seconds really used in it. */
+export interface AppTime { id: number; start: number; end: number; used: number }
 /** Row visuals: `d30` = 30 daily seconds (oldest first, last = `end`), `hours` = 24 all-time seconds per hour of day. */
 export interface Spark { id: number; d30: number[]; hours: number[] }
 /** Ridgeline: `hours` = seconds at each hour summed over the window / `days`; `total` = seconds in the window. */
@@ -492,7 +513,10 @@ export interface ShareArgs {
   prevCutHour: number | null;
   dataEnd: string;
   monthsEnd: string;
+  hours: HourWindow | null;
 }
+/** Hours on the clock, `from` <= hour < `to`: only these count in `period` and `prev` of a catalogue. */
+export interface HourWindow { from: number; to: number }
 export interface SiteAppUsage { sites: { site: WebSite; catId: number; seconds: number }[]; browsers: { id: number; seconds: number }[] }
 /** Counts the windows of an app with this title in a category (0 = with the app). `*` = any text. */
 export interface TitleRule { id: number; process: string; pattern: string; categoryId: number }
@@ -615,6 +639,8 @@ export interface AppDetail {
   sites: WebSite[];
   /** 关联计时: seconds credited through a link group (period / all time). Never part of any total. */
   linked: { period: number; total: number };
+  /** 后台计时: it ran or played sound without being in front. In no total either, and can overlap with `linked`. */
+  backTime: { period: number; total: number };
 }
 export interface SiteMember { id: number; domain: string; secs: number }
 /** 新网页还是回头看: one column per month (10, or 9 + "period" for day / week periods; a year: its 12 months).
@@ -687,8 +713,8 @@ function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>(cmd, args);
 }
 
-/** Bumped when records were deleted, apps merged or apps / websites moved to another category: numbers of past days
- *  change then, which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
+/** Bumped when records were deleted, apps merged, apps / websites moved to another category or the day starts at another
+ *  hour: numbers of past days change then, which nothing else does. Part of the key of every cache of past days (overview/load.ts). */
 export const dataGen = ref(0);
 async function change<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const r = await call<T>(cmd, args);
@@ -702,9 +728,13 @@ export const api = {
   setPaused: (paused: boolean) => call<Status>("set_paused", { paused }),
   config: () => call<Config>("get_config"),
   uiLanguage: () => call<UiLanguage>("ui_language"),
-  /** Everything but `Live` and `General.CheckUpdateOnStart`. */
+  /** Everything but `Live`, `General.CheckUpdateOnStart` and `Behavior.DayStartHour`. */
   saveConfig: (config: Config) => call<void>("save_config", { config }),
   setLive: (patch: Partial<Live>) => call<Live>("set_live", { patch }),
+  /** The hour the day starts at now. */
+  dayStart: () => call<number>("day_start"),
+  /** Works out all days again; returns the hour in force. Use setDayStart of lib/store. */
+  setDayStart: (hour: number) => call<number>("set_day_start", { hour }),
   reminderState: (rules: Reminder[]) => call<ReminderState>("reminder_state", { rules }),
   /** `retry`: start the extension server again first when it should run but does not. */
   info: (retry = false) => call<AppInfo>("app_info", { retry }),
@@ -795,8 +825,8 @@ export const api = {
   /** Every app ever recorded, newest `lastUsed` first. `prevCutHour` only for a live period (hours < cut of prevEnd). */
   appCatalog: (start: string, end: string, prevStart: string, prevEnd: string, prevCutHour?: number | null) =>
     call<CatalogRow[]>("app_catalog", { start, end, prevStart, prevEnd, prevCutHour: prevCutHour ?? null }),
-  siteCatalog: (start: string, end: string, prevStart: string, prevEnd: string, prevCutHour?: number | null) =>
-    call<SiteCatalogRow[]>("site_catalog", { start, end, prevStart, prevEnd, prevCutHour: prevCutHour ?? null }),
+  siteCatalog: (start: string, end: string, prevStart: string, prevEnd: string, prevCutHour?: number | null, hours?: HourWindow | null) =>
+    call<SiteCatalogRow[]>("site_catalog", { start, end, prevStart, prevEnd, prevCutHour: prevCutHour ?? null, hours: hours ?? null }),
   /** Batch for visible rows (~40 ids). Output in `ids` order. */
   catalogSparks: (kind: CatalogKind, ids: number[], end: string) => call<Spark[]>("catalog_sparks", { kind, ids, end }),
   hourProfiles: (kind: CatalogKind, ids: number[], start: string, end: string) =>
@@ -811,6 +841,10 @@ export const api = {
   /** 明细 feed, 应用 tab: every (clock hour, app) with >= 1 s in [start, end]; newest hour first, most seconds first.
    *  (网站 tab pages: insights.webHistory, paged.) */
   appHourCells: (start: string, end: string) => call<AppHourCell[]>("app_hour_cells", { start, end }),
+  /** From when to when the apps were used on a day, by start; empty when Tai kept no exact times (#243). */
+  appTimes: (day: string) => call<AppTime[]>("app_times", { day }),
+  /** Background time per app and day of the same feed; less than a minute is left out. */
+  backgroundDays: (start: string, end: string) => call<BackDays>("background_days", { start, end }),
   // ---- Detail pages (lib/detail.ts). Pass detailArgs(sel) from lib/detail.ts.
   appDetail: (appId: number, a: DetailQuery) => call<AppDetail>("app_detail", { appId, ...a }),
   siteDetail: (siteId: number, a: DetailQuery) => call<SiteDetail>("site_detail", { siteId, ...a }),
@@ -853,14 +887,16 @@ export const api = {
   clearRange: (start: string, end: string) => change<void>("clear_range", { start, end }),
   ignoredData: () => call<IgnoredData>("ignored_data"),
   clearIgnored: () => change<IgnoredData>("clear_ignored"),
-  /** The notice is on the screen: window titles are recorded from now on. Resolves with the settings. */
-  titleNoticeShown: () => call<Config>("title_notice_shown"),
+  /** The notice is on the screen: what it is about is recorded from now on. Resolves with the settings. */
+  noticeShown: () => call<Config>("notice_shown"),
   titleCount: () => call<number>("title_count"),
   appWindows: (appId: number, start: string, end: string) => call<AppWindows>("app_windows", { appId, start, end }),
   /** Its title and what belongs to it; the time of the app stays. */
   deleteWindow: (appId: number, name: string) => change<void>("delete_window", { appId, name }),
   /** Of one app, or of all. */
   clearTitles: (appId?: number) => change<void>("clear_titles", { appId }),
+  hasTimeline: () => call<boolean>("has_timeline"),
+  clearTimeline: () => change<void>("clear_timeline"),
   exportData: (dir: string, start: string, end: string) => call<string[]>("export_data", { dir, start, end }),
   /** Tab-separated text for the clipboard: a header line, then one row per app / site (`daily`: per day too). */
   usageTable: (start: string, end: string, daily: boolean) => call<string>("usage_table", { start, end, daily }),

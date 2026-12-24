@@ -189,6 +189,31 @@ pub fn update_live(app: &AppHandle, patch: &LivePatch) -> anyhow::Result<Live> {
     Ok(new.live)
 }
 
+/// Let the day start at another hour. Returns the one in force.
+pub fn update_day_start(app: &AppHandle, hour: u32) -> anyhow::Result<u32> {
+    let st = app.state::<AppState>();
+    {
+        let _w = st.config_write.lock();
+        let old = st.shared.config.read().clone();
+        let mut new = old.clone();
+        new.behavior.day_start_hour = hour;
+        let (hour, before) = (new.behavior.day_start(), tai_core::timeutil::day_start());
+        st.shared.db.set_day_start(hour)?;
+        if let Err(e) = new.save(&st.config_path) {
+            st.shared.db.set_day_start(before)?;
+            return Err(e);
+        }
+        let diff = new.switch_diff(&old);
+        st.shared.set_config(new);
+        if !diff.is_empty() {
+            log::info!("settings saved: {}", diff.join(", "));
+        }
+    }
+    // The panel notices it by itself.
+    tray::refresh_tooltip(app);
+    Ok(tai_core::timeutil::day_start())
+}
+
 /// Give the tray entries of the live displays the marks of the settings. Waits for the main thread.
 fn mark_tray(app: &AppHandle) {
     let st = app.state::<AppState>();
@@ -217,7 +242,7 @@ pub fn apply_paused(app: &AppHandle, paused: bool) -> Status {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     let st = shared.status();
-    if paused { Status { state: TrackState::Paused, process: None } } else { st }
+    if paused { Status::new(TrackState::Paused, None) } else { st }
 }
 
 /// `set_paused(paused)`: pause (true) or resume (false) recording; returns the new status.
@@ -661,6 +686,8 @@ pub fn run() {
             commands::get_config,
             commands::save_config,
             commands::set_live,
+            commands::day_start,
+            commands::set_day_start,
             commands::reminder_state,
             commands::app_info,
             commands::app_usage,
@@ -708,7 +735,7 @@ pub fn run() {
             commands::save_web_category,
             commands::delete_web_category,
             commands::clear_range,
-            commands::title_notice_shown,
+            commands::notice_shown,
             commands::app_windows,
             commands::delete_window,
             commands::window_rules,
@@ -719,6 +746,8 @@ pub fn run() {
             commands::window_usage,
             commands::title_count,
             commands::clear_titles,
+            commands::has_timeline,
+            commands::clear_timeline,
             commands::ignored_data,
             commands::clear_ignored,
             commands::export_data,
@@ -782,6 +811,8 @@ pub fn run() {
             detail::app_detail,
             detail::site_detail,
             insight_app::app_hour_cells,
+            insight_app::app_times,
+            insight_app::background_days,
             insight_app::category_timeline,
             insight_app::category_year,
             insight_app::uncategorized_hints,

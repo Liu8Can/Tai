@@ -3,6 +3,7 @@
 
 #![allow(clippy::upper_case_acronyms)]
 
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::path::Path;
 
@@ -18,8 +19,8 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::RemoteDesktop::{
-    WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSINFOEXW, WTS_CURRENT_SESSION,
-    WTS_SESSIONSTATE_LOCK,
+    ProcessIdToSessionId, WTSEnumerateProcessesW, WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx,
+    WTSINFOEXW, WTS_CURRENT_SESSION, WTS_PROCESS_INFOW, WTS_SESSIONSTATE_LOCK,
 };
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{
@@ -283,7 +284,7 @@ fn program_of(command: &str) -> Option<String> {
 
 /// `(name without .exe, full path)` of a process. When the process cannot be opened (elevated or anti-cheat
 /// protected games, #99) the name comes from a process snapshot and the path is empty.
-fn process_identity(pid: u32) -> Option<(String, String)> {
+pub(crate) fn process_identity(pid: u32) -> Option<(String, String)> {
     if let Some(p) = process_path(pid) {
         return Some((stem(&p), p));
     }
@@ -425,6 +426,47 @@ fn to_wide(s: &str) -> Vec<u16> {
 
 /// Names (without `.exe`) of all running processes.
 pub fn running_process_names() -> Vec<String> {
+    processes().into_iter().map(|p| p.1).collect()
+}
+
+fn session_of(pid: u32) -> Option<u32> {
+    let mut id = 0;
+    unsafe { ProcessIdToSessionId(pid, &mut id) }.ok().map(|_| id)
+}
+
+/// Windows session by process id, of all processes: [`session_of`] says nothing about one that cannot be opened.
+fn process_sessions() -> HashMap<u32, u32> {
+    let mut out = HashMap::new();
+    unsafe {
+        let (mut list, mut n): (*mut WTS_PROCESS_INFOW, u32) = (std::ptr::null_mut(), 0);
+        if WTSEnumerateProcessesW(None, 0, 1, &mut list, &mut n).is_ok() && !list.is_null() {
+            out.extend(std::slice::from_raw_parts(list, n as usize).iter().map(|p| (p.ProcessId, p.SessionId)));
+            WTSFreeMemory(list.cast());
+        }
+    }
+    out
+}
+
+/// `(name, path)` of the running programs of this Windows session that `wanted` picks by name, each name once. The path
+/// is empty when the process cannot be opened.
+pub(crate) fn running_in_session(wanted: impl Fn(&str) -> bool) -> Vec<(String, String)> {
+    let own = session_of(std::process::id());
+    let mut sessions = None;
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (pid, name) in processes() {
+        if !wanted(&name) || out.iter().any(|o| crate::app_names::same_name(&o.0, &name)) {
+            continue;
+        }
+        let session = session_of(pid).or_else(|| sessions.get_or_insert_with(process_sessions).get(&pid).copied());
+        if session.is_some() && session == own {
+            out.push((name, process_path(pid).unwrap_or_default()));
+        }
+    }
+    out
+}
+
+/// `(process id, name without .exe)` of all running processes.
+fn processes() -> Vec<(u32, String)> {
     let mut out = Vec::new();
     unsafe {
         let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
@@ -434,7 +476,7 @@ pub fn running_process_names() -> Vec<String> {
         if Process32FirstW(snap, &mut e).is_ok() {
             loop {
                 let n = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
-                out.push(stem(&String::from_utf16_lossy(&e.szExeFile[..n])));
+                out.push((e.th32ProcessID, stem(&String::from_utf16_lossy(&e.szExeFile[..n]))));
                 if Process32NextW(snap, &mut e).is_err() {
                     break;
                 }
@@ -603,6 +645,72 @@ impl AudioMeter {
 impl Default for AudioMeter {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Which programs make sound, on any output device. [`AudioMeter`] knows only whether there is sound at all.
+#[derive(Default)]
+pub(crate) struct AudioSessions {
+    devices: Option<windows::Win32::Media::Audio::IMMDeviceEnumerator>,
+}
+
+impl AudioSessions {
+    /// Must be used on a thread that called [`com_init`].
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Process ids, each once.
+    pub fn playing(&mut self) -> Vec<u32> {
+        self.look().unwrap_or_else(|_| {
+            // The audio service ended; again from the start next time.
+            self.devices = None;
+            Vec::new()
+        })
+    }
+
+    fn look(&mut self) -> windows::core::Result<Vec<u32>> {
+        use windows::Win32::Media::Audio::{eRender, IAudioSessionManager2, MMDeviceEnumerator, DEVICE_STATE_ACTIVE};
+        use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+        let mut out = Vec::new();
+        unsafe {
+            if self.devices.is_none() {
+                self.devices = Some(CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?);
+            }
+            let Some(devices) = &self.devices else { return Ok(out) };
+            let all = devices.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)?;
+            for i in 0..all.GetCount()? {
+                // A device can go away meanwhile.
+                let Ok(manager) = all.Item(i).and_then(|d| d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)) else { continue };
+                let Ok(sessions) = manager.GetSessionEnumerator() else { continue };
+                for n in 0..sessions.GetCount().unwrap_or(0) {
+                    if let Some(pid) = sessions.GetSession(n).ok().and_then(|s| playing_process(&s)) {
+                        if !out.contains(&pid) {
+                            out.push(pid);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// The process of an audio session that can be heard. Being active is not enough: a program can hold a session open
+/// in silence.
+fn playing_process(s: &windows::Win32::Media::Audio::IAudioSessionControl) -> Option<u32> {
+    use windows::core::Interface;
+    use windows::Win32::Foundation::S_OK;
+    use windows::Win32::Media::Audio::{AudioSessionStateActive, Endpoints::IAudioMeterInformation, IAudioSessionControl2};
+    unsafe {
+        if s.GetState().ok()? != AudioSessionStateActive {
+            return None;
+        }
+        let c: IAudioSessionControl2 = s.cast().ok()?;
+        if c.IsSystemSoundsSession() == S_OK || s.cast::<IAudioMeterInformation>().ok()?.GetPeakValue().ok()? <= 0.0001 {
+            return None;
+        }
+        c.GetProcessId().ok().filter(|p| *p != 0)
     }
 }
 

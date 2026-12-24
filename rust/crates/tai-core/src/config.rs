@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
+use crate::timeutil::DAY_STARTS;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct General {
@@ -222,6 +224,28 @@ pub struct Behavior {
     pub title_ignore_process_list: Vec<String>,
     /// The user has been told that titles are recorded.
     pub is_title_notice_shown: bool,
+    /// Record from when to when each app is used. New in the Rust version, like the one below; see
+    /// [`Behavior::records_timeline`].
+    pub is_timeline_enabled: bool,
+    /// The user has been told that the timeline is recorded.
+    pub is_timeline_notice_shown: bool,
+    /// Apps that are also timed while they are not in front, see [`crate::background`]. New in the Rust version.
+    pub background_apps: Vec<BackgroundApp>,
+    /// Hour at which a day starts, see [`Behavior::day_start`]. New in the Rust version.
+    pub day_start_hour: u32,
+    /// The working hours of 分类 on the clock, see [`Behavior::work_hours`]. New in the Rust version, like the one below.
+    pub work_from: u32,
+    pub work_to: u32,
+}
+
+/// An entry of `Behavior.BackgroundApps`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct BackgroundApp {
+    pub process: String,
+    /// "run" = while it runs, "sound" = while it plays sound. As text: with a value this version does not know the
+    /// file must still be readable, such an app is not timed.
+    pub when: String,
 }
 
 /// Default and allowed range of `Behavior.AwayMinutes`.
@@ -235,18 +259,33 @@ impl Behavior {
         m as u64 * 60 * 1000
     }
 
+    /// Use before this hour counts for the day before (`usage_days.rs`); a hand-edited value is clamped.
+    pub fn day_start(&self) -> u32 {
+        self.day_start_hour.min(*DAY_STARTS.end())
+    }
+
+    /// From when to when work lasts: at least an hour, not over midnight; hand-edited values are clamped.
+    pub fn work_hours(&self) -> (u32, u32) {
+        let from = self.work_from.min(23);
+        (from, self.work_to.clamp(from + 1, 24))
+    }
+
     /// Window titles are recorded only once the user knows about it.
     pub fn records_titles(&self) -> bool {
         self.is_window_title_enabled && self.is_title_notice_shown
     }
 
-    /// For the log.
-    fn titles_text(&self) -> &'static str {
-        match (self.is_window_title_enabled, self.is_title_notice_shown) {
-            (false, _) => "off",
-            (true, false) => "on (notice pending)",
-            (true, true) => "on",
-        }
+    /// The timeline, like the titles, is recorded only once the user knows about it.
+    pub fn records_timeline(&self) -> bool {
+        self.is_timeline_enabled && self.is_timeline_notice_shown
+    }
+
+    /// The user was told about everything that is on. False = nothing was new.
+    pub fn mark_told(&mut self) -> bool {
+        let told = (self.is_title_notice_shown, self.is_timeline_notice_shown);
+        self.is_title_notice_shown |= self.is_window_title_enabled;
+        self.is_timeline_notice_shown |= self.is_timeline_enabled;
+        told != (self.is_title_notice_shown, self.is_timeline_notice_shown)
     }
 }
 
@@ -265,6 +304,12 @@ impl Default for Behavior {
             is_window_title_enabled: true,
             title_ignore_process_list: vec![],
             is_title_notice_shown: false,
+            is_timeline_enabled: true,
+            is_timeline_notice_shown: false,
+            background_apps: vec![],
+            day_start_hour: 0,
+            work_from: 9,
+            work_to: 18,
         }
     }
 }
@@ -471,8 +516,9 @@ impl Config {
     pub fn summary(&self) -> String {
         let (g, b, l) = (&self.general, &self.behavior, &self.live);
         let on = |v: bool| if v { "on" } else { "off" };
+        let told = |v: bool, told: bool| if v && !told { "on (notice pending)" } else { on(v) };
         format!(
-            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, window titles {} ({} apps excluded), hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
+            "web stats {}, sleep watch {} ({} min), whitelist {} ({} entries), url whitelist {} ({} entries), ignored apps {}, ignored urls {}, overlay apps {}, background apps {}, day starts at {}, office hours {}-{}, window titles {} ({} apps excluded), timeline {}, hide ignored in stats {}, links {} ({} active), reminders {} ({} on), auto backup {}, live strip {} (second line {}), desktop panel {}, live locked {}, autostart {}, tray icon {}, pages {}, language {}, zoom {}%, font {}, corners {}{}, update check {}, log level {}",
             on(g.is_web_enabled),
             on(b.is_sleep_watch),
             b.away_ms() / 60_000,
@@ -483,8 +529,13 @@ impl Config {
             b.ignore_process_list.len(),
             b.ignore_url_list.len(),
             b.overlay_process_list.len(),
-            b.titles_text(),
+            b.background_apps.len(),
+            b.day_start(),
+            b.work_hours().0,
+            b.work_hours().1,
+            told(b.is_window_title_enabled, b.is_title_notice_shown),
             b.title_ignore_process_list.len(),
+            told(b.is_timeline_enabled, b.is_timeline_notice_shown),
             on(g.hide_ignored_in_stats),
             self.links.len(),
             self.links.iter().filter(|l| l.process_list.len() >= 2).count(),
@@ -512,6 +563,8 @@ impl Config {
     /// one an import began with).
     pub fn keep_switches(&mut self, now: &Config) {
         self.behavior.is_title_notice_shown |= now.behavior.is_title_notice_shown;
+        self.behavior.is_timeline_notice_shown |= now.behavior.is_timeline_notice_shown;
+        self.behavior.day_start_hour = now.behavior.day_start_hour;
         self.general.check_update_on_start = now.general.check_update_on_start;
         self.live = now.live.clone();
     }
@@ -532,6 +585,7 @@ impl Config {
         flag("whitelist", ob.is_white_list, nb.is_white_list);
         flag("url whitelist", ob.is_url_white_list, nb.is_url_white_list);
         flag("window titles", ob.is_window_title_enabled, nb.is_window_title_enabled);
+        flag("timeline", ob.is_timeline_enabled, nb.is_timeline_enabled);
         flag("hide ignored in stats", og.hide_ignored_in_stats, ng.hide_ignored_in_stats);
         flag("show window at startup", og.is_startup_show_main_window, ng.is_startup_show_main_window);
         flag("tray icon", og.show_tray_icon, ng.show_tray_icon);
@@ -553,8 +607,18 @@ impl Config {
         list("url whitelist entries", &ob.url_white_list, &nb.url_white_list);
         list("overlay apps", &ob.overlay_process_list, &nb.overlay_process_list);
         list("apps without titles", &ob.title_ignore_process_list, &nb.title_ignore_process_list);
+        if ob.background_apps != nb.background_apps {
+            out.push(format!("background apps {} -> {} entries", ob.background_apps.len(), nb.background_apps.len()));
+        }
         if ob.away_ms() != nb.away_ms() {
             out.push(format!("away after {} -> {} min", ob.away_ms() / 60_000, nb.away_ms() / 60_000));
+        }
+        if ob.day_start() != nb.day_start() {
+            out.push(format!("day starts at {} -> {}", ob.day_start(), nb.day_start()));
+        }
+        let ((of, ot), (nf, nt)) = (ob.work_hours(), nb.work_hours());
+        if (of, ot) != (nf, nt) {
+            out.push(format!("office hours {of}-{ot} -> {nf}-{nt}"));
         }
         if og.mode_kind() != ng.mode_kind() {
             out.push(format!("pages {} -> {}", og.mode_kind(), ng.mode_kind()));
@@ -694,7 +758,7 @@ mod tests {
     fn an_older_copy_keeps_the_switches() {
         let mut now = Config::default();
         now.general.check_update_on_start = true;
-        now.behavior.is_title_notice_shown = true;
+        assert!(now.behavior.mark_told());
         now.live.strip = !now.live.strip;
         let mut old = Config::default();
         old.general.theme = 1;
@@ -703,7 +767,73 @@ mod tests {
         old.general.theme = now.general.theme;
         assert_eq!(old, now);
         old.keep_switches(&Config::default());
-        assert!(!old.general.check_update_on_start && old.behavior.is_title_notice_shown, "the user stays told");
+        assert!(!old.general.check_update_on_start && old.behavior.is_title_notice_shown && old.behavior.is_timeline_notice_shown, "the user stays told");
+    }
+
+    #[test]
+    fn the_timeline_waits_for_the_notice() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsTitleNoticeShown":true}}"#).unwrap();
+        assert!(old.behavior.is_timeline_enabled && !old.behavior.records_timeline());
+        assert!(old.summary().contains("window titles on (0 apps excluded), timeline on (notice pending), hide"), "{}", old.summary());
+        let mut new = old.clone();
+        assert!(new.behavior.mark_told() && new.behavior.records_timeline());
+        assert!(!new.behavior.mark_told(), "told once");
+        let text = serde_json::to_string(&new).unwrap();
+        assert!(text.contains(r#""IsTitleNoticeShown":true,"IsTimelineEnabled":true,"IsTimelineNoticeShown":true"#), "{text}");
+        assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), new);
+        assert!(new.switch_diff(&old).is_empty());
+        // what is off is not told, and what was told stays so
+        let mut off = old.clone();
+        off.behavior.is_timeline_enabled = false;
+        assert!(!off.behavior.mark_told() && !off.behavior.is_timeline_notice_shown);
+        assert_eq!(off.switch_diff(&old), ["timeline on -> off"]);
+        assert!(off.summary().contains("timeline off, hide"));
+    }
+
+    #[test]
+    fn background_apps() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsSleepWatch":true}}"#).unwrap();
+        assert!(old.behavior.background_apps.is_empty() && old.summary().contains("background apps 0, "), "{}", old.summary());
+        let mut new = old.clone();
+        new.behavior.background_apps = vec![BackgroundApp { process: "secretgame".into(), when: "run".into() }];
+        let text = serde_json::to_string(&new).unwrap();
+        assert!(text.contains(r#""BackgroundApps":[{"Process":"secretgame","When":"run"}]"#), "{text}");
+        assert_eq!(serde_json::from_str::<Config>(&text).unwrap(), new);
+        assert_eq!(new.switch_diff(&old), ["background apps 0 -> 1 entries"]);
+        assert!(new.summary().contains("background apps 1, ") && !new.summary().contains("secret"));
+        // what a later version may write does not cost the other settings
+        let later: Config = serde_json::from_str(r#"{"Behavior":{"AwayMinutes":7,"BackgroundApps":[{"Process":"a","When":"new","More":1},{}]}}"#).unwrap();
+        assert_eq!((later.behavior.away_minutes, later.behavior.background_apps.len()), (7, 2));
+    }
+
+    #[test]
+    fn start_of_the_day() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsSleepWatch":false}}"#).unwrap();
+        assert_eq!((old.behavior.day_start_hour, old.behavior.day_start()), (0, 0));
+        let mut new: Config = serde_json::from_str(r#"{"Behavior":{"DayStartHour":5}}"#).unwrap();
+        assert!(serde_json::to_string(&new).unwrap().contains(r#""DayStartHour":5"#));
+        assert_eq!(new.switch_diff(&Config::default()), ["day starts at 0 -> 5"]);
+        assert!(new.summary().contains("day starts at 5"));
+        // only its own command changes it, not an older copy of the settings
+        let mut copy = Config::default();
+        copy.keep_switches(&new);
+        assert_eq!(copy.behavior.day_start_hour, 5);
+        new.behavior.day_start_hour = 99;
+        assert_eq!(new.behavior.day_start(), 6);
+    }
+
+    #[test]
+    fn working_hours() {
+        let old: Config = serde_json::from_str(r#"{"Behavior":{"IsSleepWatch":false}}"#).unwrap();
+        assert_eq!(old.behavior.work_hours(), (9, 18));
+        let mut new: Config = serde_json::from_str(r#"{"Behavior":{"WorkFrom":8,"WorkTo":17}}"#).unwrap();
+        assert!(serde_json::to_string(&new).unwrap().contains(r#""WorkFrom":8,"WorkTo":17"#));
+        assert_eq!(new.switch_diff(&Config::default()), ["office hours 9-18 -> 8-17"]);
+        assert!(new.summary().contains("office hours 8-17, "));
+        for (from, to, want) in [(0, 24, (0, 24)), (18, 9, (18, 19)), (9, 9, (9, 10)), (99, 99, (23, 24)), (9, 99, (9, 24)), (99, 0, (23, 24))] {
+            (new.behavior.work_from, new.behavior.work_to) = (from, to);
+            assert_eq!(new.behavior.work_hours(), want);
+        }
     }
 
     #[test]

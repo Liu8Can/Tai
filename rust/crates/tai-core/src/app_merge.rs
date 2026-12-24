@@ -1,6 +1,6 @@
 //! Merging one app into another one (#440): a program that changed its name is one app again.
 //!
-//! The source's time, linked time, window titles, title rules and ledger rows go to the target, and its row is deleted.
+//! The source's time, linked time, timeline, window titles, title rules and ledger rows go to the target, and its row is deleted.
 //! Its name stays in `AppAliasModels` (`app_names.rs`), so what is recorded or imported under it later goes to the
 //! target too. An hour both were used in never gets longer than an hour, nor a day longer than its hours allow: the
 //! result can be less than the sum.
@@ -22,7 +22,7 @@ use crate::db::Db;
 use crate::filter::process_key;
 use crate::ledger::{slot_of, slot_text, SlotItem, SlotKind, DAILY, SLOT_KINDS};
 use crate::models::App;
-use crate::store::{app_cols, row_app};
+use crate::store::row_app;
 use crate::title_store::{drop_unused, fit_hour, OTHER};
 use crate::web_insights::is_browser_process;
 
@@ -107,7 +107,7 @@ fn of_day(m: &Secs, slot: u32) -> i64 {
 }
 
 fn row(c: &Connection, id: i64) -> Result<App> {
-    c.query_row(&format!("SELECT {} FROM AppModels a WHERE a.ID=?1", app_cols("a")), [id], row_app).optional()?.ok_or_else(|| anyhow!("app {id} is not there"))
+    c.query_row("SELECT ID, Name, Alias, Description, File, CategoryID, IconFile, 0 FROM AppModels WHERE ID=?1", [id], row_app).optional()?.ok_or_else(|| anyhow!("app {id} is not there"))
 }
 
 /// What merging the app `s` into `t` would do.
@@ -199,6 +199,7 @@ fn write(c: &Connection, p: Plan) -> Result<AppMerge> {
         c.execute("DELETE FROM ImportSlotModels WHERE Kind=?1 AND ItemID=?2", params![id, s])?;
     }
     move_titles(c, &p)?;
+    crate::timeline::move_rows(c, s, t)?;
     move_rules(c, &p)?;
     c.execute(
         "UPDATE AppModels SET Alias=COALESCE(NULLIF(Alias,''),?2), Description=COALESCE(NULLIF(Description,''),?3), File=COALESCE(NULLIF(File,''),?4),
@@ -297,6 +298,7 @@ impl Db {
         let tx = c.transaction()?;
         let p = allowed(plan(&tx, source, target)?)?;
         let out = write(&tx, p)?;
+        crate::usage_days::refresh(&tx, &format!(" AND AppModelID IN ({source},{target})"), None)?;
         tx.commit()?;
         // While the connection is locked: nobody may write in between.
         self.cleared.lock().moved(source, target);
@@ -311,7 +313,7 @@ impl Db {
     }
 }
 
-/// The settings after the app `source` was merged into `target`: link groups and reminders. The ignore list and the
+/// The settings after the app `source` was merged into `target`: link groups, reminders and background time. The ignore list and the
 /// whitelist stay as they are, they hold for both names ([`crate::filter::Filter::counts`]).
 pub fn follow(cfg: &mut Config, m: &AppMerge, source: i64, target: i64) {
     for l in &mut cfg.links {
@@ -326,6 +328,14 @@ pub fn follow(cfg: &mut Config, m: &AppMerge, source: i64, target: i64) {
             .collect();
     }
     cfg.reminders = crate::reminders::app_merged(std::mem::take(&mut cfg.reminders), source, target);
+    let back = &mut cfg.behavior.background_apps;
+    if back.iter().any(|b| same_name(&b.process, &m.target_name)) {
+        back.retain(|b| same_name(&b.process, &m.target_name) || !same_name(&b.process, &m.source_name));
+    } else {
+        for b in back.iter_mut().filter(|b| same_name(&b.process, &m.source_name)) {
+            b.process = m.target_name.clone();
+        }
+    }
 }
 
 const BEFORE_MERGE: &str = "data-before-merge-";

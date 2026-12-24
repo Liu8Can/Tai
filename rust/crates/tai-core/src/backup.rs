@@ -650,6 +650,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let (root, folder, db) = setup(tmp.path());
         let start = at("2026-12-01 10:00:00");
+        db.set_timeline(true);
+        db.record_app_duration("mine", 60, at("2026-12-02 10:00:00")).unwrap();
         let spans: Vec<_> = (0..50)
             .map(|i| crate::session::TitleSpan { process: "mine".into(), start, seconds: 2, title: Some(format!("Secret-Zebra {i}").as_str().into()) })
             .collect();
@@ -666,7 +668,7 @@ mod tests {
             names.into_iter().map(|t| (t.clone(), c.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0)).unwrap())).collect()
         };
         let before = counts(&db.conn());
-        assert_eq!((before["WindowTitleModels"], before["CategoryRuleModels"]), (50, 2));
+        assert_eq!((before["WindowTitleModels"], before["CategoryRuleModels"], before["SessionLogModels"]), (50, 2, 1));
 
         let done = run(&db, &root, &cfg(&folder), &mut BackupState::default(), at("2026-12-20 09:00:00"), &AtomicBool::new(false)).unwrap();
         let bytes = std::fs::read(&done.file.path).unwrap();
