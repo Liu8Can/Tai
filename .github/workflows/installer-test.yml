@@ -166,6 +166,7 @@ jobs:
           function Shortcut($file) { (New-Object -ComObject WScript.Shell).CreateShortcut($file) }
           function Installed($version) {
             Is 'Windows lists' (Listed) $version
+            if ($version -in $New, $Older) { Is 'silent uninstall command' (Get-ItemProperty $Entry).QuietUninstallString "`"$Dir\uninstall.exe`" /S" }
             Is 'nothing left over' (@(Get-ChildItem $Dir -Filter '*.new.exe').Name -join ' ') ''
           }
 
@@ -393,6 +394,26 @@ jobs:
             Is 'installed again' (Silent "$In\new.exe" '/S') 0
             Installed $New
             Kept
+          }
+          foreach ($how in 'the registered command', 'winget') {
+            Case "silent uninstall with $how, Tai running" {
+              Prepare 'new'
+              Start-Tai
+              if ($how -eq 'winget') {
+                $p = Go 'winget' "uninstall --name $Name --exact --silent --disable-interactivity --accept-source-agreements"
+              } else {
+                $p = Go 'cmd' "/c `"$((Get-ItemProperty $Entry).QuietUninstallString)`""
+              }
+              Is 'exit code' (Code $p) 0
+              # Both end before the uninstaller does: it goes on as a copy of itself. A window would stay and wait
+              Until 'uninstalled' { -not (Test-Path $Entry) -and -not (Test-Path "$Dir\uninstall.exe") }
+              Start-Sleep 2
+              Is 'Tai runs' (Tais).Count 0
+              Is 'program' (Test-Path "$Dir\tai-app.exe") $false
+              Is 'start menu' (Test-Path $StartMenu) $false
+              Is 'no unclean end' ((Log) -match 'did not exit cleanly') $false
+              Kept
+            }
           }
           Case 'uninstall, delete the records' {
             Prepare 'new'
