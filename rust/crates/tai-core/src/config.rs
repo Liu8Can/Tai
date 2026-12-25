@@ -503,6 +503,35 @@ impl Config {
         }
     }
 
+    /// [`Config::load`] for the app at startup, and the file to save to from then on.
+    ///
+    /// A file that is there but cannot be read (held by a sync client or a virus scanner at logon) is tried `tries`
+    /// times more, `wait` apart. When it still cannot be read, the settings saved next to it in an earlier such run
+    /// (`AppConfig.unread.json`) or else the defaults stand in, and they are saved there, never over the settings that
+    /// could not be read: the next start tries those again first.
+    pub fn load_for_app(path: &Path, tries: u32, wait: std::time::Duration) -> (Self, PathBuf, Result<()>) {
+        let mut loaded = Self::load(path);
+        for _ in 0..tries {
+            if loaded.is_ok() {
+                break;
+            }
+            std::thread::sleep(wait);
+            loaded = Self::load(path);
+        }
+        match loaded {
+            Ok(c) => {
+                // The settings of a run that could not read them are out of date once these are read again.
+                let _ = std::fs::remove_file(path.with_extension("unread.json"));
+                (c, path.to_path_buf(), Ok(()))
+            }
+            Err(e) => {
+                let beside = path.with_extension("unread.json");
+                let c = std::fs::read(&beside).ok().and_then(|b| Self::parse(&b).ok()).unwrap_or_default();
+                (c, beside, Err(e))
+            }
+        }
+    }
+
     fn parse(bytes: &[u8]) -> std::result::Result<Self, String> {
         let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?.trim_start_matches('\u{feff}');
         let mut c: Config = serde_json::from_str(text).map_err(|e| e.to_string())?;
@@ -1080,5 +1109,37 @@ mod tests {
         std::fs::write(&p, gbk).unwrap();
         assert!(Config::load(&p).is_err());
         assert_eq!(std::fs::read(&p).unwrap(), gbk);
+    }
+
+    /// Settings that are there but cannot be read: the defaults stand in and are saved beside them, never over them.
+    #[test]
+    fn unread_settings_are_not_saved_over() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder where the file should be: reading it fails, and it is not "not found".
+        let path = dir.path().join("AppConfig.json");
+        std::fs::create_dir(&path).unwrap();
+        let (c, save_to, r) = Config::load_for_app(&path, 2, std::time::Duration::from_millis(1));
+        assert!(r.is_err());
+        assert_eq!(save_to, dir.path().join("AppConfig.unread.json"));
+        assert_eq!(c, Config::default());
+        let mut changed = c.clone();
+        changed.general.theme = 1;
+        changed.save(&save_to).unwrap();
+        assert!(path.is_dir(), "the unread settings stay as they are");
+        // Still unreadable at the next start: what was changed last time is kept.
+        let (c, _, r) = Config::load_for_app(&path, 0, std::time::Duration::from_millis(1));
+        assert!(r.is_err());
+        assert_eq!(c.general.theme, 1);
+        // Readable again: those settings count, and the copy beside them goes.
+        std::fs::remove_dir(&path).unwrap();
+        Config::default().save(&path).unwrap();
+        let (c, save_to, r) = Config::load_for_app(&path, 0, std::time::Duration::from_millis(1));
+        assert!(r.is_ok() && c.general.theme == 0 && save_to == path);
+        assert!(!dir.path().join("AppConfig.unread.json").exists());
+
+        let good = dir.path().join("good.json");
+        let (_, save_to, r) = Config::load_for_app(&good, 2, std::time::Duration::from_millis(1));
+        assert!(r.is_ok());
+        assert_eq!(save_to, good);
     }
 }

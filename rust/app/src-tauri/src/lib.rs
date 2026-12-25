@@ -465,13 +465,13 @@ pub fn run() {
     diagnostics::enable_crash_restart();
     notify::init();
 
-    let config_path = root.join("Data").join("AppConfig.json");
-    let loaded = Config::load(&config_path);
+    // Settings that cannot be read (after a few tries) are not saved over: what changes in this run goes beside them.
+    let (config, config_path, loaded) =
+        Config::load_for_app(&root.join("Data").join("AppConfig.json"), 10, std::time::Duration::from_millis(300));
     let config_ok = loaded.is_ok();
-    let config = loaded.unwrap_or_else(|e| {
-        log::error!("config load: {e:#}");
-        Config::default()
-    });
+    if let Err(e) = &loaded {
+        log::error!("config load: {e:#}; using defaults, saved to {}", config_path.display());
+    }
     // Before the database: a failure to open it is shown to the user.
     tai_core::i18n::set_lang(lang::pick(&config.general.language));
     diagnostics::apply_level(&config);
