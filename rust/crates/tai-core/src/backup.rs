@@ -242,7 +242,8 @@ pub(crate) fn parse_stamp(s: &str) -> Option<(NaiveDateTime, u32)> {
     let s = s.strip_suffix(".db")?;
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let (stamp, n) = (s.get(..15)?, s.get(15..)?);
-    if !(digits(&stamp[..8]) && &stamp[8..9] == "-" && digits(&stamp[9..])) {
+    // Only ASCII can be a stamp; the byte slices below would split a character of any other name (a file renamed by hand).
+    if !stamp.is_ascii() || !(digits(&stamp[..8]) && &stamp[8..9] == "-" && digits(&stamp[9..])) {
         return None;
     }
     let n = match n.strip_prefix('-') {
@@ -571,6 +572,7 @@ mod tests {
             "Tai-backup-DESK-20261222-090012.db.part",
             "Tai-backup-DESK-20261222-0900.db",
             "Tai-backup-DESK-20261222-090012-.db",
+            "Tai-backup-DESK-2026122备份-0900.db",
             "data.db",
         ] {
             assert_eq!(parse_name(other, "DESK"), None, "{other}");

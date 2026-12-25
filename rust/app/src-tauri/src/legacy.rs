@@ -132,6 +132,17 @@ pub async fn legacy_import(app: AppHandle, dir: String, mode: ImportMode) -> R<I
     r
 }
 
+/// Runs its closure when it is dropped by a panic's unwind, and never otherwise.
+struct OnUnwind<F: Fn()>(F);
+
+impl<F: Fn()> Drop for OnUnwind<F> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            (self.0)();
+        }
+    }
+}
+
 fn restore_failed(backup: Option<&str>) -> String {
     match backup {
         Some(b) => coded(CMD, "importRestoreFailed", json!({ "backup": b })),
@@ -169,6 +180,14 @@ fn import(app: &AppHandle, dir: &Path, mode: ImportMode) -> R<ImportSummary> {
         *st.tracker.lock() = Some(Tracker::start(shared.clone()));
         crate::apply_web_server(app, web && !is_sandbox());
     };
+    // A panic below must not leave recording off while the status still says it records: start the writers again
+    // when the unwind passes, unless they already run.
+    let _restart_on_panic = OnUnwind(|| {
+        let stopped = st.tracker.lock().is_none();
+        if stopped {
+            restart(shared.config.read().general.is_web_enabled);
+        }
+    });
 
     let current = shared.config.read().clone();
     // Asked before there are more records.
