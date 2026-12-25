@@ -141,6 +141,8 @@ CREATE INDEX IF NOT EXISTS idx_daily_app_date ON DailyLogModels(AppModelID, Date
 /// Columns added by later C# versions. Older databases may lack them.
 const LATE_COLUMNS: &[(&str, &str, &str)] = &[
     ("AppModels", "Alias", "nvarchar NULL DEFAULT ''"),
+    // 1.0.0.3–1.0.0.6 had no category colours (Color came with 1.1.0.0); a file never opened by 1.1+ lacks it.
+    ("CategoryModels", "Color", "nvarchar NULL DEFAULT ''"),
     ("CategoryModels", "IsDirectoryMath", "INTEGER DEFAULT 0"),
     ("CategoryModels", "Directories", "nvarchar NULL DEFAULT ''"),
     ("WebSiteModels", "Alias", "nvarchar NULL DEFAULT ''"),
@@ -700,6 +702,24 @@ mod tests {
         .unwrap();
         assert!(migrate(&c).unwrap().new_columns.contains(&"CategoryRuleModels.Process".to_string()));
         assert_eq!(c.query_row("SELECT Pattern||Process FROM CategoryRuleModels", [], |r| r.get::<_, String>(0)).unwrap(), "x");
+        assert!(migrate(&c).unwrap().new_columns.is_empty());
+    }
+
+    /// A database of 1.0.0.3–1.0.0.6 has categories without a colour: the column is added, so every category query works.
+    #[test]
+    fn categories_of_early_1x_get_their_colour() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE CategoryModels ([ID] INTEGER PRIMARY KEY,[Name] nvarchar NULL DEFAULT '',[IconFile] nvarchar NULL DEFAULT '');
+             INSERT INTO CategoryModels VALUES (1,'Work','x.png');",
+        )
+        .unwrap();
+        let r = migrate(&c).unwrap();
+        assert!(r.new_columns.contains(&"CategoryModels.Color".to_string()), "{:?}", r.new_columns);
+        let row: (String, String, i64) = c
+            .query_row("SELECT Name, Color, IsDirectoryMath FROM CategoryModels WHERE ID=1", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap();
+        assert_eq!(row, ("Work".to_string(), String::new(), 0));
         assert!(migrate(&c).unwrap().new_columns.is_empty());
     }
 
