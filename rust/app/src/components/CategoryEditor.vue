@@ -4,13 +4,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { t, tn } from "../i18n";
-import { api, emojiIconFile, EMOJI_COUNT, type Category, type RulePreview, type WebCategory } from "../lib/api";
+import { api, emojiIconFile, EMOJI_COUNT, iconUrl, type Category, type RulePreview, type WebCategory } from "../lib/api";
 import { fail, loadCategories, state, toast, toastUndo } from "../lib/store";
 import { displayName } from "../lib/actions";
 import { shortName } from "../lib/catalog";
 import { confirmDeleteCategory } from "../lib/deleteCategory";
 import { normalizeColor, parseRgb, resolveColor } from "../lib/charts";
-import { oklch } from "../lib/palette";
+import { iconColor, isLetterIcon } from "../lib/iconColor";
+import { deltaE, oklch } from "../lib/palette";
 import { squarePng } from "../lib/picture";
 import AppIcon from "./AppIcon.vue";
 import Icon from "./Icon.vue";
@@ -19,7 +20,7 @@ import CatIcon from "./categories/CatIcon.vue";
 import VirtualList from "./categories/VirtualList.vue";
 import { Button, Checkbox, Dialog, IconButton, Input, Switch } from "./ui";
 
-const props = defineProps<{ kind: "app" | "web"; value: Category | WebCategory | null }>();
+const props = defineProps<{ kind: "app" | "web"; value: Category | WebCategory | null; /** Icon file of the app or website a new one is made for */ from?: string }>();
 /** `id` = the saved category's id (new or edited); absent after a delete or cancel. */
 const emit = defineEmits<{ close: [saved: boolean, id?: number] }>();
 
@@ -54,6 +55,7 @@ onMounted(() => {
     const u = used();
     const pick = paletteSwatches.value.find((s) => !u.has(s.c)) ?? SWATCHES.find((s) => !u.has(s.c));
     if (pick) form.color = pick.c;
+    void likeItem();
   }
   window.addEventListener("tai:palette", readPalette);
 });
@@ -69,6 +71,21 @@ const form = reactive({
   isDirectoryMatch: v?.isDirectoryMatch ?? false,
   directories: [...(v?.directories ?? [])],
 });
+
+/** The icon of the app or website the category is made for, and its colour, unless another category looks (nearly) the
+ *  same. A black and white icon has no colour: the free one stays. */
+const itemIcon = ref("");
+async function likeItem() {
+  const file = props.from;
+  if (!file || !iconUrl(file)) return;
+  const was = { ...form };
+  const c = await iconColor(file);
+  if (isLetterIcon(file)) return; // the file is gone or no picture
+  itemIcon.value = file;
+  if (form.iconFile === was.iconFile && !picture.value) form.iconFile = file;
+  const near = (x: string) => /^#[0-9a-f]{6}$/.test(x) && deltaE(x, c!) < 0.05;
+  if (c && form.color === was.color && ![...used()].some(near)) form.color = c;
+}
 
 const open = ref(true);
 const saving = ref(false);
@@ -158,8 +175,8 @@ function onClosed() {
   setTimeout(() => emit("close", saved, savedId), 140);
 }
 
-function pickEmoji(i: number) {
-  form.iconFile = emojiIconFile(i);
+function pickIcon(file: string) {
+  form.iconFile = file;
   picture.value = null;
   pickingIcon.value = false;
 }
@@ -322,13 +339,23 @@ async function remove() {
       <Transition name="grid">
         <div v-if="pickingIcon" class="emojis" role="listbox" :aria-label="t('catEdit.icon')">
           <button
+            v-if="itemIcon"
+            type="button"
+            class="em"
+            :class="{ on: !picture && form.iconFile === itemIcon }"
+            :aria-selected="!picture && form.iconFile === itemIcon"
+            @click="pickIcon(itemIcon)"
+          >
+            <CatIcon :id="-1" :icon-file="itemIcon" :color="shown" :size="18" />
+          </button>
+          <button
             v-for="i in EMOJI_COUNT"
             :key="i"
             type="button"
             class="em"
             :class="{ on: !picture && form.iconFile === emojiIconFile(i) }"
             :aria-selected="!picture && form.iconFile === emojiIconFile(i)"
-            @click="pickEmoji(i)"
+            @click="pickIcon(emojiIconFile(i))"
           >
             <img :src="`/emoji/${i}.png`" alt="" loading="lazy" />
           </button>
