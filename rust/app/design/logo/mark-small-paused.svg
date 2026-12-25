@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">
-<title>Tai · 打点纸带 T（已暂停） · ≤48px（18px 网格）</title>
-<!-- 打点纸带 T（第三轮定稿）。白色横杠=纸带（一天的时间轴），左边三道刻痕=已经记下的时间，右边留白=还没过去的时间；藏青竖笔=打针，落在纸带上的那一刻=此刻。底板超椭圆 n=5，纸带/竖笔/刻痕端点同一 n=5 曲率族；120° 渐变（OKLab），光从左上。无滤镜、无文字元素、无 use 引用，id 均以 tt- 开头。由 gen.py 生成。 -->
-<defs><linearGradient id="tt-s-p-bg" gradientUnits="userSpaceOnUse" x1="-0.46" y1="3.54" x2="18.46" y2="14.46"><stop offset="0" stop-color="#B9BCC2"/><stop offset="0.25" stop-color="#ACAFB6"/><stop offset="0.5" stop-color="#9FA3AA"/><stop offset="0.75" stop-color="#92969F"/><stop offset="1" stop-color="#868A93"/></linearGradient><linearGradient id="tt-s-p-ink" gradientUnits="userSpaceOnUse" x1="-0.46" y1="3.54" x2="18.46" y2="14.46"><stop offset="0" stop-color="#40455C"/><stop offset="1" stop-color="#33384D"/></linearGradient></defs>
-<path d="M9 1C16.88 1 17 1.12 17 9C17 16.88 16.88 17 9 17C1.12 17 1 16.88 1 9C1 1.12 1.12 1 9 1Z" fill="url(#tt-s-p-bg)"/>
-<path d="M13.5 4C14.98 4 15 4.02 15 5.5C15 6.98 14.98 7 13.5 7L4.5 7C3.02 7 3 6.98 3 5.5C3 4.02 3.02 4 4.5 4Z" fill="#F7F7F5"/>
-<path d="M11 4L11 12.5C11 13.98 10.98 14 9.5 14L8.5 14C7.02 14 7 13.98 7 12.5L7 4Z" fill="url(#tt-s-p-ink)"/>
-</svg>

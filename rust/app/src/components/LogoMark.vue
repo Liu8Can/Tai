@@ -3,14 +3,14 @@
 // The ticker tape, reduced to a T: the white bar is the tape (one day), the ticks punched on its left are the
 // time already recorded, and the navy stem is the needle, the moment being recorded now.
 // Small sizes are hand-hinted on their own pixel grid, because a scaled 256 master blurs there:
-// below 28 px (the 18 px top bar) mark-small.svg, drawn on an 18 px grid; below 48 px (Settings' 30/40 px) mark-32.svg.
+// below 28 px (the 18 px top bar) mark-18.svg; below 48 px (Settings' 30/40 px) mark-32.svg.
 // Neither carries the ticks, which would only be a smudge that small.
 // Gradient ids get a per-instance prefix, so several marks on one page don't share gradients.
 import { computed } from "vue";
 import raw from "../../design/logo/mark.svg?raw";
 import rawPaused from "../../design/logo/mark-paused.svg?raw";
-import rawSmall from "../../design/logo/mark-small.svg?raw";
-import rawSmallPaused from "../../design/logo/mark-small-paused.svg?raw";
+import rawSmall from "../../design/logo/mark-18.svg?raw";
+import rawSmallPaused from "../../design/logo/mark-18-paused.svg?raw";
 import rawMid from "../../design/logo/mark-32.svg?raw";
 import rawMidPaused from "../../design/logo/mark-32-paused.svg?raw";
 
