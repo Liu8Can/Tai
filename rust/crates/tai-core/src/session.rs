@@ -29,6 +29,12 @@ pub const SAMPLE_FROM_MS: u64 = 60 * 1000;
 /// Before the away time, idle time is written up to now only after lasting sound: this many ticks with sound more than
 /// ticks without. A notification sound now and then must not turn silent idle minutes into use.
 const SOUND_TICKS: u32 = 30;
+/// Past the away time, sound is written as use once it has played this long: a notification sound that happens to
+/// play at the threshold does not turn the silent idle minutes before it into use.
+const SOUND_LASTS_SECS: i64 = 30;
+/// Past the away time, silence this long ends the sound. Sound is sampled once a second, and one quiet sample (the next
+/// episode loading, buffering, the gap between two songs) is not the end of a video.
+const SILENCE_GRACE_SECS: i64 = 10;
 /// A gap between ticks longer than this means the machine was suspended.
 pub const SUSPEND_GAP_SECS: i64 = 15;
 
@@ -116,6 +122,8 @@ pub struct Engine {
     locked: bool,
     paused: bool,
     audio_since: Option<NaiveDateTime>,
+    /// Last tick with sound past the away time, see [`SILENCE_GRACE_SECS`].
+    last_sound: Option<NaiveDateTime>,
     /// Start of the current Away / Locked / Paused stretch (the moment nothing is counted from), None while counting.
     asleep_since: Option<NaiveDateTime>,
     /// Idle time was last written up to this moment (sound or full screen); an away stretch never starts before it.
@@ -140,6 +148,7 @@ impl Default for Engine {
             locked: false,
             paused: false,
             audio_since: None,
+            last_sound: None,
             asleep_since: None,
             idle_counted_to: None,
             gap: None,
@@ -261,6 +270,7 @@ impl Engine {
             self.away = false;
             self.locked = false;
             self.audio_since = None;
+            self.last_sound = None;
             return out;
         }
         self.paused = false;
@@ -271,6 +281,7 @@ impl Engine {
             self.asleep_since.get_or_insert(stopped);
             self.locked = true;
             self.audio_since = None;
+            self.last_sound = None;
             return out;
         }
         self.locked = false;
@@ -278,7 +289,15 @@ impl Engine {
         // 4. Away detection. A D3D full-screen app (exclusive full-screen game) keeps an active session from going
         //    away; once away, only input ends the stretch.
         if o.sleep_watch && o.idle_ms >= self.away_ms && (self.away || !o.fullscreen) {
-            let away_now = if o.audio_playing {
+            if o.audio_playing {
+                self.last_sound = Some(o.now);
+            }
+            // When the sound began; read before an away below clears it.
+            let heard_from = self.audio_since;
+            // A short silence inside sound that is still playing does not count as silence.
+            let hearing = o.audio_playing
+                || (!self.away && self.last_sound.is_some_and(|t| (o.now - t).num_seconds() < SILENCE_GRACE_SECS));
+            let away_now = if hearing {
                 let since = *self.audio_since.get_or_insert(o.now);
                 (o.now - since).num_seconds() >= AUDIO_AWAY_AFTER
             } else {
@@ -287,16 +306,32 @@ impl Engine {
             };
             if away_now {
                 if !self.away {
-                    // Silent idle: drop the idle minutes. Audio for 2 h (C# rule): count up to now.
-                    let end = if o.audio_playing { o.now } else { o.now - idle_span(o.idle_ms) };
+                    // Silent idle: drop the idle minutes. Audio for 2 h (C# rule): count up to now. Sound that was
+                    // written as use and then stopped: count up to the last tick with sound.
+                    let input = o.now - idle_span(o.idle_ms);
+                    let end = if o.audio_playing {
+                        o.now
+                    } else {
+                        match (self.idle_counted_to, self.last_sound) {
+                            (Some(counted), Some(sound))
+                                if counted > input
+                                    && heard_from.is_some_and(|s| (sound - s).num_seconds() >= SOUND_LASTS_SECS) =>
+                            {
+                                sound.max(input)
+                            }
+                            _ => input,
+                        }
+                    };
                     self.close(end, &mut out);
                     self.asleep_since.get_or_insert(self.idle_counted_to.map_or(end, |t| t.max(end)));
                     self.away = true;
                 }
+                self.last_sound = None;
                 return out;
             }
         } else {
             self.audio_since = None;
+            self.last_sound = None;
             if self.away {
                 // Back from away: start fresh from now.
                 self.away = false;
@@ -338,7 +373,9 @@ impl Engine {
             } else {
                 c.heard = c.heard.saturating_sub(1);
             }
-            let sound = o.audio_playing && (o.idle_ms >= self.away_ms || c.heard >= SOUND_TICKS);
+            // Past the away time only lasting sound is use, like before it (see [`SOUND_LASTS_SECS`]).
+            let lasting = self.audio_since.is_some_and(|s| (o.now - s).num_seconds() >= SOUND_LASTS_SECS);
+            let sound = o.audio_playing && (c.heard >= SOUND_TICKS || (o.idle_ms >= self.away_ms && lasting));
             let end = if idle && !sound && !o.fullscreen { o.now - idle_span(o.idle_ms) } else { o.now };
             let secs = (end - c.start).num_seconds();
             if secs >= FLUSH_EVERY_SECS {
@@ -804,10 +841,10 @@ mod tests {
         assert_eq!(at("10:08:10", 300_000, false, |_| {}), (t("10:08:10"), Some(t("10:03:10"))), "away");
         assert_eq!(at("10:09:00", 350_000, false, |_| {}), (t("10:09:00"), Some(t("10:03:10"))));
         assert_eq!(at("10:10:00", 0, false, |_| {}), (t("10:10:00"), None));
-        // a video: idle time that was written with its sound is settled
-        assert_eq!(at("10:16:00", 360_000, true, |_| {}), (t("10:16:00"), None));
-        assert_eq!(at("10:16:30", 390_000, true, |_| {}), (t("10:16:00"), None), "written at 10:16:00");
-        assert_eq!(at("10:16:40", 400_000, false, |_| {}), (t("10:16:40"), Some(t("10:16:00"))), "silent: away");
+        // a video: idle time that was written with its lasting sound is settled
+        assert_eq!(at("10:16:00", 360_000, true, |_| {}), (t("10:10:00"), None), "sound just began: not written yet");
+        assert_eq!(at("10:16:30", 390_000, true, |_| {}), (t("10:16:30"), None), "lasting sound: written up to now");
+        assert_eq!(at("10:16:40", 400_000, false, |_| {}), (t("10:16:40"), Some(t("10:16:30"))), "silent: away from the last sound");
         assert_eq!(at("10:20:00", 60_000, false, |o| o.sleep_watch = false), (t("10:20:00"), None), "nobody is ever away");
         assert_eq!(at("10:21:00", 30_000, false, |o| o.locked = true).0, t("10:21:00"));
         assert_eq!(at("10:22:00", 90_000, false, |o| o.paused = true).0, t("10:22:00"));
@@ -1197,5 +1234,66 @@ mod tests {
         assert_eq!(e.asleep_since(), Some(t("10:01:40")));
         segs.extend(e.finish(t("10:11:41")));
         assert_eq!(total(&segs, "a"), 100);
+    }
+
+    /// A video watched without input, with one quiet sample (the next episode loading) and a few seconds of buffering
+    /// after the away time: it stays one stretch of use, and nothing of it is lost.
+    #[test]
+    fn a_short_silence_does_not_end_a_video() {
+        let mut e = Engine::new();
+        let mut segs = run(&mut e, "10:00:00", 3600, |o, i| {
+            app_a(o);
+            o.idle_ms = (i * 1000) as u64;
+            o.audio_playing = o.idle_ms >= SAMPLE_FROM_MS && i != 1500 && !(2400..2405).contains(&i);
+        });
+        assert_eq!(e.state(), State::Tracking);
+        segs.extend(e.finish(t("11:00:00")));
+        assert_eq!(total(&segs, "a"), 3600);
+    }
+
+    /// When the video really ends, the silence that follows is away and counts up to the last second with sound.
+    #[test]
+    fn the_end_of_a_video_counts_up_to_the_last_sound() {
+        let mut e = Engine::new();
+        let segs = run(&mut e, "10:00:00", 3600, |o, i| {
+            app_a(o);
+            o.idle_ms = (i * 1000) as u64;
+            o.audio_playing = o.idle_ms >= SAMPLE_FROM_MS && i < 1800;
+        });
+        assert_eq!(e.state(), State::Away);
+        assert_eq!(total(&segs, "a"), 1799);
+        assert_eq!(e.asleep_since(), Some(t("10:29:59")));
+    }
+
+    /// A notification sound that plays right at the away time does not turn the silent idle minutes into use.
+    #[test]
+    fn a_sound_at_the_away_time_does_not_count_idle_minutes() {
+        for phase in [0, 5, 10, 15, 20, 25] {
+            let mut e = Engine::new();
+            e.set_away_ms(10 * 60_000);
+            let mut segs = run(&mut e, "10:00:00", 800, |o, i| {
+                app_a(o);
+                o.idle_ms = if i > 100 { ((i - 100) * 1000) as u64 } else { 0 };
+                o.audio_playing = o.idle_ms >= SAMPLE_FROM_MS && (i + phase) % 30 < 3;
+            });
+            assert_eq!(e.state(), State::Away, "phase {phase}");
+            segs.extend(e.finish(t("10:13:20")));
+            assert_eq!(total(&segs, "a"), 100, "phase {phase}");
+        }
+    }
+
+    /// After a video that was written as use, a notification right at the away time does not count the silence between.
+    #[test]
+    fn a_sound_at_the_away_time_after_a_video_does_not_count_the_silence() {
+        let mut e = Engine::new();
+        e.set_away_ms(30 * 60_000);
+        let segs = run(&mut e, "10:00:00", 1900, |o, i| {
+            app_a(o);
+            o.idle_ms = (i * 1000) as u64;
+            o.audio_playing = o.idle_ms >= SAMPLE_FROM_MS && (i < 1200 || (1800..1803).contains(&i));
+        });
+        assert_eq!(e.state(), State::Away);
+        let counted = total(&segs, "a");
+        assert!((1140..=1200).contains(&counted), "{counted}");
     }
 }
