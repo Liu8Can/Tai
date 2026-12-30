@@ -31,9 +31,12 @@ impl Own {
         !self.endpoint.is_empty() && !self.model.is_empty()
     }
 
-    /// The key of one service is not for another one.
+    /// The key of one service is not for another one, and not for the same one over plain http when it was kept for https.
     pub(crate) fn is_at(&self, typed: &str) -> bool {
-        let of = |url: &str| addresses(url).first().and_then(|a| a.parse::<Uri>().ok()?.authority().cloned());
+        let of = |url: &str| {
+            let u = addresses(url).first()?.parse::<Uri>().ok()?;
+            Some((u.scheme_str()?.to_string(), u.authority()?.clone()))
+        };
         self.is_there() && of(&self.url).is_some_and(|a| Some(a) == of(typed))
     }
 }

@@ -68,6 +68,9 @@ fn where_it_is() {
     // A key goes only to where it was entered for.
     let own = Own { url: "https://api.example.com/v1".into(), model: "m".into(), endpoint: "x".into(), form: 0 };
     assert!(own.is_at("api.example.com") && !own.is_at("https://api.example.org/v1") && !own.is_at("https://api.example.com:81/v1") && !own.is_at(""));
+    assert!(!own.is_at("http://api.example.com/v1"), "a key kept for https is not sent in the clear");
+    let near = Own { url: "localhost:11434".into(), model: "m".into(), endpoint: "x".into(), form: 0 };
+    assert!(near.is_at("http://localhost:11434") && near.is_at("localhost:11434"));
 }
 
 #[test]
