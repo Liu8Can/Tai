@@ -382,3 +382,20 @@ fn the_keys() {
     assert!(save_key(d.path(), Provider::OpenAi, "not a key", true).is_err());
     assert_eq!(check(Provider::OpenAi, "short"), Err(AiError::Key));
 }
+
+/// Keys that cannot be read are never lost: a file that is no longer JSON is kept beside it, one that cannot be read at all
+/// is not written.
+#[test]
+fn keys_that_cannot_be_read_are_kept() {
+    let d = tempfile::tempdir().unwrap();
+    std::fs::create_dir(d.path().join("Data")).unwrap();
+    let half = r#"{"Provider":"openai","Keys":{"openai":"0102"#;
+    std::fs::write(file(d.path()), half).unwrap();
+    set_provider(d.path(), Provider::Jev).unwrap();
+    assert_eq!(std::fs::read_to_string(file(d.path()).with_extension("json.bad")).unwrap(), half);
+    let _ = std::fs::remove_file(file(d.path()));
+    std::fs::create_dir(file(d.path())).unwrap();
+    assert!(set_provider(d.path(), Provider::OpenAi).is_err());
+    assert!(remove_key(d.path(), Provider::OpenAi).is_err());
+    assert!(file(d.path()).is_dir(), "nothing was written over it");
+}
