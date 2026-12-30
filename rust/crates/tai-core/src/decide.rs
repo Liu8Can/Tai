@@ -181,6 +181,25 @@ fn read(root: &Path) -> Keys {
     })
 }
 
+/// What is kept, for a change of it. A file that is there but cannot be read is never written over: one that cannot be
+/// read at all (held by another program) is an error, and one that is no longer JSON is kept as `ai.json.bad` first.
+fn read_to_change(root: &Path) -> Result<Keys> {
+    let at = file(root);
+    let bytes = match std::fs::read(&at) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Keys::default()),
+        Err(e) => return Err(e).context("read the keys"),
+    };
+    match serde_json::from_slice::<Keys>(&bytes) {
+        Ok(k) => Ok(k),
+        Err(e) => {
+            log::warn!("{FILE} cannot be read ({:?}); kept as {FILE}.bad", e.classify());
+            std::fs::copy(&at, at.with_extension("json.bad")).context("keep the keys that cannot be read")?;
+            Ok(Keys::default())
+        }
+    }
+}
+
 fn write(root: &Path, k: &Keys) -> Result<()> {
     let to = file(root);
     if k.keys.is_empty() && !k.own.is_there() {
@@ -224,7 +243,7 @@ fn clean_key(key: &str) -> Option<&str> {
 /// in use has no key.
 pub fn save_key(root: &Path, p: Provider, key: &str, switch: bool) -> Result<()> {
     let key = clean_key(key).context("no key")?;
-    let (mut k, now) = (read(root), status(root));
+    let (mut k, now) = (read_to_change(root)?, status(root));
     k.keys.insert(p, to_hex(&seal::seal(key.as_bytes())?));
     k.provider = if switch || now.keys.is_empty() { p } else { now.provider };
     write(root, &k)
@@ -232,7 +251,7 @@ pub fn save_key(root: &Path, p: Provider, key: &str, switch: bool) -> Result<()>
 
 /// Keep the user's own service, as [`check_own`] has found it.
 pub fn save_own(root: &Path, own: Own, key: &str, switch: bool) -> Result<()> {
-    let (mut k, now) = (read(root), status(root));
+    let (mut k, now) = (read_to_change(root)?, status(root));
     match key {
         "" => k.keys.remove(&Provider::Custom),
         key => k.keys.insert(Provider::Custom, to_hex(&seal::seal(key.as_bytes())?)),
@@ -254,7 +273,7 @@ pub fn own_key(root: &Path, typed: &str, key: &str) -> Result<String, AiError> {
 }
 
 pub fn remove_key(root: &Path, p: Provider) -> Result<()> {
-    let mut k = read(root);
+    let mut k = read_to_change(root)?;
     k.keys.remove(&p);
     if p == Provider::Custom {
         k.own = Own::default();
@@ -275,7 +294,7 @@ pub fn save_model(root: &Path, model: &Model) -> Result<()> {
 
 /// Use this service from now on; it has a key.
 pub fn set_provider(root: &Path, p: Provider) -> Result<()> {
-    let mut k = read(root);
+    let mut k = read_to_change(root)?;
     k.provider = p;
     write(root, &k)
 }
